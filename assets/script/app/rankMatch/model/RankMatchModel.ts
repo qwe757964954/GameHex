@@ -62,6 +62,9 @@ export interface IRankMatchRefreshGuard {
 
 export interface IRankMatchSeasonTaskProgress {
     readonly label: string;
+    readonly title: string;
+    readonly current: number;
+    readonly goal: number;
     readonly achieved: boolean;
 }
 
@@ -338,12 +341,18 @@ export function rankMatchSeasonTasks(info: Readonly<CmdRankMatchData> | null): I
             label: challengeDone
                 ? `• 累计挑战${SEASON_TASK_CHALLENGE_GOAL}次 (已完成)`
                 : `• 累计挑战${SEASON_TASK_CHALLENGE_GOAL}次 (${total}/${SEASON_TASK_CHALLENGE_GOAL})`,
+            title: `累计挑战${SEASON_TASK_CHALLENGE_GOAL}次`,
+            current: Math.min(total, SEASON_TASK_CHALLENGE_GOAL),
+            goal: SEASON_TASK_CHALLENGE_GOAL,
             achieved: challengeDone,
         },
         {
             label: winDone
                 ? `• 排位赛胜场达${SEASON_TASK_WIN_GOAL}次 (已完成)`
                 : `• 排位赛胜场达${SEASON_TASK_WIN_GOAL}次 (${wins}/${SEASON_TASK_WIN_GOAL})`,
+            title: `排位赛胜场达${SEASON_TASK_WIN_GOAL}次`,
+            current: Math.min(wins, SEASON_TASK_WIN_GOAL),
+            goal: SEASON_TASK_WIN_GOAL,
             achieved: winDone,
         },
     ];

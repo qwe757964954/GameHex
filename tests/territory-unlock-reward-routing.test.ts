@@ -92,6 +92,31 @@ function plain(value: unknown): unknown {
     return JSON.parse(JSON.stringify(value ?? null));
 }
 
+/** 模型新增 `markServerCellPassed` / `publishCellsPassed`（通过地块飞入反馈）后给老桩补默认行为。 */
+function normalizeProbeProgress(progress: Record<string, unknown>): Record<string, unknown> {
+    const base: Record<string, unknown> = {
+        isOwned: () => false, isCellUnlocked: () => false, ownedCells: [] as number[],
+        markCellsUnlocked() {}, markCellsPassed() {}, markCellPassed() {},
+        ...progress,
+    };
+    const markPassed = base.markCellsPassed as (ids?: readonly number[]) => unknown;
+    const markServer = base.markServerCellPassed as ((cellId?: number) => unknown) | undefined;
+    return {
+        ...base,
+        markCellsPassed(ids: readonly number[] = []) {
+            const added = markPassed(ids);
+            return Array.isArray(added) ? added : [];
+        },
+        markServerCellPassed(cellId?: number) {
+            if (markServer) return markServer(cellId);
+            // 旧桩用 `markCellPassed` 记“已通过”，真实模型改为 `markServerCellPassed` 后这里要同步副作用。
+            const markCell = base.markCellPassed as ((id?: number) => unknown) | undefined;
+            if (markCell) markCell(cellId);
+            return true;
+        },
+    };
+}
+
 function probeWith(overrides: Partial<IProbe> = {}) {
     eventRequests.length = 0;
     const shown: Array<{ rewards: unknown; cell: number | null; options: unknown }> = [];
@@ -103,10 +128,7 @@ function probeWith(overrides: Partial<IProbe> = {}) {
         interactionId: 0,
         pendingFixedResourceCells: new Set<number>(),
         pendingRandomResourceCells: new Set<number>(),
-        progress: {
-            isOwned: () => false, isCellUnlocked: () => false, ownedCells: [] as number[],
-            markCellsUnlocked() {}, markCellsPassed() {}, markCellPassed() {},
-        },
+        progress: normalizeProbeProgress({}),
         map: { chapterId: 1 },
         chapter: {},
         // 入口方法里的请求：测试只关心回包回调，记下来手动喂（链式会追加第二条）。
@@ -119,6 +141,7 @@ function probeWith(overrides: Partial<IProbe> = {}) {
         canAffordUnlock: () => true,
         tryRandomResourceOpen: () => true,
         persistProgress() {}, refreshWalletFromServer() {},
+        publishCellsPassed() {},
         mergeServerState: async () => {},
         emitStateChange() {}, requireChapter() { return {}; },
         showRewards(rewards: unknown, cell: number | null, options?: unknown) {
@@ -126,6 +149,7 @@ function probeWith(overrides: Partial<IProbe> = {}) {
         },
         showTip(text: string) { tips.push(text); },
         ...overrides,
+        progress: normalizeProbeProgress((overrides.progress ?? {}) as Record<string, unknown>),
     });
     return {
         probe, shown, tips, writes,

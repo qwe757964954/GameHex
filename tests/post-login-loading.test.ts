@@ -200,10 +200,11 @@ test('LaunchProgress 是首包 prefab：启动图 + 进度条，全 UI_2D 且组
     assert.equal(bar._spriteFrame.__uuid__, 'c5d4e6e5-3d82-41e2-a7f9-66bbf3f15cc2@f9941', 'Bar 使用 progress_01 切图');
     assert.equal(bar._fillStart, 0);
     assert.deepEqual([bar._color.r, bar._color.g, bar._color.b], [255, 255, 255]);
-    // ProgressTrack = 轨道：蓝湖切图 progress_02，自带白描边与圆角，SIMPLE 平铺。
+    // ProgressTrack = 轨道：login_loading_progress_track 已缩为 13×13 九宫母图，SLICED 拉伸到 568×26，保持原显示效果。
     const track = spriteOf('ProgressTrack');
     assert.ok(track);
-    assert.equal(track._type, 0, 'Track 使用 SIMPLE（描边与圆角已烘进切图）');
+    assert.equal(track._type, 1, 'Track 使用 SLICED（13×13 九宫母图）');
+    assert.equal(track._isTrimmedMode, false, 'Track 关闭 _isTrimmedMode，保持九宫完整边角');
     assert.equal(track._spriteFrame.__uuid__, '40fce6f7-bcf8-4557-bef2-13a462f624e9@f9941', 'Track 使用 progress_02 切图');
     assert.deepEqual([track._color.r, track._color.g, track._color.b], [255, 255, 255]);
     // 登录启动图：SplashBg 使用新的 720×1610 登录底图。
@@ -645,7 +646,7 @@ test('LaunchProgressPage 保存当前进度、NaN 归零并在尺寸变化时重
     node.emit('size-changed');
     assert.equal(trackNode.position.y, -569);
     assert.equal(labelNode.position.y, -569);
-    assert.equal(statusNode.position.y, -463.5);
+    assert.equal(statusNode.position.y, -526);
     let cleaned = 0;
     page.setPrefabCleanup(() => { cleaned += 1; });
     page.onDestroy();

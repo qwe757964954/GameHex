@@ -105,10 +105,43 @@ test('大地图行动力用蓝闪电（top_stamina_blue），与领地资源栏�
         assert.ok(sprite, `${nodeName} 缺 cc.Sprite`);
         return { uuid: sprite._spriteFrame.__uuid__, sizeMode: sprite._sizeMode };
     };
-    // 大地图两处行动力图标都换蓝图：顶栏 StaminaIcon + 城池弹窗 StaminaIcon；
+    // 大地图两处行动力图标都换蓝图：顶栏（HudTopBar 实例的 Stamina 槽，slot3）+ 城池弹窗 StaminaIcon；
     // 新图 100×100，必须 CUSTOM（0）按节点尺寸（32×40 / 32×37）出图，不能被原图尺寸撑大。
-    const page = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8'));
-    assert.deepEqual(staminaIconOf(page, 'StaminaIcon'), { uuid: blueFrame, sizeMode: 0 }, '顶栏行动力要用蓝闪电');
+    const hud = JSON.parse(readFileSync(assetPath('ui/common/HudTopBar.prefab'), 'utf8')) as any[];
+    const hudFileIdOwner = new Map<string, any>();
+    for (const item of hud) {
+        const ref = item && (item._prefab ?? item.__prefab);
+        const fileId = ref && hud[ref.__id__]?.fileId;
+        if (fileId) hudFileIdOwner.set(fileId, item);
+    }
+    const page = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8')) as any[];
+    const hudUuid = JSON.parse(readFileSync(assetPath('ui/common/HudTopBar.prefab.meta'), 'utf8')).uuid;
+    const hudInfo = page.find((item: any) => item.__type__ === 'cc.PrefabInfo' && item.asset?.__uuid__ === hudUuid);
+    assert.ok(hudInfo, 'BigMapPage 必须嵌套 HudTopBar 公共件');
+    const hudInstance = page[hudInfo.instance.__id__] as { propertyOverrides?: { __id__: number }[] };
+    const slotOverride = (slotName: string, prop: string): any => {
+        const hits = (hudInstance.propertyOverrides ?? [])
+            .map((ref) => page[ref.__id__])
+            .filter((override: any) => {
+                const owner = hudFileIdOwner.get((page[override.targetInfo.__id__].localID ?? [])[0]);
+                return owner?.node && hud[owner.node.__id__]._name === slotName && override.propertyPath?.[0] === prop;
+            });
+        assert.equal(hits.length, 1, `BigMapPage 应覆写 ${slotName}.${prop}`);
+        return hits[0].value;
+    };
+    const hudSlotIconSprite = (slotName: string): any => {
+        const slotNode = hud.find((item: any) => item?.__type__ === 'cc.Node' && item._name === slotName);
+        assert.ok(slotNode, `HudTopBar 缺少 ${slotName}`);
+        const iconNode = slotNode._children.map((ref: any) => hud[ref.__id__]).find((item: any) => item._name === 'Icon');
+        assert.ok(iconNode, `${slotName} 缺少 Icon`);
+        const sprite = iconNode._components.map((ref: any) => hud[ref.__id__]).find((item: any) => item.__type__ === 'cc.Sprite');
+        assert.ok(sprite, `${slotName}/Icon 缺 cc.Sprite`);
+        return sprite;
+    };
+    const staminaSprite = hudSlotIconSprite('Res3');
+    assert.deepEqual(
+        { uuid: slotOverride('Res3', 'iconOverride').__uuid__, sizeMode: staminaSprite._sizeMode },
+        { uuid: blueFrame, sizeMode: 0 }, '顶栏行动力要用蓝闪电');
     const cityPopup = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapCityPopup.prefab', 'utf8'));
     assert.deepEqual(staminaIconOf(cityPopup, 'StaminaIcon'), { uuid: blueFrame, sizeMode: 0 }, '城池弹窗行动力也要蓝闪电');
 });

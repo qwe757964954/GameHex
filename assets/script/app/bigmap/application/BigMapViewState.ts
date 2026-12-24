@@ -42,6 +42,9 @@ export interface IBigMapUiState {
     readonly campRoleId: string;
     readonly confirmingPlayerAttack: boolean;
     readonly pendingCampMoveId: number;
+    readonly campMoveTargetValid: boolean;
+    readonly selectedOtherBaseHexId: number;
+    readonly otherBaseDefenseVisible: boolean;
 }
 
 export interface IBigMapViewState {

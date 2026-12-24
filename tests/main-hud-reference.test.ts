@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { assetPath } from './helpers/asset-paths';
+import { prefabUuidOf } from './helpers/prefab-expand';
 
 const mainTabHost = readFileSync('assets/script/app/main/MainTabHost.ts', 'utf8');
 const mainPage = readFileSync('assets/script/app/main/MainPage.ts', 'utf8');
@@ -18,9 +19,15 @@ function findNodes(value: unknown, name: string): Record<string, unknown>[] {
 }
 
 test('主城顶栏玩家信息在 ArenaRoot 中默认显示', () => {
-    const nodes = findNodes(arenaPrefab, 'PlayerCard');
-    assert.equal(nodes.length, 1, 'ArenaRoot 需要且只需要一个 PlayerInfo 节点');
+    const hudPrefab = JSON.parse(readFileSync(assetPath('ui/common/HudTopBar.prefab'), 'utf8')) as unknown;
+    const nodes = findNodes(hudPrefab, 'PlayerCard');
+    assert.equal(nodes.length, 1, 'HudTopBar 需要且只需要一个 PlayerCard 节点');
     assert.equal(nodes[0]._active, true, '顶部玩家头像、名称与经验条不能被 prefab 默认隐藏');
+    const hudUuid = prefabUuidOf(assetPath('ui/common/HudTopBar.prefab'));
+    assert.ok(findNodes(arenaPrefab, 'PlayerCard').length === 0, 'ArenaRoot 不再内联玩家卡（已收归 HudTopBar 公共件）');
+    assert.equal(findNodes(arenaPrefab, 'TopHud').length, 1, 'ArenaRoot 仍只有一个 TopHud');
+    const embedded = JSON.stringify(arenaPrefab).includes(hudUuid);
+    assert.equal(embedded, true, 'ArenaRoot 必须嵌套 HudTopBar 公共件');
 });
 
 test('挑战页签开放为冒险入口，联盟默认锁定，世界为大地图入口', () => {

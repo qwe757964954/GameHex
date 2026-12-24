@@ -6,9 +6,10 @@ import { GuideSyncOutbox } from '../model/GuideSyncOutbox';
 
 export function readGuideSaveOwner(): IGuideSaveOwner | null {
     const role = readRoleRow();
-    return role
-        ? { roleId: toIdString(role.id), serverId: toIdString(role.selectServerId) }
-        : null;
+    if (!role) return null;
+    const roleId = toIdString(role.id).trim();
+    const serverId = toIdString(role.selectServerId).trim();
+    return roleId && serverId ? { roleId, serverId } : null;
 }
 
 export interface IGuidePersistence {
@@ -22,12 +23,13 @@ export function createGuidePersistence(owner: IGuideSaveOwner | null = readGuide
         getItem: (key) => sys.localStorage.getItem(key),
         setItem: (key, value) => sys.localStorage.setItem(key, value),
     };
-    const ownerKey = owner?.roleId?.trim() && owner?.serverId?.trim()
-        ? `${owner.serverId.trim()}:${owner.roleId.trim()}`
-        : '';
+    const roleId = owner?.roleId?.trim() ?? '';
+    const serverId = owner?.serverId?.trim() ?? '';
+    const validOwner = roleId && serverId ? { roleId, serverId } : null;
+    const ownerKey = validOwner ? `${validOwner.serverId}:${validOwner.roleId}` : '';
     return {
-        store: new GuideSaveStore(owner, storage),
-        outbox: new GuideSyncOutbox(owner, storage),
+        store: new GuideSaveStore(validOwner, storage),
+        outbox: new GuideSyncOutbox(validOwner, storage),
         ownerKey,
     };
 }

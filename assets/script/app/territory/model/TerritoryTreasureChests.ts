@@ -2,7 +2,8 @@
 export const TREASURE_BOX_CONFIG_TABLE = 'newTreasureBoxConfig';
 export const TREASURE_BOX_QUEUE_TABLE = 'newTreasureBoxQueueConfig';
 
-export const TERRITORY_CHEST_QUALITY_MAX = 8;
+/** 章节宝箱品质上限：品质框统一为 7 档（`common_img_pzk_01..07`），更高的 `boxLevelN` 夹到第 7 档。 */
+export const TERRITORY_CHEST_QUALITY_MAX = 7;
 
 export interface ITerritoryChapterChest {
     readonly boxId: number;

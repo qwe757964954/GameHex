@@ -9,7 +9,10 @@ import { LeagueDonateController } from '../assets/script/app/league/LeagueDonate
 import { LeagueDonateModel } from '../assets/script/app/league/LeagueDonateModel';
 import { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput, type ILeagueDonateViewState } from '../assets/script/app/league/LeagueDonateEvents';
 import type { ILeagueDonateSnapshot, ILeagueRewardResult, LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
+import * as LeagueDonateTipsState from '../assets/script/app/league/LeagueDonateTipsState';
 import { createControllerContext } from './helpers/controller-context';
+
+const { getLeagueDonateSkipConfirm, resetLeagueDonateSkipConfirm, setLeagueDonateSkipConfirm } = LeagueDonateTipsState;
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 const PAGE_TS = 'assets/script/app/league/LeagueDonatePage.ts';
@@ -45,16 +48,20 @@ class NodeStub {
 class AdButtonStub {
     readonly node = new NodeStub();
     readonly calls: string[] = [];
-    setPage(page: string): void { this.calls.push(`page:${page}`); }
-    setFreeLabel(text: string): void { this.calls.push(`free:${text}`); }
+    setLabel(text: string): void { this.calls.push(`label:${text}`); }
     setCost(cost: number): void { this.calls.push(`cost:${cost}`); }
     setCostIcon(_icon: unknown): void { this.calls.push('costIcon'); }
     setRedDot(on: boolean): void { this.calls.push(`redDot:${on}`); }
 }
 
-class SlotStub {
-    readonly calls: unknown[][] = [];
-    render(...args: unknown[]): void { this.calls.push(args); }
+class RewardItemStub {
+    readonly calls: unknown[] = [];
+    render(data: unknown): void { this.calls.push(data); }
+}
+
+class SlotNodeStub {
+    readonly rewardItem = new RewardItemStub();
+    getComponent(_type?: unknown): RewardItemStub { return this.rewardItem; }
 }
 
 class HeaderStub {
@@ -65,9 +72,9 @@ class HeaderStub {
 
 interface IDonateViewHarness {
     header: HeaderStub;
-    coinSlot: SlotStub;
+    coinSlot: SlotNodeStub;
     coinName: { string: string };
-    expSlot: SlotStub;
+    expSlot: SlotNodeStub;
     expName: { string: string };
     countLabel: { string: string };
     freeButton: AdButtonStub;
@@ -87,33 +94,34 @@ function pageImports(): Record<string, unknown> {
         EventMgr: { EventMgr },
         PopupBase: { PopupBase: class { closed = 0; closeByButton() { this.closed += 1; } } },
         PanelHeader: { PanelHeader: HeaderStub },
-        LeagueAdButton: { LeagueAdButton: AdButtonStub, LeagueAdButtonPage: { Free: 'free', Coin: 'coin' } },
+        RewardItemView: { RewardItemView: RewardItemStub },
+        LeagueAdButton: { LeagueAdButton: AdButtonStub },
         LeagueDonateEvents: { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput },
-        LeagueRewardArt: {
-            loadLeagueRewardArt: async () => ({
-                framesOf: () => ({ frame: null, icon: null }),
-                iconFrameOf: () => null,
-            }),
-        },
-        LeagueRewardSlot: { LeagueRewardSlot: SlotStub },
         LeagueTexts: {
             fillLeagueText: (template: string, ...args: number[]) =>
                 template.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)])),
             LEAGUE_TEXTS: {
-                donate: { freeCountTemplate: '{0}/{1}', title: 'title' },
+                donate: { freeCountTemplate: '免费：{0}/{1}', title: 'title' },
             },
         },
-        LeagueTable: { LEAGUE_COIN_RES_ID: 10 },
+        LeagueTable: {
+            hasLeagueDonateRedDot: (todayDonateAdvTimes: number, donateAdvCount: number) =>
+                todayDonateAdvTimes < donateAdvCount,
+        },
     };
 }
 
 function snapshot(overrides: Partial<ILeagueDonateSnapshot> = {}): ILeagueDonateSnapshot {
+    const adLimit = overrides.adLimit ?? 2;
+    const todayDonateAdvTimes = overrides.todayDonateAdvTimes ?? 0;
     return {
         config: {
             donateCost: 10, donateGainCoin: 300, donateGainExp: 10,
             donateMaxCount: 3, donateAdvCount: 2, bargainBuyCount: 1,
         },
-        todayDonateTimes: 0, todayDonateAdvTimes: 0, remain: 3,
+        todayDonateTimes: 0, todayDonateAdvTimes,
+        adLimit, adRest: Math.max(0, adLimit - todayDonateAdvTimes),
+        remain: 3,
         remainText: '剩余捐献次数：3/3', coinNameText: '联盟金币*300', expNameText: '联盟贡献*10',
         coinResId: 11, expResId: 13, enough: true, hasTimes: true,
         items: new Map(), resources: new Map(), ...overrides,
@@ -123,9 +131,9 @@ function snapshot(overrides: Partial<ILeagueDonateSnapshot> = {}): ILeagueDonate
 function makeView(Page: new () => IDonateViewHarness): IDonateViewHarness {
     const view = new Page();
     view.header = new HeaderStub();
-    view.coinSlot = new SlotStub();
+    view.coinSlot = new SlotNodeStub();
     view.coinName = { string: '' };
-    view.expSlot = new SlotStub();
+    view.expSlot = new SlotNodeStub();
     view.expName = { string: '' };
     view.countLabel = { string: '' };
     view.freeButton = new AdButtonStub();
@@ -135,19 +143,41 @@ function makeView(Page: new () => IDonateViewHarness): IDonateViewHarness {
 }
 
 function harness() {
+    resetLeagueDonateSkipConfirm();
     const { LeagueDonatePage } = load<{ LeagueDonatePage: new () => IDonateViewHarness }>(PAGE_TS, pageImports());
     const tips: string[] = [], cancelled: object[] = [];
-    const confirms: Array<{ content: string; onSure: () => void }> = [];
+    const confirms: Array<{
+        content: string;
+        showDontRemind?: boolean;
+        dontRemind?: boolean;
+        onDontRemindChange?: (checked: boolean) => void;
+        onSure: () => void;
+    }> = [];
     const loadCalls: Array<{ resolve: (value: ILeagueDonateSnapshot) => void }> = [];
     const donateCalls: Array<{ adv: boolean; caller: object; resolve: (value: LeagueRequestResult) => void }> = [];
     let adPlayed = 0;
+    const cacheSubs = new Set<string>();
     const { createLeagueDonatePopupComposition } = load<{
         createLeagueDonatePopupComposition: (context: ReturnType<typeof createControllerContext>, view: object) => IPopupComposition | null;
     }>(COMPOSITION_TS, {
         PopupCompositionHost: { PopupSession },
         EventMgr: { EventMgr },
         FW: { FW: { showTip: (text: string) => tips.push(text), ShowReward: () => {} } },
-        CommonTips: { CommonTips: { open: ({ userData }: { userData: { content: string; onSure: () => void } }) => {
+        CacheMgr: {
+            CacheMgr: {
+                instance: {
+                    setEventChange: (name: string) => { cacheSubs.add(name); },
+                    removeEventChange: (name: string) => { cacheSubs.delete(name); },
+                },
+            },
+        },
+        CommonTips: { CommonTips: { open: ({ userData }: { userData: {
+            content: string;
+            showDontRemind?: boolean;
+            dontRemind?: boolean;
+            onDontRemindChange?: (checked: boolean) => void;
+            onSure: () => void;
+        } }) => {
             confirms.push(userData); return Promise.resolve();
         } } },
         LeagueAd: { playLeagueAd: async () => { adPlayed += 1; return true; } },
@@ -155,6 +185,7 @@ function harness() {
         LeagueDonateEvents: { LeagueDonateEvent, LeagueDonateIntent, LeagueDonateOutput },
         LeagueDonateModel: { LeagueDonateModel },
         LeagueDonatePage: { LeagueDonatePage },
+        LeagueDonateTipsState,
         LeagueRepository: {
             leagueRepository: {
                 loadDonate: () => new Promise<ILeagueDonateSnapshot>(resolve => loadCalls.push({ resolve })),
@@ -178,7 +209,7 @@ function harness() {
     };
 }
 
-test('真捐献页只派发意图，render 绝对赋值且红点恒关', () => {
+test('真捐献页只派发意图，render 绝对赋值，免费按钮红点=广告剩余次数>0', () => {
     const { LeagueDonatePage } = load<{ LeagueDonatePage: new () => IDonateViewHarness }>(PAGE_TS, pageImports());
     const view = makeView(LeagueDonatePage);
     const events: Array<{ source: object | undefined; kind: string }> = [];
@@ -193,12 +224,19 @@ test('真捐献页只派发意图，render 绝对赋值且红点恒关', () => {
 
         const snap = snapshot({ remainText: '剩余捐献次数：1/3', todayDonateAdvTimes: 1 });
         view.render({ snapshot: snap, busy: false });
+        assert.deepEqual({ ...(view.coinSlot.rewardItem.calls[0] as object) }, { resId: 11, amount: 300 }, '黄框槽复用公共 RewardItemView');
+        assert.deepEqual({ ...(view.expSlot.rewardItem.calls[0] as object) }, { resId: 13, amount: 10 }, '紫框槽复用公共 RewardItemView');
         assert.equal(view.coinName.string, '联盟金币*300');
         assert.equal(view.expName.string, '联盟贡献*10');
         assert.equal(view.countLabel.string, '剩余捐献次数：1/3');
-        assert.ok(view.freeButton.calls.includes('redDot:false'), '免费按钮红点恒关');
+        assert.ok(view.freeButton.calls.includes('label:免费：1/2'), '免费次数 = 上限 - 今日已用');
+        assert.ok(view.freeButton.calls.includes('redDot:true'), '老端 hasDonateRD：广告剩余次数>0 ⇒ 免费按钮亮红点');
         assert.ok(view.buyButton.calls.includes('cost:10'));
-        assert.ok(view.freeButton.calls.some(call => call.startsWith('free:')));
+        assert.ok(view.buyButton.calls.includes('redDot:false'), '钻石按钮红点恒关');
+
+        view.render({ snapshot: snapshot({ todayDonateAdvTimes: 2 }), busy: false });
+        assert.ok(view.freeButton.calls.includes('label:免费：0/2'));
+        assert.equal(view.freeButton.calls[view.freeButton.calls.length - 1], 'redDot:false', '广告次数用完 ⇒ 红点熄灭');
         view.header.emitClose();
         assert.equal(view.closed, 1);
     } finally { EventMgr.instance.offTarget(target); }
@@ -232,6 +270,8 @@ test('factory 只认捐献页；真实端口接线，关闭取消 caller，缓�
         // 金币路：真 CommonTips 的 onSure 才触发 adv=false
         EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'coin' });
         assert.equal(h.confirms.length, 1);
+        assert.equal(h.confirms[0].showDontRemind, true, '确认框带「不再提示」勾选栏');
+        assert.equal(h.confirms[0].dontRemind, false, '默认未勾选（会话内存初始为 false）');
         assert.equal(h.donateCalls.length, 1);
         h.confirms[0].onSure(); await flush();
         assert.equal(h.donateCalls.length, 2);
@@ -247,7 +287,51 @@ test('factory 只认捐献页；真实端口接线，关闭取消 caller，缓�
         assert.equal(h.tips.length, 2, '捐献成功提示 + 次数用完提示');
         h.host.close(view);
         assert.deepEqual(h.cancelled, h.donateCalls.map(call => call.caller));
-    } finally { h.host.dispose(); }
+    } finally { resetLeagueDonateSkipConfirm(); h.host.dispose(); }
+});
+
+test('确认框「不再提示」：勾选即时写入会话内存、跨弹窗跳过确认；取消勾选后重新弹确认', async () => {
+    const h = harness();
+    try {
+        const view = h.newView();
+        assert.equal(await h.host.open(view, {}), true);
+        h.loadCalls[0].resolve(snapshot()); await flush();
+
+        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'coin' });
+        assert.equal(h.confirms.length, 1);
+        const toggle = h.confirms[0].onDontRemindChange;
+        assert.equal(typeof toggle, 'function', '必须把勾选回调传给 CommonTips');
+        toggle!(true);
+        assert.equal(getLeagueDonateSkipConfirm(), true, '勾选立即生效，与点确定/取消无关');
+        assert.equal(h.donateCalls.length, 0, '勾选本身不发捐献请求');
+
+        // 关掉再开（新控制器/新弹窗会话）：已勾选 ⇒ 直接下单，不再弹确认
+        h.host.close(view);
+        assert.equal(await h.host.open(view, {}), true);
+        h.loadCalls[1].resolve(snapshot()); await flush();
+        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'coin' });
+        await flush();
+        assert.equal(h.confirms.length, 1, '已勾不再提示 ⇒ 不弹确认框');
+        assert.equal(h.donateCalls.length, 1);
+        assert.equal(h.donateCalls[0].adv, false);
+
+        // 写成功后 reload 结束忙碌态
+        h.donateCalls[0].resolve('ok'); await flush();
+        h.loadCalls[2].resolve(snapshot()); await flush();
+
+        // 取消勾选 / 重置后恢复弹确认；勾选态变化本身不发包
+        h.host.close(view);
+        setLeagueDonateSkipConfirm(false);
+        assert.equal(await h.host.open(view, {}), true);
+        h.loadCalls[3].resolve(snapshot()); await flush();
+        EventMgr.instance.emit(LeagueDonateEvent.Intent, { kind: 'coin' });
+        assert.equal(h.confirms.length, 2, '未勾选时重新弹确认');
+        assert.equal(h.confirms[1].dontRemind, false);
+        h.confirms[1].onDontRemindChange!(false);
+        assert.equal(getLeagueDonateSkipConfirm(), false);
+        assert.equal(h.donateCalls.length, 1, '勾选态变化本身不发包，点确定才发');
+        h.host.close(view);
+    } finally { resetLeagueDonateSkipConfirm(); h.host.dispose(); }
 });
 
 test('bootstrap 串联捐献 factory，framework 仍不反向依赖 app feature', () => {
@@ -263,6 +347,7 @@ test('捐献新增脚本都有独立 .meta，纯 TS 契约不引入引擎或 I/O
         'assets/script/app/league/LeagueDonateEvents.ts',
         'assets/script/app/league/LeagueDonateModel.ts',
         'assets/script/app/league/LeagueDonateController.ts',
+        'assets/script/app/league/LeagueDonateTipsState.ts',
         'assets/script/app/bootstrap/LeagueDonatePopupComposition.ts',
     ];
     const uuids = new Set<string>();

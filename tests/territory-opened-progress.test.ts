@@ -1,11 +1,6 @@
 /**
- * 主界面顶栏经验条 =「本章累计开地进度」。
- *
- * 覆盖三处会静默失效的点：
- *   ① 口径：分母 = 站点 footprint 格 ∪ 随机候选格；分子 = 其中已占领 / 已解锁的格。
- *   ② 发布：`openedProgress` 必须由 `buildTerritoryViewState` 随渲染态一起给出（顶栏只认渲染态）。
- *   ③ 接管：`MainResBar.isChapterProgress` 打开后，`CmdRole` 推送不能把等级经验比例盖回经验条，
- *      加载中的帧不写；prefab 上只有竞技页顶栏那一处打开。
+ * 顶栏按本章通关格数填充，开地统计单独保留。
+ * 加载期间与角色更新都不能盖掉通关进度，大地图仍显示等级经验。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,6 +14,7 @@ import { buildTerritoryOpenedProgress } from '../assets/script/app/territory/mod
 import { TerritoryProgress } from '../assets/script/app/territory/model/TerritoryProgress';
 import { assetPath } from './helpers/asset-paths';
 import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import { prefabUuidOf, readExpandedPrefab } from './helpers/prefab-expand';
 
 type PrefabObject = Record<string, unknown>;
 
@@ -166,7 +162,7 @@ function loadResBar(isChapterProgress: boolean, power: () => number = () => 0) {
     return { bar, listeners, offs, cacheKeys, emitRender };
 }
 
-test('⚠️ 顶栏经验条被开地进度接管后：CmdRole 推送不盖回等级经验，加载中的帧不写', async () => {
+test('⚠️ 顶栏经验条被通关进度接管后：CmdRole 推送不盖回等级经验，加载中的帧不写', async () => {
     const { bar, listeners, offs, cacheKeys, emitRender } = loadResBar(true);
     // 角色缓存先于章节落地：等级经验比例是 3/5，但这一拍经验条必须保持 prefab 占位。
     bar.onLoad();
@@ -178,7 +174,15 @@ test('⚠️ 顶栏经验条被开地进度接管后：CmdRole 推送不盖回�
     assert.equal(bar.expFill.fillRange, PREFAB_FILL_RANGE);
     emitRender({ ready: false, openedProgress: { total: 7, opened: 0, ratio: 0 } });
     assert.equal(bar.expFill.fillRange, PREFAB_FILL_RANGE, '切章途中的加载帧不写，保留上一拍的填充');
-    emitRender({ ready: true, openedProgress: { total: 7, opened: 3, ratio: 3 / 7 } });
+    const map = openedMap();
+    const progress = new TerritoryProgress(map);
+    progress.markServerStateKnown(true);
+    progress.applyServerState({ unlockCells: [1, 2, 3, 5], passCells: [1, 2, 3] });
+    const state = buildTerritoryViewState({
+        ready: true, map, progress, wallet: { silver: 0, stamina: 0 },
+    } as ITerritoryViewState);
+    assert.equal(state.openedProgress.ratio, 4 / 7);
+    emitRender(state);
     assert.equal(bar.expFill.fillRange, 3 / 7);
     // GM 加经验 / 升级会整条重画玩家卡：昵称、等级照换，经验条不能跳回等级经验。
     await bar.reload();
@@ -215,17 +219,19 @@ test('顶栏战力订阅 LineupPowerChanged：装备等养成改变战力后顶�
 });
 
 test('⚠️ 只有竞技页顶栏的玩家卡接管经验条，大地图玩家卡保持关闭', () => {
-    const cardOn = (path: string, nodeName: string): PrefabObject => {
-        const prefab = JSON.parse(readFileSync(path, 'utf8')) as PrefabObject[];
-        const node = prefab.find((object) => object?.__type__ === 'cc.Node' && object._name === nodeName);
-        assert.ok(node, `${path} 里没有节点 ${nodeName}`);
-        const card = (node!._components as Array<{ __id__: number }>)
-            .map((ref) => prefab[ref.__id__])
-            .find((object) => object && 'expFill' in object && 'avatarIcon' in object);
-        assert.ok(card, `${path} 的 ${nodeName} 上没有玩家卡组件`);
+    const hudPath = assetPath('ui/common/HudTopBar.prefab');
+    const hudUuid = prefabUuidOf(hudPath);
+    const findCard = (objects: PrefabObject[]): PrefabObject => {
+        const card = objects.find((object) => object && 'expFill' in object && 'avatarIcon' in object);
+        assert.ok(card, '找不到玩家卡组件（MainResBar）');
         return card!;
     };
-    assert.equal(cardOn(assetPath('ui/main/ArenaRoot.prefab'), 'TopHud').isChapterProgress, true,
+    const base = JSON.parse(readFileSync(hudPath, 'utf8')) as PrefabObject[];
+    assert.equal(findCard(base).isChapterProgress, false,
+        'HudTopBar 公共件默认关闭章节进度接管（大地图按等级经验显示）');
+    const arena = readExpandedPrefab(assetPath('ui/main/ArenaRoot.prefab'), { only: [hudUuid] });
+    assert.equal(findCard(arena).isChapterProgress, true,
         '顶栏不开这个开关，经验条会静默退回等级经验');
-    assert.notEqual(cardOn('assets/bundles/bigmap/ui/BigMapPage.prefab', 'PlayerCard').isChapterProgress, true);
+    const bigmap = readExpandedPrefab('assets/bundles/bigmap/ui/BigMapPage.prefab');
+    assert.equal(findCard(bigmap).isChapterProgress, false, '大地图玩家卡必须保持等级经验');
 });

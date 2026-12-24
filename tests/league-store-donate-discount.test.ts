@@ -6,7 +6,8 @@
  *
  *   A. **文案口径**（`LeagueTexts`）—— 三个面板的标题 / 提示 / 模板，逐条对 `mL.json` 的 id。
  *   B. **美术口径**（`LeagueArt`）—— P4 的图名别名、`TY_btn21` 进九宫格集合而 `TY_btn20 / TY_btn10` **不进**、
- *      置灰色板、奖励图标两支分流。
+ *      置灰色板、奖励图标两支分流；2026-12-23 商店效果图改版：弹窗/木牌/关闭钮/内凹底框/黄色按钮复用
+ *      `common` 公共切图 + `alliance_shop_*` 增量切片与四档品质框覆盖。
  *   C. **数据口径**（`LeagueTable`）—— `parseLeagueP4Config` / `parseUnionShopRows` /
  *      `buildLeagueStoreRowViews` / `hasLeagueStoreRedDot` / `leagueShopBuyTimesOf` /
  *      `parseUnionDiscountRows` / `buildLeagueDiscountRows` / `buildLeagueDiscountView` /
@@ -14,7 +15,7 @@
  *      `canLeagueBuyBargain`。
  *   D. **prefab 结构 + 几何**（`ui/League/LeagueStore|LeagueDonate|LeagueDiscount.prefab`）
  *      —— `D1`~`D10`：脚本 cid（从 `.ts.meta` 反解，禁手抄）、全 UI_2D、顶层渲染序、
- *      每个视觉框逐条对 FGUI 原 XML、图 uuid + 九宫格 type、Label 排版、
+ *      每个视觉框逐条对 FGUI 原 XML（商店=2026-12-23 效果图 656×938 公共板）、图 uuid + 九宫格 type、Label 排版、
  *      虚拟列表装配、嵌套红点实例、`@property` 逐条。
  *   E. **页面逻辑 / 调用约定**（源码文本）—— 三页的「读缓存不发列表请求」、商店的三支分叉、
  *      捐献的「广告未接入不发包」、砍价的「现价二次确认」「置灰不关交互」「定时器幂等」。
@@ -53,12 +54,15 @@ import test from 'node:test';
 import { readSmallRefRows } from './helpers/ref-kvc';
 
 import {
+    LEAGUE_DISCOUNT_ART,
+    LEAGUE_DONATE_ART,
     LEAGUE_HALL_ART,
     LEAGUE_POPUP_ART,
     LEAGUE_STORE_ART,
     LEAGUE_TINT,
     leagueRewardIconRef,
     leagueSpriteType,
+    leagueStoreSlotFramePath,
 } from '../assets/script/app/league/LeagueArt';
 import {
     buildLeagueDiscountRows,
@@ -67,6 +71,7 @@ import {
     canLeagueBargain,
     canLeagueBuyBargain,
     formatLeagueCountdown,
+    formatLeagueBalance,
     hasLeagueStoreRedDot,
     LEAGUE_COIN_RES_ID,    LEAGUE_DISCOUNT_RESET_DAY_SECONDS,
     LEAGUE_P4_CONFIG_DEFAULTS,
@@ -74,6 +79,7 @@ import {
     LEAGUE_UNION_COIN_RES_ID,
     LEAGUE_UNION_CONTRI_RES_ID,
     LEAGUE_UNION_DISCOUNT_TABLE,
+    LEAGUE_UNION_GOLD_RES_ID,
     LEAGUE_UNION_SHOP_TABLE,
     leagueDiscountPageIndex,
     leagueShopBuyTimesOf,
@@ -188,32 +194,71 @@ test('A7 货币不足是**模板**（`{0}不足`），三个面板共用同一�
 // B. 美术口径
 // ============================================================
 
-test('B1 商店行三件套是「同图别名」（将来单独换皮只改一处）', () => {
-    assert.equal(LEAGUE_STORE_ART.storeRowBg, LEAGUE_POPUP_ART.levelRowBg);
-    assert.equal(LEAGUE_STORE_ART.storeRowBg, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_STORE_ART.storeRowTitleBar, 'BB_img03');
-    assert.equal(LEAGUE_STORE_ART.storeRowTitleBarAlpha, 128, 'FGUI `alpha="0.5"` ⇒ 量化到 128（0.5×255=127.5）');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.storeRowBg), 'frame_Zhikuang01 九宫格 38,28,76,56');
-    // ⚠️ BB_img03（233×31 → 显示 488×32）**故意不进 SLICED**：它的 `scale9grid="58,0,116,31"`
-    //    在垂直方向退化（top+bottom = 0+31 = 图高），P2 已按 SIMPLE 落地并写进
-    //    `.workbuddy/memory`（LeagueInfo / LeagueLevelPreview / LeagueMgr 三处都是 `_type=0`）
-    //    ⇒ 这里跟着既有口径，不单独"修"（改了会让三张已收口的 prefab 与测试对不上）。
-    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.storeRowTitleBar));
+test('B1 商店 2026-12-23 效果图改版：复用 common 弹窗/木牌/关闭钮/内凹底框/黄色按钮 + alliance_shop_* 增量切片', () => {
+    assert.equal(LEAGUE_STORE_ART.popupFrame, 'bg');
+    assert.equal(LEAGUE_STORE_ART.titleWood, 'title');
+    assert.equal(LEAGUE_STORE_ART.closeRed, 'common/ui/close/btn_close_red');
+    assert.equal(LEAGUE_STORE_ART.innerRecessed, 'bg_list_content');
+    assert.equal(LEAGUE_STORE_ART.buyButton, 'common/ui/button/btn_primary_yellow');
+    assert.equal(LEAGUE_STORE_ART.itemCard, 'alliance_shop_item_card_bg');
+    assert.equal(LEAGUE_STORE_ART.currencyCapsule, 'alliance_shop_currency_capsule_bg');
+    assert.equal(LEAGUE_STORE_ART.coinSilver, 'alliance_shop_icon_coin_silver');
+    assert.equal(LEAGUE_STORE_ART.coinGold, 'alliance_shop_icon_coin_gold');
+    assert.equal(LEAGUE_STORE_ART.limitTagDaily, 'alliance_shop_limit_tag_daily_bg');
+    assert.equal(LEAGUE_STORE_ART.limitTagWeekly, 'alliance_shop_limit_tag_weekly_bg');
+    assert.equal(LEAGUE_STORE_ART.scrollTrack, 'alliance_shop_scrollbar_track');
+    assert.equal(LEAGUE_STORE_ART.scrollThumb, 'alliance_shop_scrollbar_thumb');
+    assert.equal(LEAGUE_STORE_ART.slotFrameBlue, 'alliance_shop_slot_frame_blue');
+    assert.equal(LEAGUE_STORE_ART.slotFrameLavender, 'alliance_shop_slot_frame_lavender');
+    assert.equal(LEAGUE_STORE_ART.slotFramePurple, 'alliance_shop_slot_frame_purple');
+    assert.equal(LEAGUE_STORE_ART.slotFrameGold, 'alliance_shop_slot_frame_gold');
+    // 九宫格集合独立于老 SLICED_ART_NAMES（后者已随旧图清退缩为 7）
+    assert.equal(LEAGUE_STORE_ART.sliced.size, 9);
+    for (const name of [
+        'bg', 'bg_list_content', 'alliance_shop_currency_capsule_bg', 'alliance_shop_item_card_bg',
+        'alliance_shop_limit_tag_daily_bg', 'alliance_shop_limit_tag_weekly_bg',
+        'alliance_shop_scrollbar_track', 'alliance_shop_scrollbar_thumb', 'common/ui/button/btn_primary_yellow',
+    ]) {
+        assert.ok(LEAGUE_STORE_ART.sliced.has(name), `商店九宫格集合缺 ${name}`);
+    }
 });
 
-test('B2 商店的「购买」小按钮 = `TY_btn20`（SIMPLE），砍价两按钮 = `TY_btn21`（SLICED）', () => {
-    assert.equal(LEAGUE_STORE_ART.storeBuyBtn, 'TY_btn20');
-    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.storeBuyBtn), 0, '包没标 scale9grid ⇒ SIMPLE');
-    assert.equal(LEAGUE_STORE_ART.bargainBtn, 'TY_btn21');
-    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.bargainBtn), 1, 'scale9grid 56,19,112,38 ⇒ SLICED');
+test('B1b 商店品质框覆盖：1 灰白→浅紫蓝 / 3 蓝 / 4 紫 / 5 金（只覆盖四档，其余回退公共框）', () => {
+    assert.deepEqual(
+        LEAGUE_STORE_ART.slotFrames.map((f) => [f.level, f.root, f.name]),
+        [
+            [1, 'image/league', 'alliance_shop_slot_frame_lavender'],
+            [3, 'image/league', 'alliance_shop_slot_frame_blue'],
+            [4, 'image/league', 'alliance_shop_slot_frame_purple'],
+            [5, 'image/league', 'alliance_shop_slot_frame_gold'],
+        ],
+    );
+    // 公共 RewardItemView 的品质框覆写路径：四档命中商店切片，其余档返回 undefined 回退公共品质框
+    assert.equal(leagueStoreSlotFramePath(1), 'image/league/alliance_shop_slot_frame_lavender');
+    assert.equal(leagueStoreSlotFramePath(3), 'image/league/alliance_shop_slot_frame_blue');
+    assert.equal(leagueStoreSlotFramePath(4), 'image/league/alliance_shop_slot_frame_purple');
+    assert.equal(leagueStoreSlotFramePath(5), 'image/league/alliance_shop_slot_frame_gold');
+    for (const level of [2, 6, 7]) {
+        assert.equal(leagueStoreSlotFramePath(level), undefined, `品质档 ${level} 未覆盖 ⇒ 回退公共品质框`);
+    }
+    assert.equal(LEAGUE_HALL_ART.sliced.size, 8, '旧图清理后 SLICED_ART_NAMES 为 8 张，商店切片不改它');
 });
 
-test('B3 广告按钮底 = `TY_btn10` 走 SIMPLE（垂直九宫格退化），小视频角标 = `img_video`', () => {
-    assert.equal(LEAGUE_STORE_ART.adBtn, 'TY_btn10');
-    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.adBtn), 0,
-        'top+bottom = 0+77 = 图高 ⇒ 垂直中缝为 0，硬拉会把顶边描边抻成暗带');
-    assert.equal(LEAGUE_STORE_ART.adVideo, 'img_video');
-    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.adVideo), 0);
+test('B2 砍价/商店购买按钮统一公共 `btn_primary_yellow`（SLICED）；旧 `TY_btn21` 已清退', () => {
+    assert.equal(LEAGUE_DISCOUNT_ART.actionButton, 'common/ui/button/btn_primary_yellow');
+    assert.ok(LEAGUE_DISCOUNT_ART.sliced.has(LEAGUE_DISCOUNT_ART.actionButton));
+    assert.equal(LEAGUE_STORE_ART.buyButton, 'common/ui/button/btn_primary_yellow');
+    assert.ok(LEAGUE_STORE_ART.sliced.has('common/ui/button/btn_primary_yellow'));
+    assert.equal('bargainBtn' in LEAGUE_STORE_ART, false);
+    assert.ok(!LEAGUE_HALL_ART.sliced.has('TY_btn21'));
+});
+
+test('B3 广告按钮底复用公共 `btn_primary_yellow`（SLICED）；小视频角标改用捐赠/任务新切片', () => {
+    assert.equal(LEAGUE_STORE_ART.adBtn, 'common/ui/button/btn_primary_yellow');
+    assert.equal(leagueSpriteType(LEAGUE_STORE_ART.adBtn), 1, '公共黄钮必须 SLICED');
+    assert.equal('adVideo' in LEAGUE_STORE_ART, false, '旧 img_video 常量已移除');
+    assert.equal(LEAGUE_DONATE_ART.iconAdVideo, 'alliance_donate_icon_ad_video');
+    assert.equal(leagueSpriteType(LEAGUE_DONATE_ART.iconAdVideo), 0);
 });
 
 test('B4 广告按钮上的浅色条 = 「纯白图 `white_jiao8` + 染色 #666666 + alpha 0.4」', () => {
@@ -223,20 +268,26 @@ test('B4 广告按钮上的浅色条 = 「纯白图 `white_jiao8` + 染色 #6666
     assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.adBar), '13,9,0,6 —— FGUI 标了 scale9grid');
 });
 
-test('B5 砍价大底板必须 SLICED；横幅 / 气泡 / 云按原生尺寸落 => SIMPLE', () => {
-    assert.equal(LEAGUE_STORE_ART.bargainBoard, 'frame_Dikuang01');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_STORE_ART.bargainBoard), '105,124,190,344');
-    // P4 只给集合 +1（`frame_Dikuang01`）：商店行底 `frame_Zhikuang01`、广告条 `white_jiao8`、
-    // 砍价两按钮 `TY_btn21` 全是**复用已有成员** ⇒ 13 → 14。
-    // P6 再 +4（北伐主板 / 内框 / 两块小底板 / 属性区羊皮纸）⇒ 14 → 18。
-    // 绊线在 `league-hall.test.ts` B5 / `league-mgr-info.test.ts` B2。
-    assert.equal(LEAGUE_HALL_ART.sliced.size, 18);
-    assert.equal(LEAGUE_STORE_ART.bargainBanner, 'kjrw');
-    assert.equal(LEAGUE_STORE_ART.bargainBubble, 'lm_kj__qipao', '⚠️ 文件名是两个下划线');
-    assert.ok(LEAGUE_STORE_ART.bargainBubble.includes('__'));
-    assert.equal(LEAGUE_STORE_ART.bargainCloud, 'lm_kj_pic01');
-    for (const name of [LEAGUE_STORE_ART.bargainBanner, LEAGUE_STORE_ART.bargainBubble, LEAGUE_STORE_ART.bargainCloud]) {
+test('B5 砍价底板/行底走 `alliance_help_panel_inner`（SLICED）；吉祥物 / 气泡 / 爆花按原生尺寸落 => SIMPLE', () => {
+    assert.equal(LEAGUE_DISCOUNT_ART.cardBg, 'alliance_help_panel_inner');
+    assert.equal(LEAGUE_DISCOUNT_ART.rowBg, 'alliance_help_panel_inner');
+    assert.ok(LEAGUE_DISCOUNT_ART.sliced.has(LEAGUE_DISCOUNT_ART.cardBg), 'alliance_help_panel_inner 必须 SLICED');
+    // 旧图清退后全局 SLICED 集合为 8 张（绊线在 `league-hall.test.ts` B5 / `league-mgr-info.test.ts` B2）；
+    // 砍价新切片走自己的 `LEAGUE_DISCOUNT_ART.sliced`，不扩全局集合。
+    assert.equal(LEAGUE_HALL_ART.sliced.size, 8);
+    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_DISCOUNT_ART.cardBg));
+    for (const name of [
+        LEAGUE_DISCOUNT_ART.mascotCactus,
+        LEAGUE_DISCOUNT_ART.speechBubble,
+        LEAGUE_DISCOUNT_ART.tipBubble,
+        LEAGUE_DISCOUNT_ART.priceBurst,
+        LEAGUE_DISCOUNT_ART.sectionDivider,
+        LEAGUE_DISCOUNT_ART.clockIcon,
+    ]) {
         assert.equal(leagueSpriteType(name), 0, name);
+    }
+    for (const legacy of ['bargainBoard', 'bargainBanner', 'bargainBubble', 'bargainCloud']) {
+        assert.equal(legacy in LEAGUE_STORE_ART, false, `旧砍价常量 ${legacy} 已移除`);
     }
 });
 
@@ -244,8 +295,23 @@ test('B6 砍价删除线取 `lineColor="#ffd84040"` 的 rgb（ARGB ⇒ d84040）
     assert.deepEqual([...LEAGUE_STORE_ART.bargainStrikeColor], [0xd8, 0x40, 0x40]);
 });
 
-test('B7 捐献道具格底框 = `frame_Zhikuang01`（与商店行同图，但独立命名）', () => {
-    assert.equal(LEAGUE_STORE_ART.donateItemBg, 'frame_Zhikuang01');
+test('B7 捐献 2026-12-23 效果图改版：内凹奖励容器 + 卡片/按钮切片（不再用 frame_Zhikuang01）', () => {
+    assert.equal(LEAGUE_DONATE_ART.rewardContainer, 'bg_list_content');
+    assert.equal(LEAGUE_DONATE_ART.rewardCard, 'alliance_donate_card_reward_cream');
+    assert.equal(LEAGUE_DONATE_ART.slotFrameYellow, 'alliance_donate_slot_frame_yellow');
+    assert.equal(LEAGUE_DONATE_ART.slotFramePurple, 'alliance_donate_slot_frame_purple');
+    assert.equal(LEAGUE_DONATE_ART.iconAllianceCoin, 'alliance_donate_icon_alliance_coin');
+    assert.equal(LEAGUE_DONATE_ART.iconAllianceContrib, 'alliance_donate_icon_alliance_contrib');
+    assert.equal(LEAGUE_DONATE_ART.iconAdVideo, 'alliance_donate_icon_ad_video');
+    assert.equal(LEAGUE_DONATE_ART.iconDiamondPurple, 'alliance_donate_icon_diamond_purple');
+    // 九宫格集合独立于老 SLICED_ART_NAMES（后者已随旧图清退缩为 7）
+    assert.equal(LEAGUE_DONATE_ART.sliced.size, 8);
+    for (const name of [
+        'bg', 'bg_list_content', 'alliance_donate_card_reward_cream', 'alliance_donate_slot_frame_yellow',
+        'alliance_donate_slot_frame_purple', 'bg_summary_bar', 'btn_green_primary', 'common/ui/button/btn_primary_yellow',
+    ]) {
+        assert.ok(LEAGUE_DONATE_ART.sliced.has(name), `捐献九宫格集合缺 ${name}`);
+    }
 });
 
 test('B8 置灰色板：正常全白 / 置灰压暗到 132，透明度不动', () => {
@@ -610,9 +676,21 @@ test('C22 砍价的重置周期是 86400 秒（老端 `S_DayTime`），且与协
 });
 
 test('C23 三个货币 resId 与老端 `roleProperty` 枚举逐字对齐', () => {
-    assert.equal(LEAGUE_COIN_RES_ID, 10, 'roleProperty.coin（金币，图标_幻灵玉）—— 捐献/砍价扣的钱');
+    assert.equal(LEAGUE_COIN_RES_ID, 10, 'roleProperty.coin（金币，图标_钻石）—— 捐献/砍价扣的钱');
     assert.equal(LEAGUE_UNION_COIN_RES_ID, 11, 'roleProperty.unionCoin（联盟银币）—— 捐献到手的奖励');
     assert.equal(LEAGUE_UNION_CONTRI_RES_ID, 13, 'roleProperty.unionContri（联盟贡献）—— 捐献到手的奖励');
+});
+
+test('C24 商店余额：银币 11 / 金币 12 + 千分位格式化（`12850` ⇒ `12,850`）', () => {
+    assert.equal(LEAGUE_UNION_GOLD_RES_ID, 12, 'roleProperty.unionGold（联盟金币）—— 商店顶部余额/金钥匙扣费');
+    assert.equal(formatLeagueBalance(12850), '12,850');
+    assert.equal(formatLeagueBalance(1600), '1,600');
+    assert.equal(formatLeagueBalance(999), '999');
+    assert.equal(formatLeagueBalance(1234567), '1,234,567');
+    assert.equal(formatLeagueBalance(0), '0');
+    assert.equal(formatLeagueBalance(-5), '0', '负值不上屏');
+    assert.equal(formatLeagueBalance(12.9), '12', '只取整数部分');
+    assert.equal(formatLeagueBalance(NaN), '0');
 });
 
 // ============================================================
@@ -736,36 +814,57 @@ test('E3 商店行只染灰、**不关交互**（否则「已售罄 / 不足」�
     assert.ok(/redDot[\s\S]{0,80}?active = false/.test(src), '商店行内红点恒关（老端那两行注释掉了）');
 });
 
-test('E4 捐献：点「免费」= **先播广告**、播完才发 `requestDonate(true)`（绝不裸发）', () => {
-    // MVC 迁移后：编排在 Controller，广告实现由 Composition 注入；两处都要对上。
+test('E3b 商店行奖励格统一走公共 RewardItemView：绑节点取组件、传品质框覆写路径与 ×数量', () => {
+    const row = strip(read(ROW_TS));
+    const page = strip(read(STORE_PAGE_TS));
+    assert.ok(row.includes("import { RewardItemView } from '../common/RewardItemView'"));
+    assert.ok(row.includes('getComponent(RewardItemView)'), '跨嵌套实例边界：行脚本从绑定的壳节点取 RewardItemView');
+    assert.ok(!row.includes('LeagueRewardSlot'), '商店行不再使用联盟专用 LeagueRewardSlot');
+    assert.ok(row.includes('amountText:') && row.includes('`×${amount}`'), '数量文案带 × 前缀');
+    assert.ok(page.includes('leagueStoreSlotFramePath'), '页面按奖励品质算公共 RewardItemView 的品质框覆写路径');
+    assert.ok(page.includes('row.render(view, framePath'), '页面把品质框覆写路径传给行');
+});
+
+test('E4 捐献：点「免费」= **先播广告**、播完走 `RequestRoleWatchAdvert(AdType.unionDonate)`（对齐 client）', () => {
+    // MVC 迁移后：编排在 Controller，广告实现由 Composition 注入，协议分发在 Repository。
     const src = strip(read(DONATE_CONTROLLER_TS));
     const wiring = strip(read(DONATE_COMPOSITION_TS));
-    // ⚠️ 核心守护：`RequestUnionDonate(true)` 的凭据就是「广告放完了」，必须先播后发。
+    const repo = strip(read(REPO_TS));
+    // ⚠️ 核心守护：必须先播完广告再发看广告捐献请求（绝不裸发）。
     assert.ok(/ads\.play\(\)[\s\S]{0,300}?requestDonate\(true/.test(src), '必须播完广告再发捐献请求');
     assert.ok(/if \(!watched\)[\s\S]{0,140}?return/.test(src), '没看完广告 ⇒ 直接退出、一个包都不发');
     assert.ok(!/RequestUnionDonate/.test(src), '控制器不直接构造协议对象（走 repository.requestDonate）');
+    assert.ok(/if \(adv\)[\s\S]{0,200}?new RequestRoleWatchAdvert\(\{ type: LEAGUE_AD_TYPE_UNION_DONATE \}/.test(repo),
+        '老端 ModelLeague.RequestLeagueDonate(true) 走 RequestWatchAdvert(AdType.unionDonate, true)');
     assert.ok(/ads: \{ play: \(\) => playLeagueAd\(\) \}/.test(wiring), '广告端口必须真的接到 playLeagueAd()');
     assert.ok(!strip(read(DONATE_PAGE_TS)).includes('playLeagueAd'), '视图不播广告、不发包');
-    // 次数闸照老端 `onClickAdv` 保留（广告捐献上限），真源迁到 Model
-    assert.ok(/todayDonateAdvTimes\s*<\s*snapshot\.config\.donateAdvCount/.test(strip(read(DONATE_MODEL_TS))),
+    // 次数闸照老端 `onClickAdv` 保留（广告捐献上限，源为 ad.json + CmdRole.tlCmdAdvert），真源迁到 Model
+    assert.ok(/todayDonateAdvTimes\s*<\s*this\.adLimit/.test(strip(read(DONATE_MODEL_TS))),
         '广告捐献次数上限那道关要保留');
 });
 
-test('E5 捐献：金币按钮三道关的顺序是「次数 → 钱 → 确认」，且扣的是金币(10)', () => {
-    // 三道关的编排真源迁到 Controller；确认框由会话响应输出事件接 CommonTips；按钮图标仍由 View 渲染。
+test('E5 捐献：金币按钮三道关的顺序是「次数 → 钱 → 确认（勾过不再提示则跳过）」，奖励格复用公共 RewardItemView', () => {
+    // 三道关的编排真源迁到 Controller；确认框由会话响应输出事件接 CommonTips；物品格由公共 RewardItemView 渲染。
     const src = strip(read(DONATE_CONTROLLER_TS));
     const view = strip(read(DONATE_PAGE_TS));
+    const wiring = strip(read(DONATE_COMPOSITION_TS));
     assert.ok(/!snapshot\.hasTimes[\s\S]{0,160}?LEAGUE_TEXTS\.tip\.donateLimit/.test(src));
     assert.ok(/!snapshot\.enough[\s\S]{0,200}?LEAGUE_TEXTS\.tip\.notEnoughTemplate/.test(src));
-    assert.ok(/emitOutput\(\{ kind: LeagueDonateOutput.Confirm, content \}\)[\s\S]{0,260}?sendDonate\(false\)/.test(src), '确认后才发金币捐献');
-    assert.ok(/CommonTips\.open/.test(strip(read(DONATE_COMPOSITION_TS))), '确认框端口必须真的接到 CommonTips');
-    assert.ok(/LEAGUE_COIN_RES_ID/.test(view), '按钮图标取 coin(10)');
+    // 老端 TipsEnum.UnionDonate：会话级勾选后，次数/余额两关之后直接下单、不再弹确认
+    assert.ok(/if \(!snapshot\.enough\)[\s\S]{0,340}?getLeagueDonateSkipConfirm\(\)[\s\S]{0,140}?sendDonate\(false\)/.test(src),
+        '「不再提示」必须在次数/余额两关之后、确认之前生效');
+    assert.ok(/emitOutput\(\{ kind: LeagueDonateOutput.Confirm, content \}\)[\s\S]{0,340}?sendDonate\(false\)/.test(src), '确认后才发金币捐献');
+    assert.ok(/CommonTips\.open/.test(wiring), '确认框端口必须真的接到 CommonTips');
+    assert.ok(/showDontRemind:\s*true/.test(wiring), '确认框要带「不再提示」勾选栏');
+    assert.ok(/onDontRemindChange[\s\S]{0,160}?setLeagueDonateSkipConfirm/.test(wiring), '勾选即时写入会话级内存状态');
+    assert.ok(view.includes('RewardItemView'), '奖励物品格必须复用公共 RewardItemView');
     assert.ok(!view.includes('LEAGUE_UNION_COIN_RES_ID'), '11 是奖励，不该出现在「扣钱 / 按钮图标」处');
 });
 
-test('E6 捐献：免费按钮红点恒关（依赖未迁移的广告子系统）', () => {
+test('E6 捐献红点对齐老端 hasDonateRD：免费按钮 = 广告剩余次数>0，钻石按钮恒关', () => {
     const src = strip(read(DONATE_PAGE_TS));
-    assert.ok(/freeButton[\s\S]{0,200}?setRedDot\(false\)/.test(src));
+    assert.ok(/freeButton\.setRedDot\(hasLeagueDonateRedDot\(/.test(src), '免费按钮红点按广告捐献剩余次数亮');
+    assert.ok(/buyButton\.setRedDot\(false\)/.test(src), '钻石按钮红点恒关');
 });
 
 test('E7 砍价：购买三道关 + 确认框填**现价**，砍价发 `buy=false`', () => {
@@ -846,6 +945,8 @@ const VSCROLL_TS = 'assets/script/vscrollview/VScrollView.ts';
 const UI_2D = 33554432;
 /** `ui/common/RedDot.prefab` 的 uuid（三张面板里的红点全是它的嵌套实例）。 */
 const RED_DOT_PREFAB_UUID = '1ac30828-4947-4428-a114-b89c4e7d6494';
+/** `ui/common/RewardItem.prefab` 的 uuid（联盟捐赠奖励槽复用公共物品格）。 */
+const REWARD_ITEM_PREFAB_UUID = '375dbd89-8396-4fe8-95e0-3871cf334c43';
 
 type Entry = Record<string, unknown>;
 
@@ -859,19 +960,48 @@ const U: Readonly<Record<string, string>> = {
     panel_window_01_9gong: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
     title_01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
     'ui/panel/title_02': 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    'ui/close/btn_close': 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
     frame_Zhikuang01: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941',
     BB_img03: 'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941',
     TY_btn20: '55afd73b-2bfd-43fa-b91a-9e5b2a6b2751@f9941',
     TY_btn10: 'c482418e-efac-46f8-9753-eebf8be436af@f9941',
     white_jiao8: 'b456d791-97f9-40ae-ada5-05ca902ef521@f9941',
-    img_video: 'f0d043bc-41c1-458a-b790-dc36ae3108b0@f9941',
     common_img_pzk_01: '0f3d4145-0e38-4010-9a5a-b72eb2ad483b@f9941',
-    frame_Dikuang01: 'a1a88366-a302-4c89-ad7e-fb523f21634d@f9941',
-    kjrw: '7338e134-64f3-4f51-9670-142dcc418842@f9941',
-    lm_kj__qipao: '936e14e9-3bd9-479b-9fa2-49321e057bab@f9941',
-    lm_kj_pic01: '9bc996ba-6713-44d5-9958-ce2894642df3@f9941',
-    TY_btn21: '1ee1fc53-a798-4b98-b385-96985db1348f@f9941',
+    // 2026-12-23 砍价效果图改版：alliance_bargain_* / alliance_help_* 切片
+    alliance_bargain_mascot_cactus: '4a336d7d-189d-4951-92b6-0926d0cdb109@f9941',
+    alliance_help_panel_inner: 'd4360d42-bf1e-4471-ba3a-f74441027fac@f9941',
+    alliance_bargain_speech_bubble: 'dcb17cd1-f31b-445b-a753-1b84d48b8ca7@f9941',
+    alliance_bargain_price_burst: 'fa59124f-2303-424e-a6cd-1bb6e59dbdd0@f9941',
+    alliance_help_section_divider: '076d1af8-2811-4bbb-be59-ce2cf7bbb63b@f9941',
+    alliance_bargain_tip_bubble: '4fc2f2e1-70d9-43ab-b768-deee5e780b7c@f9941',
+    alliance_bargain_icon_clock: '9de9cf5c-396d-44ea-85dd-343651d5f658@f9941',
+    // 2026-12-23 联盟捐赠效果图改版：公共复用件 + league 目录新切片
+    bg: 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941',
+    bg_list_content: '4e2526ac-938d-4645-9331-1b42d22468cc@f9941',
+    title: '39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941',
+    'common/ui/close/btn_close_red': '25830478-5b3e-489c-81ca-848e1d152794@f9941',
+    bg_summary_bar: '57a7e7db-d85b-4493-8ffe-12fb71a52321@f9941',
+    btn_green_primary: 'c573a33b-6fb1-4c96-bc31-d6e614ac71bc@f9941',
+    'common/ui/button/btn_primary_yellow': '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941',
+    alliance_donate_card_reward_cream: 'c465ac10-10c5-45f5-84ef-64de9708f13c@f9941',
+    alliance_donate_slot_frame_yellow: 'aac78e82-af0c-4590-9393-10517b90b2dc@f9941',
+    alliance_donate_slot_frame_purple: '7e1e6a4e-1613-48d0-8320-aebc74e1b98c@f9941',
+    alliance_donate_icon_alliance_coin: '3fbf78bb-bd4e-40eb-984b-e6a8804ac1c5@f9941',
+    alliance_donate_icon_alliance_contrib: '2f822030-ffe1-430d-8d76-7a805111c097@f9941',
+    alliance_donate_icon_ad_video: 'd34f48b2-aa15-494d-af31-e9d415f12cde@f9941',
+    alliance_donate_icon_diamond_purple: 'ef7cf67e-d6e2-46cf-9225-f8f1f103ef6f@f9941',
+    // 2026-12-23 联盟商店效果图改版：league 目录 alliance_shop_* 增量切片
+    alliance_shop_currency_capsule_bg: 'eb15da0c-b10c-447b-b2b9-90cd62bd8715@f9941',
+    alliance_shop_icon_coin_silver: '952a7e84-be6b-447e-b80b-f69fccf44c6b@f9941',
+    alliance_shop_icon_coin_gold: '6e0d592c-0ac4-49f4-acc3-de39e8edeee4@f9941',
+    alliance_shop_limit_tag_daily_bg: '35ba869a-7a95-45e9-ac85-40db556ba34e@f9941',
+    alliance_shop_limit_tag_weekly_bg: 'b9067c30-b707-44b7-ac3a-5ff9bdc156bd@f9941',
+    alliance_shop_scrollbar_track: 'f92d0bb9-6b59-4043-ba54-e01f7e42b588@f9941',
+    alliance_shop_scrollbar_thumb: 'a8b1f585-bf62-4531-bdb2-e32deadd691c@f9941',
+    alliance_shop_item_card_bg: '092573f1-83d0-4e74-9cdb-b5d285435bfd@f9941',
+    alliance_shop_slot_frame_blue: 'b6b9f797-7d5d-4c25-ba19-eca15b0de750@f9941',
+    alliance_shop_slot_frame_lavender: '183c1469-3bb3-4813-b867-c8f1d37bd5ad@f9941',
+    alliance_shop_slot_frame_purple: 'bd1266fe-f813-4c7a-b991-f787e32ffcd3@f9941',
+    alliance_shop_slot_frame_gold: '4a17530b-faf3-43ea-ba1e-b884118b081e@f9941',
 };
 
 /** `.ts.meta` 的 uuid → 压缩 cid（= 脚本组件的 `__type__`）。**禁手抄 cid**。 */
@@ -949,7 +1079,7 @@ function openPrefab(path: string): PrefabDoc {
     const idxPath = new Map<number, string>();
     const instances: NestInstance[] = [];
 
-    /** 节点名 —— 嵌套实例壳节点的 `_name` 是 `undefined`，真名在 overrides 里。 */
+    /** 节点名 —— 嵌套实例壳节点的 `_name` 是 `undefined`，若未被改名则回落源 prefab 根名。 */
     const nameOf = (node: Entry): string => {
         const info = at(node._prefab);
         const inst = at(info?.instance);
@@ -957,19 +1087,27 @@ function openPrefab(path: string): PrefabDoc {
             const ov = at(ref);
             if ((ov?.propertyPath as unknown[] | undefined)?.[0] === '_name') return String(ov!.value);
         }
+        const assetUuid = (info?.asset as { __uuid__?: string } | undefined)?.__uuid__;
+        if (inst && assetUuid === RED_DOT_PREFAB_UUID) return 'RedDot';
+        if (inst && assetUuid === REWARD_ITEM_PREFAB_UUID) return 'RewardItem';
         return String(node._name ?? '');
     };
 
     const walk = (node: Entry, p: string, pCx: number, pCy: number, pSx: number, pSy: number): void => {
         const info = at(node._prefab);
         const inst = at(info?.instance);
+        const infoFileId = typeof info?.fileId === 'string' ? info.fileId : '';
         const overrides = new Map<string, unknown>();
         for (const ref of ((inst?.propertyOverrides ?? []) as unknown[])) {
             const ov = at(ref);
+            const target = at(ov?.targetInfo);
+            const localID = (target?.localID ?? []) as unknown[];
+            // 嵌套实例的 overrides 按源 prefab 的节点/组件 fileId 分组；壳节点只承接 target 为壳 PrefabInfo.fileId 的那组
+            if (localID.length !== 1 || localID[0] !== infoFileId) continue;
             const key = (ov?.propertyPath as unknown[] | undefined)?.[0];
             if (typeof key === 'string') overrides.set(key, ov!.value);
         }
-        const isInstance = overrides.size > 0 && !!(info?.asset as { __uuid__?: string } | undefined)?.__uuid__;
+        const isInstance = !!inst && !!(info?.asset as { __uuid__?: string } | undefined)?.__uuid__;
         const pos = (overrides.get('_lpos') ?? node._lpos ?? { x: 0, y: 0 }) as { x: number; y: number };
         const sc = (overrides.get('_lscale') ?? node._lscale ?? { x: 1, y: 1 }) as { x: number; y: number };
         const name = String(overrides.get('_name') ?? node._name ?? '');
@@ -1029,7 +1167,7 @@ const discount = openPrefab(DISCOUNT_PREFAB);
 /** `[path, art]`；`art: null` = 运行时才填的空图槽。 */
 type SpriteRow = readonly [string, string | null];
 
-function assertSprites(doc: PrefabDoc, rows: readonly SpriteRow[], tag: string): void {
+function assertSprites(doc: PrefabDoc, rows: readonly SpriteRow[], tag: string, sliced: ReadonlySet<string>): void {
     for (const [p, art] of rows) {
         const sp = doc.comp(p, 'cc.Sprite');
         assert.ok(sp, `${tag}：${p} 上没有 cc.Sprite`);
@@ -1039,8 +1177,9 @@ function assertSprites(doc: PrefabDoc, rows: readonly SpriteRow[], tag: string):
             assert.equal(sp!._type, 0, `${tag}：${p} 空图槽 type 应为 SIMPLE`);
         } else {
             assert.equal(uuid, U[art], `${tag}：${p} 的图应为「${art}」（${U[art]}）`);
-            assert.equal(sp!._type, leagueSpriteType(art),
-                `${tag}：${p} 的九宫格 type 必须跟随 LEAGUE_ART_SLICED（${art}）`);
+            // 改版新切片的九宫格集合在 LEAGUE_*_ART.sliced（全局 SLICED_ART_NAMES 保持 7 张不动）
+            assert.equal(sp!._type, sliced.has(art) ? 1 : 0,
+                `${tag}：${p} 的九宫格 type 必须跟随对应 LEAGUE_*_ART.sliced（${art}）`);
         }
     }
 }
@@ -1126,8 +1265,8 @@ test('D2 节点数 = 根 + 子（重跑生成器忘了先清空的话，这里�
     assert.equal(store.rootName, 'LeagueStore');
     assert.equal(donate.rootName, 'LeagueDonate');
     assert.equal(discount.rootName, 'LeagueDiscount');
-    assert.equal(store.nodes.length, 19, `联盟商店应为 19（18 + 根），实得 ${store.nodes.length}`);
-    assert.equal(donate.nodes.length, 35, `联盟捐献应为 35（34 + 根），实得 ${donate.nodes.length}`);
+    assert.equal(store.nodes.length, 26, `联盟商店应为 26（25 + 根，奖励格复用公共 RewardItem 嵌套实例壳 + 1 个 RedDot 壳），实得 ${store.nodes.length}`);
+    assert.equal(donate.nodes.length, 24, `联盟捐献应为 24（23 + 根，SlotFrame 复用公共 RewardItem 嵌套实例），实得 ${donate.nodes.length}`);
     assert.equal(discount.nodes.length, 33, `每日砍价应为 33（32 + 根），实得 ${discount.nodes.length}`);
 });
 
@@ -1143,8 +1282,8 @@ test('D3 ⚠️ 所有节点 `_layer` 都是 UI_2D（落 DEFAULT 会让整棵子
 
 test('D4 根上只挂本页脚本；脚本 cid 集合恰好等于预期（反查 `.ts.meta`，禁手抄）', () => {
     for (const [tag, doc, own, extra] of [
-        ['商店', store, STORE_PAGE_TS, [ROW_TS, REWARD_SLOT_TS, VSCROLL_TS, 'assets/script/app/common/PanelHeader.ts']],
-        ['捐献', donate, DONATE_PAGE_TS, [AD_BTN_TS, REWARD_SLOT_TS, 'assets/script/app/common/PanelHeader.ts']],
+        ['商店', store, STORE_PAGE_TS, [ROW_TS, VSCROLL_TS, 'assets/script/app/common/PanelHeader.ts']],
+        ['捐献', donate, DONATE_PAGE_TS, [AD_BTN_TS, 'assets/script/app/common/PanelHeader.ts']],
         ['砍价', discount, DISCOUNT_PAGE_TS, [DISCOUNT_ROW_TS, REWARD_SLOT_TS, VSCROLL_TS]],
     ] as const) {
         assert.ok(doc.comp('', cidOf(own)), `${tag}：${own} 必须挂在根节点上`);
@@ -1157,10 +1296,9 @@ test('D5 顶层渲染序（底 → 顶；砍价的 Strike 必须压在两行价�
     const names = (doc: PrefabDoc): string[] =>
         ((doc.nodes[0]!._children ?? []) as unknown[]).map((c) => String((doc.all[(c as { __id__: number }).__id__]!)._name));
     assert.deepEqual(names(store),
-        ['PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn', 'StoreListView']);
+        ['PopupBg', 'TitleBg', 'CloseBtn', 'SilverPill', 'GoldPill', 'ListBg', 'StoreListView', 'ScrollBar']);
     assert.deepEqual(names(donate),
-        ['PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn',
-            'ItemCoin', 'ItemExp', 'LabCount', 'BtnFree', 'BtnBuy']);
+        ['PopupBg', 'TitleBg', 'CloseBtn', 'RewardContainer', 'RemainInfoBar', 'BtnFreeAd', 'BtnDiamondDonate']);
     assert.deepEqual(names(discount),
         ['Banner', 'Board', 'Bubble', 'RewardB', 'Cloud', 'PriceIcon', 'BtnSale', 'BtnBuy', 'RewardA',
             'LabEndTime', 'Hint', 'LabUserCount', 'DiscountListView', 'LabPrice', 'LabPriceNow', 'Strike']);
@@ -1173,67 +1311,73 @@ test('D6 ⚠️ 砍价面板没有 `popBg`、也没有关闭按钮（整屏内�
     assert.ok(!discount.P('PopupBg'), '砍价没有公共弹窗底板');
     assert.ok(!discount.P('CloseBtn'), '砍价没有关闭按钮');
     assert.ok(!discount.P('TitleBg') && !discount.P('Title'), '砍价没有标题骨架');
-    // 另外两张相反：都有完整骨架（`组件_公共弹窗_新` 640×567 / 640×820）
-    for (const [tag, doc] of [['商店', store], ['捐献', donate]] as const) {
-        assert.ok(doc.P('PopupBg') && doc.P('TitleBg') && doc.P('Title') && doc.P('CloseBtn'), `${tag} 缺弹窗骨架`);
-    }
-    assert.equal(store.P('PopupBg')!.w, 640);
-    assert.equal(store.P('PopupBg')!.h, 820);
-    assert.equal(donate.P('PopupBg')!.w, 640);
-    assert.equal(donate.P('PopupBg')!.h, 567);
+    // 另外两张相反：都有完整骨架（商店=2026-12-23 效果图公共板 656×938；捐献=2026-12-23 效果图公共板 584×620）
+    assert.ok(store.P('PopupBg') && store.P('TitleBg') && store.P('TitleBg/Title') && store.P('CloseBtn'), '商店 缺弹窗骨架');
+    assert.ok(donate.P('PopupBg') && donate.P('TitleBg') && donate.P('TitleBg/LblTitle') && donate.P('CloseBtn'), '捐献 缺弹窗骨架');
+    assert.equal(store.P('PopupBg')!.w, 656);
+    assert.equal(store.P('PopupBg')!.h, 938);
+    assert.equal(donate.P('PopupBg')!.w, 584);
+    assert.equal(donate.P('PopupBg')!.h, 620);
 });
 
 test('D7 视觉框逐条对 FGUI 原 XML（pos = 子中心 − 画布中心 (360,640)）', () => {
     assertBoxes(store, [
-        { p: 'PopupBg', x: 4, y: 57, w: 640, h: 820 },
-        { p: 'TitleBg', x: 4, y: 454.5, w: 601, h: 66 },
-        { p: 'TitleDeco', x: 4, y: 454.5, w: 253, h: 44 },
-        { p: 'Title', x: 4, y: 457, w: 240, h: 42 },
-        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
-        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
-        { p: 'StoreListView', x: -5, y: 414, w: 550, h: 715, ax: 0.5, ay: 1 },
-        { p: 'StoreListView/content', x: 0, y: 0, w: 550, h: 715, ax: 0.5, ay: 1 },
-        { p: 'StoreListView/content/StoreRow', x: 0, y: -71, w: 556, h: 142 },
-        { p: 'StoreListView/content/StoreRow/TitleBar', x: -3, y: 40, w: 488, h: 32 },
-        { p: 'StoreListView/content/StoreRow/Name', x: -11, y: 39, w: 368, h: 36 },
-        { p: 'StoreListView/content/StoreRow/Reward', x: -204.8, y: -19.2, w: 62, h: 62, sx: 1.2 },
-        { p: 'StoreListView/content/StoreRow/Reward/Icon', x: 0, y: 0, w: 62, h: 62, sx: 0.8 },
-        { p: 'StoreListView/content/StoreRow/Reward/Count', x: 30.4, y: -52, ax: 1, ay: 0.5 },
-        { p: 'StoreListView/content/StoreRow/Count', x: 116, y: 6, w: 262, h: 32 },
-        { p: 'StoreListView/content/StoreRow/BuyBtn', x: 191.5, y: -25, w: 121, h: 42 },
-        { p: 'StoreListView/content/StoreRow/BuyBtn/Label', x: 27, y: -1, w: 55, h: 42 },
-        { p: 'StoreListView/content/StoreRow/BuyBtn/PriceIcon', x: -27.5, y: 1, w: 40, h: 40 },
-        { p: 'StoreListView/content/StoreRow/BuyBtn/RedDot', x: 84.5, y: 6 },
+        // 2026-12-23 效果图改版（720×1280，pos = 相对父节点/根中心）
+        { p: 'PopupBg', x: 0, y: -32, w: 656, h: 938 },
+        { p: 'TitleBg', x: 0, y: 430, w: 444, h: 124 },
+        { p: 'TitleBg/Title', x: 0, y: -6, w: 300, h: 60 },
+        // 关闭钮在木牌右上角；落点由 tests/close-button-placement.test.ts 的 KEEP_POSITION 白名单守
+        { p: 'CloseBtn', x: 305, y: 421, w: 64, h: 64 },
+        { p: 'SilverPill', x: -108, y: 314, w: 188, h: 46 },
+        { p: 'SilverPill/SilverIcon', x: -69, y: 0, w: 54, h: 54 },
+        { p: 'SilverPill/SilverValue', x: 20, y: -2, w: 128, h: 40 },
+        { p: 'GoldPill', x: 108, y: 314, w: 188, h: 46 },
+        { p: 'GoldPill/GoldIcon', x: -69, y: 0, w: 54, h: 54 },
+        { p: 'GoldPill/GoldValue', x: 20, y: -2, w: 128, h: 40 },
+        { p: 'ListBg', x: 0, y: -93, w: 568, h: 710 },
+        { p: 'StoreListView', x: -6, y: 262, w: 550, h: 710, ax: 0.5, ay: 1 },
+        { p: 'StoreListView/content', x: 0, y: 0, w: 550, h: 710, ax: 0.5, ay: 1 },
+        { p: 'StoreListView/content/StoreRow', x: 0, y: -82, w: 524, h: 132 },
+        { p: 'StoreListView/content/StoreRow/Name', x: -132, y: 25, w: 240, h: 36, ax: 0, ay: 0.5 },
+        { p: 'StoreListView/content/StoreRow/Count', x: -132, y: -20, w: 168, h: 34, ax: 0, ay: 0.5 },
+        { p: 'StoreListView/content/StoreRow/Count/Text', x: 0, y: 0, w: 128, h: 34 },
+        // 奖励格为公共 RewardItem.prefab 嵌套实例（尺寸/子节点排版见 D11b）
+        { p: 'StoreListView/content/StoreRow/Reward', x: -199, y: 0 },
+        { p: 'StoreListView/content/StoreRow/BuyBtn', x: 172, y: 2, w: 144, h: 62 },
+        { p: 'StoreListView/content/StoreRow/BuyBtn/LayoutRow', x: 0, y: 0, w: 110, h: 34 },
+        { p: 'StoreListView/content/StoreRow/BuyBtn/LayoutRow/PriceIcon', x: 0, y: 0, w: 34, h: 34 },
+        { p: 'StoreListView/content/StoreRow/BuyBtn/LayoutRow/Label', x: 0, y: 0, w: 62, h: 34 },
+        { p: 'StoreListView/content/StoreRow/BuyBtn/RedDot', x: 62, y: 18 },
+        { p: 'ScrollBar', x: 270, y: -93, w: 10, h: 662 },
+        { p: 'ScrollBar/Thumb', x: 0, y: 201, w: 10, h: 260 },
     ], '商店');
 
-    const item = (n: string): BoxRow[] => [
-        { p: `Item${n}`, x: n === 'Coin' ? -137 : 135, y: 94, w: 270, h: 180 },
-        { p: `Item${n}/ItemBg`, x: 0, y: 0, w: 270, h: 180 },
-        { p: `Item${n}/Reward`, x: -10, y: 33, w: 100, h: 100, sx: 0.9 },
-        { p: `Item${n}/Reward/Icon`, x: 0, y: 0, w: 100, h: 100, sx: 0.8 },
-        { p: `Item${n}/Reward/Count`, x: 49, y: -33, ax: 1, ay: 0.5 },
-        { p: `Item${n}/Name`, x: 0, y: -52.5, w: 168, h: 29 },
+    const donateCard = (n: string, x: number): BoxRow[] => [
+        { p: `RewardContainer/${n}`, x, y: 0, w: 224, h: 236 },
+        { p: `RewardContainer/${n}/SlotFrame`, x: 0, y: 26, sx: 1.25 },
+        { p: `RewardContainer/${n}/LblName`, x: 0, y: -74, w: 220, h: 30 },
     ];
-    const adBtn = (n: string): BoxRow[] => [
-        { p: n, x: n === 'BtnFree' ? -131 : 137, y: -140, w: 240, h: 110 },
-        { p: `${n}/Bg`, x: 0, y: 0, w: 240, h: 110 },
-        { p: `${n}/FreeBar`, x: -0.5, y: 29, w: 213, h: 30 },
-        { p: `${n}/FreeLabel`, x: 0, y: -8.5, w: 168, h: 39 },
-        { p: `${n}/FreeVideo`, x: -0.5, y: 29, w: 39, h: 28 },
-        { p: `${n}/CostLabel`, x: 39.5, y: 11, w: 103, h: 46 },
-        { p: `${n}/CostIcon`, x: -53, y: 10, w: 50, h: 50 },
-        { p: `${n}/RedDot`, x: 105, y: 40 },
+    const donateBtn = (n: string, x: number, iconName: string, iconSize: number, labelName: string): BoxRow[] => [
+        { p: n, x, y: -212, w: 236, h: 76 },
+        { p: `${n}/LayoutRow`, x: 0, y: 2, h: 42 },
+        { p: `${n}/LayoutRow/${iconName}`, x: donate.P(`${n}/LayoutRow/${iconName}`)!.x, y: 0, w: iconSize, h: iconSize },
+        { p: `${n}/LayoutRow/${labelName}`, x: donate.P(`${n}/LayoutRow/${labelName}`)!.x, y: 0 },
+        { p: `${n}/RedDot`, x: 100, y: 26 },
     ];
     assertBoxes(donate, [
-        { p: 'PopupBg', x: 0, y: 0.5, w: 640, h: 567 },
-        { p: 'TitleBg', x: 0, y: 271.5, w: 601, h: 66 },
-        { p: 'TitleDeco', x: 0, y: 271.5, w: 253, h: 44 },
-        { p: 'Title', x: 0, y: 274, w: 240, h: 42 },
-        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
-        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
-        ...item('Coin'), ...item('Exp'),
-        { p: 'LabCount', x: -0.5, y: -45, w: 315, h: 36 },
-        ...adBtn('BtnFree'), ...adBtn('BtnBuy'),
+        // 2026-12-23 效果图改版（720×1280，pos = 相对父节点/根中心）
+        { p: 'PopupBg', x: 0, y: 0, w: 584, h: 620 },
+        { p: 'TitleBg', x: 0, y: 304, w: 420, h: 122 },
+        { p: 'TitleBg/LblTitle', x: 0, y: 4, w: 260, h: 48 },
+        // 关闭钮在木牌右上角；落点由 tests/close-button-placement.test.ts 的 KEEP_POSITION 白名单守
+        { p: 'CloseBtn', x: 274, y: 292, w: 64, h: 64 },
+        { p: 'RewardContainer', x: 0, y: 78, w: 504, h: 276 },
+        ...donateCard('CardAllianceCoin', -120),
+        ...donateCard('CardAllianceContrib', 120),
+        { p: 'RemainInfoBar', x: 0, y: -112, w: 504, h: 56 },
+        { p: 'RemainInfoBar/LblRemain', x: 0, y: 0, w: 460, h: 36 },
+        ...donateBtn('BtnFreeAd', -132, 'IconAd', 42, 'LblFree'),
+        ...donateBtn('BtnDiamondDonate', 132, 'IconDiamond', 40, 'LblCost'),
     ], '捐献');
 
     const reward = (n: string): BoxRow[] => [
@@ -1272,83 +1416,104 @@ test('D7 视觉框逐条对 FGUI 原 XML（pos = 子中心 − 画布中心 (360
 });
 
 test('D8 图 uuid + 九宫格 type 逐条（空图槽必须留空、由页面按 resId 填）', () => {
-    const popup: SpriteRow[] = [
-        ['PopupBg', LEAGUE_POPUP_ART.popupBoard],
-        ['TitleBg', LEAGUE_POPUP_ART.popupTitleBg],
-        ['TitleDeco', LEAGUE_POPUP_ART.popupTitleDeco],
-        // 关闭按钮 2026-12-14 起统一用 `btn_close_red`（规范 §187），全局守卫见 tests/close-button-placement.test.ts
-    ];
+    // 2026-12-23 商店效果图改版：公共弹窗/木牌/关闭钮/内凹底框/黄色按钮 + alliance_shop_* 增量切片
     assertSprites(store, [
-        ...popup,
-        ['StoreListView/content/StoreRow', LEAGUE_STORE_ART.storeRowBg],
-        ['StoreListView/content/StoreRow/TitleBar', LEAGUE_STORE_ART.storeRowTitleBar],
-        ['StoreListView/content/StoreRow/Reward', 'common_img_pzk_01'],
-        ['StoreListView/content/StoreRow/Reward/Icon', null],
-        ['StoreListView/content/StoreRow/BuyBtn', LEAGUE_STORE_ART.storeBuyBtn],
-        ['StoreListView/content/StoreRow/BuyBtn/PriceIcon', null],
-    ], '商店');
+        ['PopupBg', LEAGUE_STORE_ART.popupFrame],
+        ['TitleBg', LEAGUE_STORE_ART.titleWood],
+        ['CloseBtn', LEAGUE_STORE_ART.closeRed],
+        ['SilverPill', LEAGUE_STORE_ART.currencyCapsule],
+        ['SilverPill/SilverIcon', LEAGUE_STORE_ART.coinSilver],
+        ['GoldPill', LEAGUE_STORE_ART.currencyCapsule],
+        ['GoldPill/GoldIcon', LEAGUE_STORE_ART.coinGold],
+        ['ListBg', LEAGUE_STORE_ART.innerRecessed],
+        ['StoreListView/content/StoreRow', LEAGUE_STORE_ART.itemCard],
+        ['StoreListView/content/StoreRow/Count', LEAGUE_STORE_ART.limitTagDaily],
+        ['StoreListView/content/StoreRow/BuyBtn', LEAGUE_STORE_ART.buyButton],
+        ['StoreListView/content/StoreRow/BuyBtn/LayoutRow/PriceIcon', null],
+        ['ScrollBar', LEAGUE_STORE_ART.scrollTrack],
+        ['ScrollBar/Thumb', LEAGUE_STORE_ART.scrollThumb],
+    ], '商店', LEAGUE_STORE_ART.sliced);
+    for (const p of [
+        'PopupBg', 'ListBg', 'SilverPill', 'GoldPill', 'StoreListView/content/StoreRow',
+        'StoreListView/content/StoreRow/Count', 'StoreListView/content/StoreRow/BuyBtn',
+        'ScrollBar', 'ScrollBar/Thumb',
+    ]) {
+        assert.equal(store.comp(p, 'cc.Sprite')!._isTrimmedMode, false, `商店：${p} 9-slice trim 必须关`);
+    }
+    assert.equal(store.comp('TitleBg', 'cc.Sprite')!._isTrimmedMode, false, '公共木牌 SIMPLE trim 必须关');
+    assert.equal(store.comp('CloseBtn', 'cc.Sprite')!._isTrimmedMode, false, '公共关闭钮 SIMPLE trim 必须关');
+    assert.equal(store.comp('ListBg', 'cc.Sprite')!._isTrimmedMode, false, '内凹底框 trim 必须关');
 
-    const adSprites = (n: string): SpriteRow[] => [
-        [`${n}/Bg`, LEAGUE_STORE_ART.adBtn],
-        [`${n}/FreeBar`, LEAGUE_STORE_ART.adBar],
-        [`${n}/FreeVideo`, LEAGUE_STORE_ART.adVideo],
-        [`${n}/CostIcon`, null],
-    ];
+    // 2026-12-23 联盟捐赠效果图改版：公共底板/木牌/关闭钮/内凹奖励容器 + 奖励卡 + 操作按钮（SlotFrame 走公共 RewardItem.prefab）
     assertSprites(donate, [
-        ...popup,
-        ['ItemCoin/ItemBg', LEAGUE_STORE_ART.donateItemBg],
-        ['ItemCoin/Reward', 'common_img_pzk_01'],
-        ['ItemCoin/Reward/Icon', null],
-        ['ItemExp/ItemBg', LEAGUE_STORE_ART.donateItemBg],
-        ['ItemExp/Reward', 'common_img_pzk_01'],
-        ['ItemExp/Reward/Icon', null],
-        ...adSprites('BtnFree'), ...adSprites('BtnBuy'),
-    ], '捐献');
+        ['PopupBg', LEAGUE_DONATE_ART.popupFrame],
+        ['TitleBg', LEAGUE_DONATE_ART.titleWood],
+        ['CloseBtn', LEAGUE_DONATE_ART.closeRed],
+        ['RewardContainer', LEAGUE_DONATE_ART.rewardContainer],
+        ['RewardContainer/CardAllianceCoin', LEAGUE_DONATE_ART.rewardCard],
+        ['RewardContainer/CardAllianceContrib', LEAGUE_DONATE_ART.rewardCard],
+        ['RemainInfoBar', LEAGUE_DONATE_ART.summaryBar],
+        ['BtnFreeAd', LEAGUE_DONATE_ART.greenPrimary],
+        ['BtnFreeAd/LayoutRow/IconAd', LEAGUE_DONATE_ART.iconAdVideo],
+        ['BtnDiamondDonate', LEAGUE_DONATE_ART.yellowPrimary],
+        ['BtnDiamondDonate/LayoutRow/IconDiamond', LEAGUE_DONATE_ART.iconDiamondPurple],
+    ], '捐献', LEAGUE_DONATE_ART.sliced);
+    assert.equal(donate.comp('RewardContainer', 'cc.Sprite')!._type, 1, '内凹奖励底板必须走 9-slice');
+    assert.equal(donate.comp('RewardContainer', 'cc.Sprite')!._isTrimmedMode, false, '内凹奖励底板 trim 必须关');
+    assert.equal(donate.comp('RewardContainer/CardAllianceCoin', 'cc.Sprite')!._type, 1);
+    assert.equal(donate.comp('PopupBg', 'cc.Sprite')!._isTrimmedMode, false, '公共 9-slice 底板 trim 必须关');
+    assert.equal(donate.comp('TitleBg', 'cc.Sprite')!._isTrimmedMode, false, '公共木牌 SIMPLE trim 必须关');
+    assert.equal(donate.comp('CloseBtn', 'cc.Sprite')!._isTrimmedMode, false, '公共关闭钮 SIMPLE trim 必须关');
 
     assertSprites(discount, [
-        ['Banner', LEAGUE_STORE_ART.bargainBanner],
-        ['Board', LEAGUE_STORE_ART.bargainBoard],
-        ['Bubble', LEAGUE_STORE_ART.bargainBubble],
-        ['RewardB', 'common_img_pzk_01'],
-        ['RewardB/Icon', null],
-        ['Cloud', LEAGUE_STORE_ART.bargainCloud],
-        ['PriceIcon', null],
-        ['BtnSale/Bg', LEAGUE_STORE_ART.bargainBtn],
-        ['BtnBuy/Bg', LEAGUE_STORE_ART.bargainBtn],
-        ['RewardA', 'common_img_pzk_01'],
-        ['RewardA/Icon', null],
-        ['DiscountListView/content/DiscountRow/Icon', null],
-    ], '砍价');
-    // 两颗按钮底**同图**（`TY_btn21`，九宫格 56,19,112,38）
-    assert.equal(LEAGUE_STORE_ART.bargainBtn, 'TY_btn21');
+        ['Banner', LEAGUE_DISCOUNT_ART.mascotCactus],
+        ['PopupBg', LEAGUE_DISCOUNT_ART.popupFrame],
+        ['TitleBg', LEAGUE_DISCOUNT_ART.titleWood],
+        ['CloseBtn', LEAGUE_DISCOUNT_ART.closeRed],
+        ['Bubble', LEAGUE_DISCOUNT_ART.speechBubble],
+        ['GoodsCard', LEAGUE_DISCOUNT_ART.cardBg],
+        ['GoodsCard/PriceBurst', LEAGUE_DISCOUNT_ART.priceBurst],
+        ['GoodsCard/OriginalPriceRow/PriceIcon', LEAGUE_DISCOUNT_ART.diamondIcon],
+        ['GoodsCard/PriceBurst/LayoutRow/PriceNowIcon', LEAGUE_DISCOUNT_ART.diamondIcon],
+        ['UserCountRow/DividerLeft', LEAGUE_DISCOUNT_ART.sectionDivider],
+        ['UserCountRow/DividerRight', LEAGUE_DISCOUNT_ART.sectionDivider],
+        ['HintBubble', LEAGUE_DISCOUNT_ART.tipBubble],
+        ['HintBubble/LayoutRow/IconDiamond', LEAGUE_DISCOUNT_ART.diamondIcon],
+        ['HintBubble/LayoutRow/IconSilver', LEAGUE_DISCOUNT_ART.silverCoinIcon],
+        ['BtnSale/Bg', LEAGUE_DISCOUNT_ART.actionButton],
+        ['BtnBuy/Bg', LEAGUE_DISCOUNT_ART.actionButton],
+        ['EndTimeRow/ClockIcon', LEAGUE_DISCOUNT_ART.clockIcon],
+        ['DiscountListView/content/DiscountRow', LEAGUE_DISCOUNT_ART.rowBg],
+        ['DiscountListView/content/DiscountRow/Icon', LEAGUE_DISCOUNT_ART.diamondIcon],
+    ], '砍价', LEAGUE_DISCOUNT_ART.sliced);
+    // 两颗按钮底**同图**（公共 `btn_primary_yellow`，SLICED）
+    assert.equal(LEAGUE_DISCOUNT_ART.actionButton, 'common/ui/button/btn_primary_yellow');
 });
 
 test('D9 Label 文案 / 字号 / 颜色 / 对齐 / 描边逐条对 FGUI', () => {
     const title = (text: string): LabelRow[] => [{
-        p: 'Title', text, size: 30, color: [255, 246, 196], align: 1, vAlign: 1, outline: 3,
+        p: 'TitleBg/Title', text, size: 44, color: [255, 255, 255], align: 1, vAlign: 1, outline: 4,
     }];
     assertLabels(store, [
         ...title(LEAGUE_TEXTS.store.title),
-        { p: 'StoreListView/content/StoreRow/Name', text: '联盟商店', size: 26, color: [231, 217, 190], align: 1, vAlign: 1, outline: 2 },
-        { p: 'StoreListView/content/StoreRow/Reward/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
-        { p: 'StoreListView/content/StoreRow/Count', text: '每日限购:10/10', size: 18, color: [42, 35, 51], align: 2, vAlign: 0 },
-        { p: 'StoreListView/content/StoreRow/BuyBtn/Label', text: '100', size: 18, color: [239, 227, 191], align: 1, vAlign: 1, outline: 2 },
+        { p: 'SilverPill/SilverValue', text: '12,850', size: 32, color: [77, 42, 21], align: 1, vAlign: 1 },
+        { p: 'GoldPill/GoldValue', text: '1,600', size: 32, color: [77, 42, 21], align: 1, vAlign: 1 },
+        { p: 'StoreListView/content/StoreRow/Name', text: '联盟商店', size: 28, color: [64, 33, 12], align: 0, vAlign: 1 },
+        { p: 'StoreListView/content/StoreRow/Count/Text', text: '每日限购 10/10', size: 22, color: [92, 54, 26], align: 1, vAlign: 1 },
+        // Reward 数量字在公共 RewardItem.prefab 内，样式覆写见 D11b
+        { p: 'StoreListView/content/StoreRow/BuyBtn/LayoutRow/Label', text: '100', size: 28, color: [255, 255, 255], align: 1, vAlign: 1, outline: 3 },
     ], '商店');
 
-    const adLabels = (n: string): LabelRow[] => [
-        { p: `${n}/FreeLabel`, text: LEAGUE_TEXTS.donate.freeLabel, size: 28, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        // `labCost` **没写 align ⇒ 左对齐**（数字靠左、图标在左，不能"顺手居中"）
-        { p: `${n}/CostLabel`, text: '999', size: 34, color: [252, 240, 214], align: 0, vAlign: 1, outline: 2 },
-    ];
     assertLabels(donate, [
-        ...title(LEAGUE_TEXTS.donate.title),
-        { p: 'ItemCoin/Reward/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
-        // ⚠️ `labName` 无 color ⇒ 默认**黑**
-        { p: 'ItemCoin/Name', text: '联盟贡献*10', size: 20, color: [0, 0, 0], align: 1, vAlign: 1 },
-        { p: 'ItemExp/Reward/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
-        { p: 'ItemExp/Name', text: '联盟贡献*10', size: 20, color: [0, 0, 0], align: 1, vAlign: 1 },
-        { p: 'LabCount', text: '剩余捐献次数4/4', size: 26, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        ...adLabels('BtnFree'), ...adLabels('BtnBuy'),
+        // 标题按效果图写「联盟捐赠」（交互文案常量 LEAGUE_TEXTS.donate.title 仍沿用老端「联盟捐献」）
+        { p: 'TitleBg/LblTitle', text: '联盟捐赠', size: 36, color: [255, 249, 238], align: 1, vAlign: 1, outline: 3 },
+        { p: 'RewardContainer/CardAllianceCoin/LblName', text: '联盟金币*300', size: 24, color: [74, 49, 29], align: 1, vAlign: 1 },
+        { p: 'RewardContainer/CardAllianceContrib/LblName', text: '联盟贡献*10', size: 24, color: [74, 49, 29], align: 1, vAlign: 1 },
+        // 效果图写「捐赠」，交互文案沿用 client 的「捐献」
+        { p: 'RemainInfoBar/LblRemain', text: '剩余捐献次数：4/4', size: 26, color: [74, 49, 29], align: 1, vAlign: 1 },
+        // 效果图写「免费 1/1」，client FREE_COUNT='免费：' ⇒ 沿用全角冒号模板
+        { p: 'BtnFreeAd/LayoutRow/LblFree', text: '免费：1/1', size: 30, color: [255, 255, 255], align: 1, vAlign: 1, outline: 3 },
+        { p: 'BtnDiamondDonate/LayoutRow/LblCost', text: '10', size: 30, color: [255, 255, 255], align: 1, vAlign: 1, outline: 3 },
     ], '捐献');
 
     const row = 'DiscountListView/content/DiscountRow';
@@ -1369,8 +1534,8 @@ test('D9 Label 文案 / 字号 / 颜色 / 对齐 / 描边逐条对 FGUI', () => 
     ], '砍价');
 });
 
-test('D10 虚拟列表装配：Mask + content/itemNode + 同步创建 + lineGap 10', () => {
-    const check = (doc: PrefabDoc, listPath: string, rowPath: string, tag: string): void => {
+test('D10 虚拟列表装配：Mask + content/itemNode + 同步创建 + lineGap（商店 8 / 砍价 10）', () => {
+    const check = (doc: PrefabDoc, listPath: string, rowPath: string, tag: string, gap: number): void => {
         assert.ok(doc.comp(listPath, 'cc.Mask'), `${tag}：列表缺 cc.Mask`);
         assert.ok(doc.comp(listPath, 'cc.Graphics'), `${tag}：列表缺 cc.Graphics（调试探针用）`);
         const v = doc.comp(listPath, cidOf(VSCROLL_TS));
@@ -1382,25 +1547,27 @@ test('D10 虚拟列表装配：Mask + content/itemNode + 同步创建 + lineGap 
         assert.equal(v!.itemCreationMode, 0, `${tag}：itemCreationMode 应为 0（同步）`);
         assert.equal(v!.direction, 0, `${tag}：竖向`);
         assert.equal(v!.gridCount, 1, `${tag}：单列`);
-        assert.equal(v!.spacing, 10, `${tag}：spacing 应为 FGUI 的 lineGap=10`);
-        assert.equal(v!.useDynamicSize, false, `${tag}：行高固定 34 / 142`);
+        assert.equal(v!.spacing, gap, `${tag}：spacing 应为 ${gap}`);
+        assert.equal(v!.useDynamicSize, false, `${tag}：行高固定（商店 132 / 砍价 34）`);
         assert.ok(doc.comp(`${listPath}/content`, 'cc.Widget'), `${tag}：content 缺 cc.Widget`);
         assert.equal(doc.P(listPath)!.ay, 1, `${tag}：列表锚点 (0.5,1)`);
         // 行必须是 content 的直接子节点（否则克隆出来挂不回同一层）
         assert.equal(rowPath, `${listPath}/content/${rowPath.split('/').pop()}`, `${tag}：itemNode 必须是 content 的直接子节点`);
     };
-    check(store, 'StoreListView', 'StoreListView/content/StoreRow', '商店');
-    check(discount, 'DiscountListView', 'DiscountListView/content/DiscountRow', '砍价');
+    check(store, 'StoreListView', 'StoreListView/content/StoreRow', '商店', 8);
+    assert.equal(store.comp('StoreListView', cidOf(VSCROLL_TS))!.headerSpacing, 16, '商店：headerSpacing 应为效果图首行上边距 16');
+    check(discount, 'DiscountListView', 'DiscountListView/content/DiscountRow', '砍价', 10);
     // 捐献没有列表
-    assert.ok(!donate.comp('ItemCoin', cidOf(VSCROLL_TS)));
+    assert.ok(!donate.comp('RewardContainer', cidOf(VSCROLL_TS)));
 });
 
-test('D11 ⚠️ 5 颗红点全是 `ui/common/RedDot.prefab` 的嵌套实例，且盘上恒 `_active=false`', () => {
+test('D11 ⚠️ 5 颗红点全是 `ui/common/RedDot.prefab` 嵌套实例（盘上恒 `_active=false`）；捐献两张物品格全是 `ui/common/RewardItem.prefab` 嵌套实例', () => {
     for (const [tag, doc, count] of [['商店', store, 1], ['捐献', donate, 2], ['砍价', discount, 2]] as const) {
-        assert.equal(doc.instances.length, count, `${tag} 应有 ${count} 个嵌套实例，实得 ${doc.instances.length}`);
-        for (const inst of doc.instances) {
-            assert.equal(inst.uuid, RED_DOT_PREFAB_UUID, `${tag}/${inst.shell.path} 指向的不是共用红点 prefab`);
-            assert.equal(inst.overrides.get('_name'), 'RedDot', `${tag}/${inst.shell.path} 名字应为 RedDot`);
+        const redDots = doc.instances.filter((inst) => inst.uuid === RED_DOT_PREFAB_UUID);
+        assert.equal(redDots.length, count, `${tag} 应有 ${count} 个红点嵌套实例，实得 ${redDots.length}`);
+        for (const inst of redDots) {
+            const name = inst.overrides.get('_name') ?? 'RedDot';
+            assert.equal(name, 'RedDot', `${tag}/${inst.shell.path} 名字应为 RedDot`);
             // 盘上默认**关**：源 prefab 根是 `_active: true`，不显式写 false 会亮 1 帧（行脚本 render 才关）
             assert.equal(inst.overrides.get('_active'), false, `${tag}/${inst.shell.path} 盘上必须恒 _active=false`);
             assert.ok(inst.shell.node._lpos === undefined, '实例的位置真值在 overrides 里，壳节点上不该有 _lpos');
@@ -1409,63 +1576,176 @@ test('D11 ⚠️ 5 颗红点全是 `ui/common/RedDot.prefab` 的嵌套实例，�
             assert.ok(!doc.P(`${inst.shell.path}/Icon`), `${tag}：红点子树是「来自源 prefab」，本文件里不该有`);
         }
     }
+    const donateItems = donate.instances.filter((inst) => inst.uuid === REWARD_ITEM_PREFAB_UUID);
+    assert.equal(donateItems.length, 2, '捐献两张奖励卡的 SlotFrame 必须是公共 RewardItem.prefab 嵌套实例');
+    for (const inst of donateItems) {
+        assert.equal(inst.overrides.get('_name'), 'SlotFrame');
+        assert.deepEqual([...inst.mounted], []);
+    }
+    assert.equal(donate.instances.length, 4, '捐献共有 2 个 RewardItem + 2 个 RedDot 嵌套实例');
+    // 商店商品行的奖励格统一迁移到公共 RewardItem.prefab（整页只有 1 个 RewardItem + 1 个 RedDot 实例）
+    const storeItems = store.instances.filter((inst) => inst.uuid === REWARD_ITEM_PREFAB_UUID);
+    assert.equal(storeItems.length, 1, '商店每行奖励格必须是公共 RewardItem.prefab 嵌套实例');
+    assert.equal(storeItems[0]!.shell.path, `${store.rootName}/StoreListView/content/StoreRow/Reward`);
+    assert.equal(storeItems[0]!.overrides.get('_name'), 'Reward');
+    assert.deepEqual([...storeItems[0]!.mounted], []);
+    assert.equal(store.instances.length, 2, '商店共有 1 个 RewardItem + 1 个 RedDot 嵌套实例');
+    assert.ok(!store.P('StoreListView/content/StoreRow/Reward/Icon'), 'RewardItem 子树来自源 prefab，本文件里不该内联');
     // 位置逐条对 FGUI `组件_公用_红点` 放进按钮后的相对坐标
-    assert.equal(store.P('StoreListView/content/StoreRow/BuyBtn/RedDot')!.x, 84.5);
-    assert.equal(donate.P('BtnFree/RedDot')!.x, 105);
-    assert.equal(donate.P('BtnBuy/RedDot')!.y, 40);
+    assert.equal(store.P('StoreListView/content/StoreRow/BuyBtn/RedDot')!.x, 62);
+    assert.equal(store.P('StoreListView/content/StoreRow/BuyBtn/RedDot')!.y, 18);
+    assert.equal(donate.P('BtnFreeAd/RedDot')!.x, 100);
+    assert.equal(donate.P('BtnFreeAd/RedDot')!.y, 26);
+    assert.equal(donate.P('BtnDiamondDonate/RedDot')!.x, 100);
+    assert.equal(donate.P('BtnDiamondDonate/RedDot')!.y, 26);
     assert.equal(discount.P('BtnSale/RedDot')!.x, 100);
     assert.equal(discount.P('BtnSale/RedDot')!.y, 23.5);
     // 商店**入口**红点还没有（`TabLeagueMain.updateRD()` 里 `btn_shop.com_rd` 是注释掉的）
     assert.ok(!store.P('RedDot'), '联盟商店面板内没有额外的独立红点');
 });
 
-test('D12 `@property` 逐条对（商店 2+7+2+2 / 捐献 8+7×2+2×2 / 砍价 13+2+4+2×2）', () => {
+test('D11b 商店 RewardItem 子节点覆写逐条（对源 prefab fileId；图标 82 / 数量 × 右下 20px 描边 3 / 品质框 trim 关）', () => {
+    const riAll = JSON.parse(readFileSync(assetPath('ui/common/RewardItem.prefab'), 'utf8')) as Entry[];
+    const at = (ref: unknown): Entry | null =>
+        ref && typeof ref === 'object' && '__id__' in (ref as Entry)
+            ? riAll[(ref as { __id__: number }).__id__]! : null;
+    const riRoot = riAll.find((e) => e.__type__ === 'cc.Node')!;
+    const nodeByName = (name: string): Entry => {
+        const found = riAll.find((e) => e.__type__ === 'cc.Node' && e._name === name);
+        assert.ok(found, `RewardItem.prefab 缺节点 ${name}`);
+        return found!;
+    };
+    const compOf = (node: Entry, type: string): Entry => {
+        const found = ((node._components ?? []) as unknown[]).map(at)
+            .find((c) => c?.__type__ === type);
+        assert.ok(found, `RewardItem.prefab ${String(node._name)} 缺 ${type}`);
+        return found!;
+    };
+    const nodeFileId = (node: Entry): string => String(at(node._prefab)?.fileId ?? '');
+    const compFileId = (node: Entry, type: string): string => String(at(compOf(node, type).__prefab)?.fileId ?? '');
+
+    const reward = store.instances.find((inst) => inst.uuid === REWARD_ITEM_PREFAB_UUID)!;
+    const storeAt = (ref: unknown): Entry | null =>
+        ref && typeof ref === 'object' && '__id__' in (ref as Entry)
+            ? store.all[(ref as { __id__: number }).__id__]! : null;
+    const instance = storeAt(storeAt(reward.shell.node._prefab)?.instance);
+    const ovs = new Map<string, unknown>();
+    for (const ref of ((instance?.propertyOverrides ?? []) as unknown[])) {
+        const ov = storeAt(ref);
+        const localID = ((storeAt(ov?.targetInfo)?.localID ?? []) as unknown[])[0];
+        const key = ((ov?.propertyPath ?? []) as unknown[])[0];
+        if (typeof localID !== 'string' || typeof key !== 'string') continue;
+        ovs.set(`${localID}:${key}`, ov!.value);
+    }
+    const get = (localID: string, key: string): unknown => ovs.get(`${localID}:${key}`);
+    const expectVec = (localID: string, key: string, x: number, y: number, z = 0): void => {
+        assert.deepEqual(get(localID, key), { __type__: 'cc.Vec3', x, y, z }, `${key} 应为 (${x}, ${y}, ${z})`);
+    };
+    const expectSize = (localID: string, key: string, width: number, height: number): void => {
+        assert.deepEqual(get(localID, key), { __type__: 'cc.Size', width, height }, `${key} 应为 ${width}×${height}`);
+    };
+
+    const rootId = nodeFileId(riRoot);
+    assert.equal(get(rootId, '_name'), 'Reward');
+    expectVec(rootId, '_lpos', -199, 0);
+    expectVec(rootId, '_lscale', 1, 1, 1);
+    const frame = nodeByName('Frame');
+    const icon = nodeByName('Icon');
+    const num = nodeByName('Num');
+    expectVec(nodeFileId(icon), '_lpos', 0, 0);
+    expectSize(compFileId(icon, 'cc.UITransform'), '_contentSize', 82, 82);
+    assert.equal(get(compFileId(icon, 'cc.Sprite'), '_isTrimmedMode'), false, 'Reward/Icon trim 必须关');
+    expectVec(nodeFileId(num), '_lpos', 42, -42);
+    expectSize(compFileId(num, 'cc.UITransform'), '_contentSize', 72, 24);
+    assert.deepEqual(get(compFileId(num, 'cc.UITransform'), '_anchorPoint'), { __type__: 'cc.Vec2', x: 1, y: 0 });
+    const numLabel = compFileId(num, 'cc.Label');
+    assert.equal(get(numLabel, '_fontSize'), 20);
+    assert.equal(get(numLabel, '_lineHeight'), 24);
+    assert.equal(get(numLabel, '_isBold'), true);
+    assert.equal(get(numLabel, '_outlineWidth'), 3);
+    assert.deepEqual(get(numLabel, '_outlineColor'), {
+        __type__: 'cc.Color', r: 44, g: 24, b: 10, a: 255,
+    });
+    assert.equal(get(compFileId(frame, 'cc.Sprite'), '_isTrimmedMode'), false, 'Reward/Frame trim 必须关');
+    // 未覆写的字段保持源 prefab：Num 右对齐 / 垂直居中 / 白字 / 描边开启，Rate 仍隐藏
+    assert.equal(compOf(num, 'cc.Label')._horizontalAlign, 2);
+    assert.equal(compOf(num, 'cc.Label')._verticalAlign, 1);
+    assert.equal(compOf(num, 'cc.Label')._enableOutline, true);
+    assert.equal(nodeByName('Rate')._active, false);
+    assert.equal(get(rootId, '_active'), undefined, 'Reward 根保持源 prefab _active=true，不覆写');
+});
+
+test('D12 `@property` 逐条对（商店 4+7 / 捐献 8+7×2+2×2 / 砍价 13+2+4+2×2）', () => {
     const row = 'StoreListView/content/StoreRow';
     assertBinds(store, STORE_PAGE_TS, '', [
         ['header', 'TitleBg'],
         ['storeList', 'StoreListView'],
+        ['silverLabel', 'SilverPill/SilverValue'],
+        ['goldLabel', 'GoldPill/GoldValue'],
     ], '商店.');
     assertBinds(store, ROW_TS, row, [
         ['nameLabel', `${row}/Name`],
-        ['countLabel', `${row}/Count`],
-        ['rewardSlot', `${row}/Reward`],
+        ['countLabel', `${row}/Count/Text`],
+        ['rewardItem', `${row}/Reward`],
         ['buyButton', `${row}/BuyBtn`],
-        ['costLabel', `${row}/BuyBtn/Label`],
-        ['priceIcon', `${row}/BuyBtn/PriceIcon`],
+        ['costLabel', `${row}/BuyBtn/LayoutRow/Label`],
+        ['priceIcon', `${row}/BuyBtn/LayoutRow/PriceIcon`],
         ['redDot', `${row}/BuyBtn/RedDot`],
     ], '商店.');
-    assertBinds(store, REWARD_SLOT_TS, `${row}/Reward`, [
-        ['icon', `${row}/Reward/Icon`],
-        ['countLabel', `${row}/Reward/Count`],
-    ], '商店.');
+    // 奖励格绑的是公共 RewardItem.prefab 嵌套实例的壳节点（跨边界引用内部组件会静默落 null，行脚本运行时 getComponent）
+    const rewardShell = store.P(`${row}/Reward`)!.node;
+    assert.equal((store.comp(row, cidOf(ROW_TS))!.rewardItem as { __id__: number }).__id__, store.all.indexOf(rewardShell),
+        'LeagueStoreRow.rewardItem 必须指向嵌套 RewardItem 壳节点');
+    for (const n of [`${row}/Count`, `${row}/BuyBtn/LayoutRow`]) {
+        const layout = store.comp(n, 'cc.Layout');
+        assert.ok(layout, `商店：${n} 缺 cc.Layout`);
+        assert.equal(layout!._layoutType, 1, `${n} 应为横向布局（Layout.Type.HORIZONTAL = 1）`);
+        assert.equal(layout!._resizeMode, 1, `${n} 应为 CONTAINER 自适应`);
+    }
+    assert.equal(store.comp(`${row}/Count`, 'cc.Layout')!._paddingLeft, 10, '限购胶囊左内边距 10');
+    assert.equal(store.comp(`${row}/Count`, 'cc.Layout')!._paddingRight, 10, '限购胶囊右内边距 10');
+    assert.equal(store.comp(`${row}/BuyBtn/LayoutRow`, 'cc.Layout')!._spacingX, 10, '价格图标与数字间距 10');
     assertBinds(store, VSCROLL_TS, 'StoreListView', [
         ['content', 'StoreListView/content'],
         ['itemNode', `${row}`],
     ], '商店.');
 
+    const donateCoinSlot = 'RewardContainer/CardAllianceCoin/SlotFrame';
+    const donateExpSlot = 'RewardContainer/CardAllianceContrib/SlotFrame';
     assertBinds(donate, DONATE_PAGE_TS, '', [
         ['header', 'TitleBg'],
-        ['coinSlot', 'ItemCoin/Reward'],
-        ['coinName', 'ItemCoin/Name'],
-        ['expSlot', 'ItemExp/Reward'],
-        ['expName', 'ItemExp/Name'],
-        ['countLabel', 'LabCount'],
-        ['freeButton', 'BtnFree'],
-        ['buyButton', 'BtnBuy'],
+        ['coinSlot', donateCoinSlot],
+        ['coinName', 'RewardContainer/CardAllianceCoin/LblName'],
+        ['expSlot', donateExpSlot],
+        ['expName', 'RewardContainer/CardAllianceContrib/LblName'],
+        ['countLabel', 'RemainInfoBar/LblRemain'],
+        ['freeButton', 'BtnFreeAd'],
+        ['buyButton', 'BtnDiamondDonate'],
     ], '捐献.');
-    for (const n of ['BtnFree', 'BtnBuy']) {
-        assertBinds(donate, AD_BTN_TS, n, [
-            ['bg', `${n}/Bg`],
-            ['freeBar', `${n}/FreeBar`],
-            ['freeLabel', `${n}/FreeLabel`],
-            ['freeVideo', `${n}/FreeVideo`],
-            ['costIcon', `${n}/CostIcon`],
-            ['costLabel', `${n}/CostLabel`],
-            ['redDot', `${n}/RedDot`],
-        ], '捐献.');
+    // 两颗操作按钮结构不同：免费=icon+文案（无 costIcon）；钻石=icon+文案（costIcon 绑 IconDiamond）
+    assertBinds(donate, AD_BTN_TS, 'BtnFreeAd', [
+        ['label', 'BtnFreeAd/LayoutRow/LblFree'],
+        ['redDot', 'BtnFreeAd/RedDot'],
+    ], '捐献.');
+    assert.equal(donate.comp('BtnFreeAd', cidOf(AD_BTN_TS))!.costIcon ?? null, null, '免费按钮不绑 costIcon');
+    assertBinds(donate, AD_BTN_TS, 'BtnDiamondDonate', [
+        ['label', 'BtnDiamondDonate/LayoutRow/LblCost'],
+        ['costIcon', 'BtnDiamondDonate/LayoutRow/IconDiamond'],
+        ['redDot', 'BtnDiamondDonate/RedDot'],
+    ], '捐献.');
+    for (const n of ['BtnFreeAd/LayoutRow', 'BtnDiamondDonate/LayoutRow']) {
+        const layout = donate.comp(n, 'cc.Layout');
+        assert.ok(layout, `捐献：${n} 缺 cc.Layout`);
+        assert.equal(layout!._layoutType, 1, `${n} 应为横向布局（Layout.Type.HORIZONTAL = 1）`);
+        assert.equal(layout!._resizeMode, 1, `${n} 应为 CONTAINER 自适应`);
+        assert.equal(layout!._spacingX, 8, `${n} spacingX 应为 8`);
     }
-    for (const n of ['ItemCoin/Reward', 'ItemExp/Reward']) {
-        assertBinds(donate, REWARD_SLOT_TS, n, [['icon', `${n}/Icon`], ['countLabel', `${n}/Count`]], '捐献.');
+    const donatePage = donate.comp('', cidOf(DONATE_PAGE_TS))!;
+    for (const [prop, path] of [['coinSlot', donateCoinSlot], ['expSlot', donateExpSlot]] as const) {
+        const shell = donate.P(path)!.node;
+        assert.equal(shell.__type__, 'cc.Node');
+        assert.equal((donatePage[prop] as { __id__: number }).__id__, donate.all.indexOf(shell),
+            `LeagueDonatePage.${prop} 必须指向嵌套 RewardItem 壳节点 ${path}`);
     }
 
     const dRow = 'DiscountListView/content/DiscountRow';

@@ -3,6 +3,7 @@ import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompleti
 
 import { _decorator, Button, Label, Node } from 'cc';
 import { FW } from '../../framework/FW';
+import { StringUtil } from '../../framework/utils/StringUtil';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { RedDot } from '../common/RedDot';
 import { LeagueNorthRankPage } from './LeagueNorthRankPage';
@@ -20,12 +21,13 @@ import { LeagueRewardSlot } from './LeagueRewardSlot';
 import { openLeagueHelp } from './LeagueHelp';
 import {
     isLeagueNorthOpen,
+    leagueNorthBuffLayerText,
     leagueNorthBuffRemainSec,
     leagueNorthHms,
     leagueNorthOpenHourText,
     leagueNorthResetRemainSec,
 } from './LeagueTable';
-import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
+import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
@@ -95,6 +97,12 @@ export class LeagueNorthExpeditionPage extends PopupBase {
 
     @property({ type: LeagueRewardSlot, tooltip: 'DailySlot1：今日挑战奖励第 2 个物品框' })
     dailySlot1: LeagueRewardSlot = null;
+
+    @property({ type: [Node], tooltip: 'EnergyBar/Cells：共鸣能量格（按叠加层数点亮）' })
+    energyCells: Node[] = [];
+
+    @property({ type: Node, tooltip: 'EnergyBar/Cells/Glow：当前最高层的黄色高亮格' })
+    energyGlow: Node = null!;
 
     private snapshot: ILeagueNorthSnapshot | null = null;
 
@@ -176,10 +184,12 @@ export class LeagueNorthExpeditionPage extends PopupBase {
 
         this.monsterLabel.string = snapshot.boss ? snapshot.boss.name : '';
         this.timesLabel.string = snapshot.timesText;
-        this.attrLeaguePower.string = String(snapshot.leagueValue);
-        this.attrPower.string = String(snapshot.selfValue);
-        this.attrAdd.string = String(snapshot.buffAddTimes);
+        this.attrLeaguePower.string = StringUtil.formatNumberToZH(snapshot.leagueValue);
+        this.attrPower.string = StringUtil.formatNumberToZH(snapshot.selfValue);
+        const addTimes = Math.max(0, snapshot.buffAddTimes);
+        this.attrAdd.string = leagueNorthBuffLayerText(addTimes);
         this.attrBuff.string = snapshot.buffText;
+        this.renderEnergy(addTimes);
 
         const dot = this.rewardRedDot ? this.rewardRedDot.getComponent(RedDot) : null;
         if (dot) dot.setRedDot(snapshot.rewardRedDot ? 1 : 0);
@@ -192,6 +202,21 @@ export class LeagueNorthExpeditionPage extends PopupBase {
 
         this.renderDaily(snapshot);
         this.tick();
+    }
+
+    private renderEnergy(addTimes: number): void {
+        const cells = this.energyCells;
+        const count = cells.length;
+        const lit = Math.min(Math.max(0, Math.floor(addTimes)), count);
+        for (let i = 0; i < count; i += 1) {
+            const cell = cells[i];
+            if (cell) cell.active = i < lit;
+        }
+        const glow = this.energyGlow;
+        if (!glow) return;
+        glow.active = lit > 0;
+        const top = lit > 0 ? cells[lit - 1] : null;
+        if (top) glow.setPosition(top.position);
     }
 
     private renderDaily(snapshot: ILeagueNorthSnapshot): void {
@@ -226,16 +251,13 @@ export class LeagueNorthExpeditionPage extends PopupBase {
         const snapshot = this.snapshot;
         if (!snapshot?.act) {
             this.attrTime.string = leagueNorthHms(0);
-            this.endTimeLabel.string = fillLeagueText(LEAGUE_TEXTS.north.remainTimeTemplate, leagueNorthHms(0));
+            this.endTimeLabel.string = leagueNorthHms(0);
             return;
         }
         const now = Date.now();
         const buffSec = leagueNorthBuffRemainSec(snapshot.config, snapshot.act.addBuffTimeMs, now);
         this.attrTime.string = leagueNorthHms(buffSec);
-        this.endTimeLabel.string = fillLeagueText(
-            LEAGUE_TEXTS.north.remainTimeTemplate,
-            leagueNorthHms(leagueNorthResetRemainSec(snapshot.act.resetTimeSec, now)),
-        );
+        this.endTimeLabel.string = leagueNorthHms(leagueNorthResetRemainSec(snapshot.act.resetTimeSec, now));
     };
 
     private async onDrumClick(): Promise<void> {

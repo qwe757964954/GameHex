@@ -46,7 +46,14 @@ function harness(send: (request: IRequest) => Promise<boolean>) {
     assert.deepEqual(events.unresolved, []);
     const result = loadTsModule<{ GameNetGuideGateway: new () => GameNetGuideGateway }>(
         'assets/script/app/guide/application/GuideGateway.ts', {
-            modules: { '/GuideEvents': events.exports, '/RequestMsg': requestModule.exports, '/GameNet': { GameNet: { instance: net } }, '/RequestGuard': requestGuard },
+            modules: {
+                '/DevLog': { devLog: (...args: unknown[]) => logs.push(args) },
+                '/GuideClickProbe': { resetGuideClickProbe: () => {} },
+                '/GuideEvents': events.exports,
+                '/RequestMsg': requestModule.exports,
+                '/GameNet': { GameNet: { instance: net } },
+                '/RequestGuard': requestGuard,
+            },
             globals: { console: { info: (...args: unknown[]) => logs.push(args), warn: (...args: unknown[]) => logs.push(args) } },
         },
     );

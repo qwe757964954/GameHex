@@ -29,23 +29,21 @@ export function hjArtRef(key: HangArtKey): { root: string; name: string } {
     return { root: HJ_ART_ROOT, name: HJ_ART_NAMES[key] };
 }
 
-export const HJ_SHARED_PANEL_BG = { root: COMMON_ART_ROOT, name: 'ui/panel/cu_panel_window_01_9gong' } as const;
+export const HJ_SHARED_PANEL_BG = { root: COMMON_ART_ROOT, name: 'ui/panel/bg' } as const;
 
 export const HJ_SHARED_PANEL_TITLE = COMMON_SHARED_ART.panelTitleBrown;
 
-export const HJ_SHARED_BTN_SWEEP = { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn23' } as const;
+export const HJ_SHARED_BTN_SWEEP = { root: COMMON_ART_ROOT, name: 'ui/button/btn_secondary_green' } as const;
 
-export const HJ_SHARED_BTN_GOLD = { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn06' } as const;
+export const HJ_SHARED_BTN_GOLD = { root: COMMON_ART_ROOT, name: 'ui/button/btn_primary_yellow' } as const;
 
 export const HJ_SHARED_BTN_DARK = { root: FRIEND_ART_ROOT, name: 'fd_btn_dark' } as const;
 
-export const HJ_SHARED_CLOSE = { root: COMMON_ART_ROOT, name: 'ui/close/cu_btn_close_01' } as const;
+export const HJ_SHARED_CLOSE = { root: COMMON_ART_ROOT, name: 'ui/close/btn_close_red' } as const;
 
 export const HJ_SHARED_RED_DOT = COMMON_SHARED_ART.redDot;
 
 export const HJ_SHARED_RED_DOT_NUM = COMMON_SHARED_ART.redDotNum;
-
-export const HJ_SHARED_RED_DOT_NEW = COMMON_SHARED_ART.redDotNew;
 
 export function hjSharedPath(ref: { root: string; name: string }): string {
     return spriteFramePath(ref.root, ref.name);

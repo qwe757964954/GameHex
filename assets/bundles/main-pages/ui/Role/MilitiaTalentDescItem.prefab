@@ -176,7 +176,7 @@
       "__uuid__": "fd5652d9-4336-43e2-bdcd-3c6a43084820@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -532,7 +532,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "7a68303f-7c25-42bc-83df-f2efd80e1b21@f9941",
+      "__uuid__": "33d23842-19d1-424c-8933-ecb013a6ecf4@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,

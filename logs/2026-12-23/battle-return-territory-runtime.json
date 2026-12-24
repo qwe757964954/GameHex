@@ -1,0 +1,119 @@
+{
+  "environment": "Creator 3.8.8 browser preview: isolated Chrome headless, 720x1280, SwiftShader; offline simulated route, actual Cocos nodes and battle runtime; cold fallback after stage 1; after two rendered frames; JS heap after forced GC",
+  "cold": {
+    "returnMs": 6094,
+    "maxFrameMs": 83,
+    "heapMB": 71.09,
+    "battleHeapMB": 85.19,
+    "nodes": 1378
+  },
+  "warm": [
+    {
+      "returnMs": 97,
+      "maxFrameMs": 67,
+      "heapMB": 71.45,
+      "battleHeapMB": 85.73,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 100,
+      "maxFrameMs": 67,
+      "heapMB": 72.57,
+      "battleHeapMB": 89.36,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 103,
+      "maxFrameMs": 67,
+      "heapMB": 72.91,
+      "battleHeapMB": 87.32,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 94,
+      "maxFrameMs": 67,
+      "heapMB": 73.31,
+      "battleHeapMB": 86.84,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 83,
+      "maxFrameMs": 50,
+      "heapMB": 73.65,
+      "battleHeapMB": 88.71,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 96,
+      "maxFrameMs": 67,
+      "heapMB": 74.51,
+      "battleHeapMB": 87.52,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 95,
+      "maxFrameMs": 67,
+      "heapMB": 74.54,
+      "battleHeapMB": 87.5,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 87,
+      "maxFrameMs": 33,
+      "heapMB": 74.73,
+      "battleHeapMB": 86.29,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 66,
+      "maxFrameMs": 50,
+      "heapMB": 74.91,
+      "battleHeapMB": 89.18,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    },
+    {
+      "returnMs": 115,
+      "maxFrameMs": 83,
+      "heapMB": 75.6,
+      "battleHeapMB": 93.12,
+      "nodes": 1378,
+      "rootId": "Node.9515",
+      "rootMounted": true,
+      "rootActive": true
+    }
+  ],
+  "warmMedianMs": 95.5,
+  "finalCache": {
+    "cached": 64,
+    "pinned": 5,
+    "parsed": 5
+  },
+  "note": "Territory samples captured from successful 10 iterations; subsequent world entry in same unauthenticated preview was blocked and used separate world probe."
+}

@@ -146,7 +146,7 @@ test('接线：从其他主城页签切回领地（保活恢复）同样复位�
     assert.match(suspend, /this\.guidePendingCell = null;/, '挂起时作废排队的「挪到下一格」');
     assert.match(suspend, /this\.guidePendingDelay = 0;/, '排队延迟一并清零');
 
-    const resumeAt = source.indexOf('resumeFromTabSwitch(): void {');
+    const resumeAt = source.indexOf('resumeFromTabSwitch(');
     assert.ok(resumeAt > 0);
     const resume = source.slice(resumeAt, source.indexOf('\n    /**', resumeAt + 10));
     const resetCall = resume.indexOf('this.resetCameraForTabReturn();');

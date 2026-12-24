@@ -40,7 +40,7 @@ const items: IFxItemRow[] = [
     { resId: 16007, name: '熊猫人武僧卷轴', icon: 'icons/item/图标_兵书双刀傀儡', quality: 3 },
     { resId: 10010, name: '随机种族经验值', icon: 'icons/item/种族经验球_随机', quality: 3 },
     { resId: 18000, name: '英雄·通用', icon: 'icons/item/图标_通用英雄升星材料橙', quality: 5 },
-    { resId: 18001, name: '民兵', icon: 'icons/item/请神牛头碎片', quality: 1 },
+    { resId: 18001, name: '天赋石', icon: 'icons/common/图标_突破丹', quality: 1 },
     { resId: 18002, name: '金矿', icon: 'icons/item/请神马面碎片', quality: 1 },
     { resId: 18005, name: '火焰树妖碎片', icon: 'icons/item/火焰树妖碎片', quality: 2 },
     { resId: 18009, name: '吞噬大嘴花碎片', icon: 'icons/item/吞噬大嘴花碎片', quality: 4 },

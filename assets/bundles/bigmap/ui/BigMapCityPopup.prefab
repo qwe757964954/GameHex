@@ -7693,12 +7693,12 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "c09e46f2-1497-49d0-b0b6-e4857e955baa@f9941",
+      "__uuid__": "02870320-caf5-4d54-986c-fc8248fb9d3d@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
-    "_sizeMode": 2,
+    "_sizeMode": 0,
     "_fillCenter": {
       "__type__": "cc.Vec2",
       "x": 0,
@@ -7706,7 +7706,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -9512,12 +9512,12 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "c09e46f2-1497-49d0-b0b6-e4857e955baa@f9941",
+      "__uuid__": "02870320-caf5-4d54-986c-fc8248fb9d3d@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
-    "_sizeMode": 2,
+    "_sizeMode": 0,
     "_fillCenter": {
       "__type__": "cc.Vec2",
       "x": 0,
@@ -9525,7 +9525,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""

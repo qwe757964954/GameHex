@@ -1,13 +1,13 @@
-import { _decorator, Color, Component, EventMouse, EventTouch, Graphics, instantiate, Label, Node, Sprite, UIOpacity, UITransform, Vec2, Vec3, type SpriteFrame } from 'cc';
+import { _decorator, Color, Component, EventMouse, EventTouch, Graphics, instantiate, Node, Sprite, UIOpacity, UITransform, Vec2, Vec3, type SpriteFrame } from 'cc';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { bigMapPlotFootprintHexIds, type IBigMapPlotCellView, type IBigMapViewState } from '../application/BigMapViewState';
 import {
     BIGMAP_BASE_CONTENT_LIFT, BIGMAP_BASE_TILE_IMAGE_HEIGHT, BIGMAP_BASE_TILE_IMAGE_WIDTH,
     bigMapNearestPlot, buildBigMapBaseLayout, clampBigMapBaseCamera, pickBigMapBasePlot, zoomBigMapBaseCamera,
-    type IBigMapBaseCamera, type IBigMapBaseLayout,
+    type IBigMapBaseCamera, type IBigMapBaseLayout, type IBigMapPlotFootprintBox,
 } from './BigMapBasePresentation';
-import { BIGMAP_PRESENTATION_TEXT, bigMapHexCorners, formatBigMapDuration } from './BigMapPresentationText';
-import { BIGMAP_SKIN_COLORS, fitBigMapSprite, requireBigMapTransform } from './BigMapSkin';
+import { bigMapHexCorners } from './BigMapPresentationText';
+import { BIGMAP_SKIN_COLORS, requireBigMapTransform } from './BigMapSkin';
 
 import { BigMapBasePlot } from './BigMapBasePlot';
 
@@ -23,26 +23,14 @@ const LONG_PRESS_SECONDS = 0.4;
 
 const LONG_PRESS_MOVE_LIMIT = 12;
 
-const PROGRESS_BAR_HEIGHT = 5;
-const PROGRESS_BAR_GAP = 2;
-const PROGRESS_BAR_WIDTH_RATIO = 0.7;
-
-const PROGRESS_TEXT_GAP = 9;
+/** 建造选择态六边形边缘：外侧 2px + 内侧 1.5px 淡绿发光，中间 2px 统一绿主边。 */
+const PLACE_OUTLINE_WIDTH = 2;
+const PLACE_GLOW_OUTER_EXPAND = 3;
+const PLACE_GLOW_OUTER_WIDTH = 2;
+const PLACE_GLOW_INNER_INSET = 4;
+const PLACE_GLOW_INNER_WIDTH = 1.5;
 
 const EMPTY_HEX_SET: ReadonlySet<number> = new Set<number>();
-
-interface IBigMapPlotArt {
-    readonly root: Node;
-    readonly glow: Sprite;
-    readonly progressRing: Sprite;
-    readonly progressFill: Sprite | null;
-    readonly icon: Sprite;
-    readonly badge: Sprite;
-    readonly badgeTransform: UITransform;
-    readonly name: Label;
-    readonly status: Label;
-    readonly resource: Sprite;
-}
 
 interface IBigMapSelectionEntry {
     readonly x: number;
@@ -78,7 +66,7 @@ export class BigMapBaseView extends Component {
     private pinched = false;
     private pinchDistance = 0;
     private moving = false;
-    private readonly slots = new Map<number, IBigMapPlotArt>();
+    private readonly plotViews = new Map<number, BigMapBasePlot>();
     private cells: readonly IBigMapPlotCellView[] = [];
     private layout: IBigMapBaseLayout = buildBigMapBaseLayout([]);
     private currentWidth = 720;
@@ -103,11 +91,6 @@ export class BigMapBaseView extends Component {
     private placeable: Set<number> = new Set();
 
     private selectionLayerSignature = '';
-
-    private readonly glowSignatures = new Map<number, string>();
-    private readonly progressSignatures = new Map<number, string>();
-
-    private readonly cellContentSignatures = new Map<number, string>();
 
     private terrainHiddenAll = false;
 
@@ -148,10 +131,10 @@ export class BigMapBaseView extends Component {
         if (this.moving) return 0;
         for (let i = this.layout.paintOrder.length - 1; i >= 0; i -= 1) {
             const hexId = this.layout.paintOrder[i];
-            const slot = this.slots.get(hexId);
+            const plot = this.plotViews.get(hexId);
             const cell = this.cells.find((item) => item.hexId === hexId);
-            if (!slot || !cell || !slot.root.active || cell.slot === 'empty') continue;
-            if (!this.hitSprite(slot.icon, screen)) continue;
+            if (!plot || !cell || !plot.node.active || cell.slot === 'empty') continue;
+            if (!plot.hitIcon(screen)) continue;
             const config = this.data?.buildingConfigs.get(cell.buildingId);
             if (config?.canMove) return cell.instanceId;
         }
@@ -199,33 +182,24 @@ export class BigMapBaseView extends Component {
         this.syncPlotArea(data);
         this.currentWidth = width;
         this.currentHeight = height;
-        for (const slot of this.slots.values()) slot.root.destroy();
-        this.slots.clear();
+        for (const plot of this.plotViews.values()) plot.node.destroy();
+        this.plotViews.clear();
         this.selectionLayerSignature = '';
         this.selectionLayer.clear();
         this.selectionLayer.enabled = false;
-        this.glowSignatures.clear();
-        this.progressSignatures.clear();
-        this.cellContentSignatures.clear();
         this.terrainHiddenAll = false;
         this.terrainFrame = null;
         this.terrainLayoutKey = '';
         this.cells = data.plots;
         requireBigMapTransform(this.node).setContentSize(width, height);
         for (const cell of this.cells) {
-            const plot = instantiate(this.plotTemplate);
-            plot.name = `Plot_${cell.hexId}`;
-            plot.setParent(this.plots);
-            plot.active = true;
-            const bindings = plot.getComponent(BigMapBasePlot);
-            if (!bindings) throw new Error('[BigMapBaseView] 地块模板缺少 BigMapBasePlot');
-            this.slots.set(cell.hexId, {
-                root: plot, glow: bindings.glow,
-                progressRing: bindings.progressRing, progressFill: bindings.progressFill ?? null,
-                icon: bindings.icon, badge: bindings.badge,
-                badgeTransform: bindings.badgeTransform, name: bindings.nameLabel,
-                status: bindings.status, resource: bindings.resource,
-            });
+            const plotNode = instantiate(this.plotTemplate);
+            plotNode.name = `Plot_${cell.hexId}`;
+            plotNode.setParent(this.plots);
+            plotNode.active = true;
+            const plot = plotNode.getComponent(BigMapBasePlot);
+            if (!plot) throw new Error('[BigMapBaseView] 地块模板缺少 BigMapBasePlot');
+            this.plotViews.set(cell.hexId, plot);
         }
         this.resize(width, height);
         this.camera = { zoom: Math.min(1, width / 600), x: 0, y: 0 };
@@ -296,7 +270,7 @@ export class BigMapBaseView extends Component {
         this.baseMap.sizeMode = Sprite.SizeMode.CUSTOM;
         this.baseMap.trim = false;
         if (spriteType) this.baseMap.type = spriteType.SIMPLE;
-        this.resize(this.currentWidth, this.currentHeight);
+        if (this.data) this.resize(this.currentWidth, this.currentHeight);
     }
 
     resize(width: number, height: number): void {
@@ -319,16 +293,14 @@ export class BigMapBaseView extends Component {
         requireBigMapTransform(this.baseMap.node).setContentSize(baseMapSize, baseMapSize);
         this.rebuildTerrain();
         this.selectionLayerSignature = '';
-        this.glowSignatures.clear();
-        this.progressSignatures.clear();
-        this.cellContentSignatures.clear();
         this.terrainHiddenAll = false;
         requireBigMapTransform(this.selectionLayer.node).setContentSize(this.layout.mapSize, this.layout.mapSize);
         this.selectionLayer.clear();
         this.selectionLayer.enabled = false;
+        for (const plot of this.plotViews.values()) plot.resetRenderCache();
         for (const [index, hexId] of this.layout.paintOrder.entries()) {
-            const slot = this.slots.get(hexId);
-            if (slot) slot.root.setSiblingIndex(index);
+            const plot = this.plotViews.get(hexId);
+            if (plot) plot.node.setSiblingIndex(index);
         }
         this.refresh();
         this.applyCamera(this.camera);
@@ -390,9 +362,18 @@ export class BigMapBaseView extends Component {
         ));
     }
 
+    private selectedFootprintSet(): ReadonlySet<number> {
+        if (this.selectedHexId < 0) return EMPTY_HEX_SET;
+        const buildingId = this.cells.find((cell) => cell.hexId === this.selectedHexId)?.buildingId ?? 0;
+        return new Set(bigMapPlotFootprintHexIds(
+            this.data?.buildingConfigs, this.plotRows, this.plotCols, buildingId, this.selectedHexId,
+        ));
+    }
+
     private paintTerrain(): void {
         const editing = this.editingPlot;
-        if (!editing) {
+        const selectedFootprint = editing ? EMPTY_HEX_SET : this.selectedFootprintSet();
+        if (!editing && selectedFootprint.size === 0) {
             if (this.terrainHiddenAll) return;
             for (const cell of this.cells) {
                 const sprite = this.terrainByHex.get(cell.hexId);
@@ -402,7 +383,7 @@ export class BigMapBaseView extends Component {
             return;
         }
         this.terrainHiddenAll = false;
-        const footprint = this.ghostFootprintSet();
+        const footprint = editing ? this.ghostFootprintSet() : selectedFootprint;
         for (const cell of this.cells) {
             const sprite = this.terrainByHex.get(cell.hexId);
             if (!sprite) continue;
@@ -428,10 +409,9 @@ export class BigMapBaseView extends Component {
         const width = this.layout.tileWidth;
         const height = this.layout.tileHeight;
         for (const cell of this.cells) {
-            const slot = this.slots.get(cell.hexId);
+            const plot = this.plotViews.get(cell.hexId);
             const point = this.layout.points.get(cell.hexId);
-            if (!slot || !point) continue;
-            slot.root.setPosition(point.x, point.y, 0);
+            if (!plot || !point) continue;
             const isEmpty = cell.slot === 'empty';
             const isSelected = cell.hexId === this.selectedHexId;
             if (isSelected && !(cell.footprintHexIds?.length > 1)) {
@@ -444,67 +424,20 @@ export class BigMapBaseView extends Component {
                 selections.push({ x: point.x, y: point.y,
                     kind: unlocked ? (placeOk ? 'placeOk' : 'placeBad') : 'placeLocked' });
             }
-            this.renderGlow(slot.glow, cell.hexId, isSelected, width, height);
-
-            if (!isEmpty && cell.anchorHexId >= 0 && cell.anchorHexId !== cell.hexId) {
-                const coveredSignature = `covered:${width}:${height}`;
-                if (this.cellContentSignatures.get(cell.hexId) === coveredSignature) continue;
-                this.cellContentSignatures.set(cell.hexId, coveredSignature);
-                slot.icon.node.active = false;
-                slot.name.node.active = false;
-                slot.status.node.active = false;
-                slot.resource.node.active = false;
-                slot.badge.node.active = false;
-                if (this.progressSignatures.get(cell.hexId) !== 'covered') {
-                    this.progressSignatures.set(cell.hexId, 'covered');
-                    slot.progressRing.node.active = false;
-                }
-                continue;
-            }
-            const showName = isSelected || editing;
-            const labelScale = Math.min(1, this.layout.scale);
-            const visualScale = this.visualScaleOf(cell.buildingId);
-            const contentSignature = `${cell.buildingId}|${cell.name}|${cell.level}|${cell.slot}|${cell.stored}|${cell.remainSeconds}`
-                + `|${cell.resType ?? ''}|${cell.progress ?? ''}|${cell.anchorHexId}|${(cell.footprintHexIds ?? []).join(',')}`
-                + `|${showName ? 1 : 0}|${width}:${height}:${labelScale}:${data.mainBuildingId}|${visualScale}`;
-            if (this.cellContentSignatures.get(cell.hexId) === contentSignature) continue;
-            this.cellContentSignatures.set(cell.hexId, contentSignature);
-            const frame = this.art?.buildings.get(cell.buildingId)
-                ?? (cell.buildingId === data.mainBuildingId ? this.art?.home : null);
-            const box = this.footprintBox(cell.hexId, cell.footprintHexIds);
-            const centerX = box?.centerX ?? 0;
-            const iconCenterY = (box?.centerY ?? 0) - height * 0.04;
-            const iconHeight = this.fitPlotIcon(slot.icon, frame, box, centerX, iconCenterY, visualScale);
-
-            const iconBottom = iconCenterY - iconHeight / 2;
-            const barWidth = (box?.width ?? width) * PROGRESS_BAR_WIDTH_RATIO;
-            const barCenterY = iconBottom - PROGRESS_BAR_GAP - PROGRESS_BAR_HEIGHT / 2;
-            this.renderProgressBar(slot.progressRing, slot.progressFill, cell.hexId, cell, barWidth, centerX, barCenterY);
-            slot.name.node.setScale(labelScale, labelScale, 1);
-            slot.status.node.setScale(labelScale, labelScale, 1);
-
-            slot.name.node.active = showName && !isEmpty;
-            slot.name.string = isEmpty ? BIGMAP_PRESENTATION_TEXT.emptyPlot
-                : cell.slot === 'constructing' ? cell.name
-                    : `${cell.name}\n${BIGMAP_PRESENTATION_TEXT.buildingLevel}${cell.level}`;
-
-            slot.name.color = BIGMAP_SKIN_COLORS.text;
-
-            slot.name.node.setPosition(centerX, (box?.centerY ?? 0) + iconHeight / 2 + height * 0.16, 0);
-
-            slot.badge.node.active = false;
-            slot.badgeTransform.setContentSize(width * 0.98, 28 * labelScale);
-            slot.badge.node.setPosition(0, -height * 0.44, 0);
-
-            slot.status.string = cell.remainSeconds > 0 ? formatBigMapDuration(cell.remainSeconds)
-                : cell.stored > 0 ? `${BIGMAP_PRESENTATION_TEXT.stored} ${cell.stored}` : '';
-            slot.status.node.active = slot.status.string.length > 0;
-            slot.status.node.setPosition(centerX, cell.remainSeconds > 0
-                ? barCenterY - PROGRESS_BAR_HEIGHT / 2 - PROGRESS_TEXT_GAP
-                : (box?.centerY ?? 0) + iconHeight / 2 + height * 0.08, 0);
-            const resourceType = cell.resType;
-            fitBigMapSprite(slot.resource, cell.stored > 0 && resourceType ? this.art?.resources.get(resourceType) ?? null : null,
-                26 * this.layout.scale, centerX, (box?.centerY ?? 0) + iconHeight / 2 + height * 0.3);
+            plot.render({
+                cell,
+                mainBuildingId: data.mainBuildingId,
+                art: this.art,
+                x: point.x,
+                y: point.y,
+                tileWidth: width,
+                tileHeight: height,
+                layoutScale: this.layout.scale,
+                visualScale: this.visualScaleOf(cell.buildingId),
+                footprint: this.footprintBox(cell.hexId, cell.footprintHexIds),
+                selected: isSelected,
+                showName: isSelected || editing,
+            });
         }
         this.renderSelectionLayer(selections, width, height);
         this.refreshGhost();
@@ -514,7 +447,7 @@ export class BigMapBaseView extends Component {
     private footprintBox(
         anchorHexId: number,
         footprintHexIds: readonly number[] | undefined,
-    ): { readonly centerX: number; readonly centerY: number; readonly width: number; readonly height: number } | null {
+    ): IBigMapPlotFootprintBox | null {
 
         if (!footprintHexIds || footprintHexIds.length <= 1) return null;
         const anchor = this.layout.points.get(anchorHexId);
@@ -649,59 +582,31 @@ export class BigMapBaseView extends Component {
         graphics.enabled = true;
         graphics.clear();
         for (const entry of selections) {
-            if (entry.kind === 'selected') {
-                this.strokeHexAt(graphics, entry.x, entry.y, width, height, BIGMAP_SKIN_COLORS.selectOuter, 6);
-                this.strokeHexAt(graphics, entry.x, entry.y, width, height, BIGMAP_SKIN_COLORS.selectInner, 2);
+            if (entry.kind === 'selected' || entry.kind === 'placeOk') {
+                this.strokePlaceableHex(graphics, entry.x, entry.y, width, height);
             } else {
-                const color = entry.kind === 'placeOk' ? BIGMAP_SKIN_COLORS.placeOk
-                    : entry.kind === 'placeLocked' ? BIGMAP_SKIN_COLORS.placeLocked
+                const color = entry.kind === 'placeLocked' ? BIGMAP_SKIN_COLORS.placeLocked
                     : BIGMAP_SKIN_COLORS.placeBad;
-                this.strokeHexAt(graphics, entry.x, entry.y, width, height, color, 2);
+                this.strokeHexAt(graphics, entry.x, entry.y, width, height, color, PLACE_OUTLINE_WIDTH);
             }
         }
     }
 
-    private renderGlow(glow: Sprite, hexId: number, selected: boolean, width: number, height: number): void {
-        const signature = selected ? `${width}:${height}` : '';
-        if (this.glowSignatures.get(hexId) === signature) return;
-        this.glowSignatures.set(hexId, signature);
-        glow.node.active = selected;
-        if (!selected) return;
-        glow.color = BIGMAP_SKIN_COLORS.glowFill;
-        requireBigMapTransform(glow.node).setContentSize(width * 0.84, height * 0.60);
-        glow.node.setPosition(0, -height * 0.08, 0);
-    }
-
-    private renderProgressBar(
-        bar: Sprite,
-        fill: Sprite | null,
-        hexId: number,
-        cell: IBigMapPlotCellView,
-        width: number,
-        centerX: number,
-        centerY: number,
+    /** 外 2px 淡绿发光 → 2px 统一绿主边 → 内 1.5px 淡绿发光。 */
+    private strokePlaceableHex(
+        graphics: Graphics, centerX: number, centerY: number, width: number, height: number,
     ): void {
-        const urgent = cell.remainSeconds > 0 && cell.remainSeconds <= 60;
-        const signature = `${cell.progress}|${urgent ? 1 : 0}|${width}|${centerX}|${centerY}`;
-        if (this.progressSignatures.get(hexId) === signature) return;
-        this.progressSignatures.set(hexId, signature);
-        if (!(cell.progress > 0)) {
-            bar.node.active = false;
-            return;
-        }
-        const height = PROGRESS_BAR_HEIGHT;
-        const clamped = Math.max(0, Math.min(1, cell.progress));
-        bar.node.active = true;
-        bar.color = BIGMAP_SKIN_COLORS.ringUnder;
-        requireBigMapTransform(bar.node).setContentSize(width, height);
-        bar.node.setPosition(centerX, centerY, 0);
-        if (fill) {
-            const fillWidth = width * clamped;
-            fill.node.active = fillWidth > 0;
-            fill.color = urgent ? BIGMAP_SKIN_COLORS.ringUrgent : BIGMAP_SKIN_COLORS.ringDone;
-            requireBigMapTransform(fill.node).setContentSize(fillWidth, height);
-            fill.node.setPosition(-width / 2 + fillWidth / 2, 0, 0);
-        }
+        const heightRatio = height / width;
+        this.strokeHexAt(graphics, centerX, centerY,
+            width + PLACE_GLOW_OUTER_EXPAND * 2,
+            height + PLACE_GLOW_OUTER_EXPAND * 2 * heightRatio,
+            BIGMAP_SKIN_COLORS.placeGlowOuter, PLACE_GLOW_OUTER_WIDTH);
+        this.strokeHexAt(graphics, centerX, centerY, width, height,
+            BIGMAP_SKIN_COLORS.placeOk, PLACE_OUTLINE_WIDTH);
+        this.strokeHexAt(graphics, centerX, centerY,
+            width - PLACE_GLOW_INNER_INSET * 2,
+            height - PLACE_GLOW_INNER_INSET * 2 * heightRatio,
+            BIGMAP_SKIN_COLORS.placeGlowInner, PLACE_GLOW_INNER_WIDTH);
     }
 
     private strokeHexAt(
@@ -767,14 +672,13 @@ export class BigMapBaseView extends Component {
 
     private syncVisibility(): void {
         const { zoom, x, y } = this.camera;
-        for (const [hexId, slot] of this.slots) {
+        for (const [hexId, plot] of this.plotViews) {
             const point = this.layout.points.get(hexId);
             if (!point) continue;
-            const iconTop = slot.icon.node.position.y + requireBigMapTransform(slot.icon.node).height * Math.abs(slot.icon.node.scale.y) / 2;
-            const margin = Math.max(200, iconTop + 100) * zoom;
+            const margin = Math.max(200, plot.iconTop() + 100) * zoom;
             const visible = Math.abs(point.x * zoom + x + this.mapOffsetX) < this.currentWidth / 2 + margin
                 && Math.abs(point.y * zoom + y + this.mapOffsetY) < this.currentHeight / 2 + margin;
-            slot.root.active = visible;
+            plot.setVisible(visible);
         }
     }
 
@@ -838,14 +742,6 @@ export class BigMapBaseView extends Component {
         this.dragStart = current;
     }
 
-    private hitSprite(sprite: Sprite, point: Vec3): boolean {
-        if (!sprite.node.active || !sprite.spriteFrame) return false;
-        const transform = requireBigMapTransform(sprite.node);
-        const local = transform.convertToNodeSpaceAR(point);
-        return local.x >= -transform.width * transform.anchorX && local.x <= transform.width * (1 - transform.anchorX)
-            && local.y >= -transform.height * transform.anchorY && local.y <= transform.height * (1 - transform.anchorY);
-    }
-
     private onTouchEnd(event: EventTouch): void {
         const point = event.getUILocation();
         const screen = new Vec3(point.x, point.y, 0);
@@ -869,14 +765,14 @@ export class BigMapBaseView extends Component {
 
         for (let i = this.layout.paintOrder.length - 1; i >= 0; i -= 1) {
             const hexId = this.layout.paintOrder[i];
-            const slot = this.slots.get(hexId);
-            if (!slot || !slot.root.active) continue;
-            if (this.hitSprite(slot.resource, screen)) {
+            const plot = this.plotViews.get(hexId);
+            if (!plot || !plot.node.active) continue;
+            if (plot.hitResource(screen)) {
                 const cell = this.cells.find((item) => item.hexId === hexId);
                 if (cell && cell.stored > 0) this.emitIntent({ kind: BigMapIntent.Harvest, instanceId: cell.instanceId });
                 return;
             }
-            if (this.hitSprite(slot.icon, screen) || this.hitSprite(slot.badge, screen)) {
+            if (plot.hitIcon(screen) || plot.hitBadge(screen)) {
                 this.tapPlot(hexId);
                 return;
             }
@@ -923,7 +819,7 @@ export class BigMapBaseView extends Component {
     protected onDestroy(): void {
         this.data = null;
         this.art = null;
-        this.slots.clear();
+        this.plotViews.clear();
         this.selectionLayerSignature = '';
     }
 }

@@ -82,6 +82,69 @@ export function parseGuideSteps(rows: readonly unknown[]): GuideStep[] {
     return out;
 }
 
+/**
+ * 按 `firstLogin → nextStep → end` 拓扑解析主链并校验步骤表完整性。
+ * 主链顺序以 `nextStep` 链表为唯一真源，不依赖表格的物理行序（旁支步可与主链交错排布）。
+ */
+export function resolveGuideMainChain(steps: readonly GuideStep[]): GuideStep[] {
+    if (steps.length === 0) throw new Error('guideStep 表为空，无法启动引导');
+
+    const byId = new Map<string, GuideStep>();
+    const main: GuideStep[] = [];
+    for (const step of steps) {
+        if (byId.has(step.stepId)) {
+            throw new Error(`guideStep 存在重复步骤号：${step.stepId}`);
+        }
+        byId.set(step.stepId, step);
+        if (isGuideEventStep(step)) {
+            if (step.nextStep !== GUIDE_STEP_END) {
+                throw new Error(`guideStep 旁支步 ${step.stepId} 的 nextStep 必须是 end`);
+            }
+            continue;
+        }
+        main.push(step);
+    }
+
+    const entries = main.filter((step) => step.triggerType === GuideTriggerType.FirstLogin);
+    if (entries.length !== 1) {
+        throw new Error(`guideStep 表需要且只能有 1 个 firstLogin 入口，实际 ${entries.length} 个`);
+    }
+
+    const visited = new Set<string>();
+    const chain: GuideStep[] = [];
+    let cursor: string | null = entries[0].stepId;
+    while (cursor && cursor !== GUIDE_STEP_END) {
+        const step = byId.get(cursor);
+        if (!step) throw new Error(`guideStep.nextStep 指向不存在的步骤：${cursor}`);
+        if (isGuideEventStep(step)) throw new Error(`guideStep 主链不能指向旁支步（event）：${cursor}`);
+        if (visited.has(cursor)) throw new Error(`guideStep 链上有环：${cursor}`);
+        visited.add(cursor);
+        chain.push(step);
+        cursor = step.nextStep;
+    }
+
+    if (visited.size !== main.length) {
+        const unreachable = main
+            .filter((step) => !visited.has(step.stepId))
+            .map((step) => step.stepId);
+        throw new Error(`guideStep 有主链步骤不在链上（永远走不到）：${unreachable.join(' / ')}`);
+    }
+
+    return chain;
+}
+
+/**
+ * 解析主链步骤顺序供视图门控计算进度距离；
+ * 仅在表元数据缺失或异常时回退为非旁支行序，正式合法性由 `GuideProgress` 构造期把关。
+ */
+export function resolveGuideMainStepIds(steps: readonly GuideStep[]): string[] {
+    try {
+        return resolveGuideMainChain(steps).map((step) => step.stepId);
+    } catch {
+        return steps.filter((step) => !isGuideEventStep(step)).map((step) => step.stepId);
+    }
+}
+
 function parseStep(value: unknown): GuideStep | null {
     if (!value || typeof value !== 'object') return null;
     const raw = value as Record<string, unknown>;

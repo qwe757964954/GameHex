@@ -13,7 +13,7 @@ const { ccclass, property } = _decorator;
 
 @ccclass('RedDot')
 export class RedDot extends Component {
-    @property({ type: Sprite, tooltip: 'Icon：静态图（普通红点兜底 / 数字底 / 新红点）' })
+    @property({ type: Sprite, tooltip: 'Icon：静态图（普通红点兜底 / 数字底）' })
     icon: Sprite = null!;
 
     @property({ type: Label, tooltip: 'Title：数字红点的数值（无数字时整节点隐藏）' })

@@ -7,15 +7,21 @@ import {
     input,
     KeyCode,
     Node,
+    Sprite,
+    SpriteFrame,
     sys,
+    Widget,
 } from 'cc';
 import { PopupLayer } from '../../framework/ui/PopupDef';
 import { PopupManager } from '../../framework/ui/PopupManager';
+import { GameNet } from '../net/GameNet';
 import { GMCommandTable } from './GMCommandTable';
 import { GMPanel } from './GMPanel';
 import { GMUtils } from './GMUtils';
 
 const { ccclass, property } = _decorator;
+
+const LED_SYNC_INTERVAL_SEC = 1;
 
 @ccclass('GMManager')
 export class GMManager extends Component {
@@ -30,7 +36,18 @@ export class GMManager extends Component {
     @property({ type: Node, tooltip: 'Canvas/GMButton：常驻 GM 入口（prefab 配好底图与文字）' })
     entrance: Node | null = null;
 
+    @property({ type: Sprite, tooltip: 'Canvas/GMButton/Led：入口在线状态指示灯' })
+    entranceLed: Sprite | null = null;
+
+    @property({ type: SpriteFrame, tooltip: '入口在线指示灯贴图' })
+    ledOnlineFrame: SpriteFrame | null = null;
+
+    @property({ type: SpriteFrame, tooltip: '入口离线指示灯贴图' })
+    ledOfflineFrame: SpriteFrame | null = null;
+
     private entranceHidden = false;
+    private defaultEntranceTop: number | null = null;
+    private entranceTopOffsetOwner: object | null = null;
 
     private _onToggleEntrance = (visible: boolean): void => {
         this.setEntranceVisible(visible);
@@ -45,7 +62,9 @@ export class GMManager extends Component {
         GMManager._instance = this;
 
         if (!GMUtils.isGM) {
-            if (this.entrance) this.entrance.active = false;
+            if (this.entrance) {
+                this.entrance.active = false;
+            }
             return;
         }
 
@@ -63,6 +82,8 @@ export class GMManager extends Component {
             this.entrance.on(Button.EventType.CLICK, this.togglePanel, this);
             this.entrance.active = !this.entranceHidden;
         }
+        this.syncEntranceLed();
+        this.schedule(this.syncEntranceLed, LED_SYNC_INTERVAL_SEC);
         input.on(Input.EventType.KEY_DOWN, this.onKeyDown, this);
     }
 
@@ -71,7 +92,9 @@ export class GMManager extends Component {
         if (GMCommandTable.onToggleEntrance === this._onToggleEntrance) {
             GMCommandTable.onToggleEntrance = null;
         }
-        if (this.entrance && this.entrance.isValid) this.entrance.off(Button.EventType.CLICK, this.togglePanel, this);
+        if (this.entrance && this.entrance.isValid) {
+            this.entrance.off(Button.EventType.CLICK, this.togglePanel, this);
+        }
         if (GMManager._instance === this) {
             GMManager._instance = null;
         }
@@ -83,6 +106,28 @@ export class GMManager extends Component {
         if (this.entrance && this.entrance.isValid) {
             this.entrance.active = visible;
         }
+    }
+
+    pushEntranceTopOffset(owner: object, top: number): void {
+        if (!this.entrance || !this.entrance.isValid) return;
+        const widget = this.entrance.getComponent(Widget);
+        if (!widget) return;
+        if (this.defaultEntranceTop === null) {
+            this.defaultEntranceTop = widget.top;
+        }
+        this.entranceTopOffsetOwner = owner;
+        widget.top = top;
+        widget.updateAlignment();
+    }
+
+    popEntranceTopOffset(owner: object): void {
+        if (this.entranceTopOffsetOwner !== owner) return;
+        this.entranceTopOffsetOwner = null;
+        if (!this.entrance || !this.entrance.isValid || this.defaultEntranceTop === null) return;
+        const widget = this.entrance.getComponent(Widget);
+        if (!widget) return;
+        widget.top = this.defaultEntranceTop;
+        widget.updateAlignment();
     }
 
     openPanel(): void {
@@ -98,8 +143,17 @@ export class GMManager extends Component {
         this.openPanel();
     }
 
+    private syncEntranceLed(): void {
+        if (!this.entranceLed || !this.ledOnlineFrame || !this.ledOfflineFrame) {
+            return;
+        }
+        this.entranceLed.spriteFrame = GameNet.instance.isConnected ? this.ledOnlineFrame : this.ledOfflineFrame;
+    }
+
     private onKeyDown(event: EventKeyboard): void {
-        if (event.keyCode !== KeyCode.F1) return;
+        if (event.keyCode !== KeyCode.F1) {
+            return;
+        }
         this.togglePanel();
     }
 }

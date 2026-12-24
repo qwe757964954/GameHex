@@ -101,9 +101,11 @@ export function bigMapResCap(config: IBigMapConfig, state: IBigMapBaseState, res
     return levelConfig ? levelConfig.resCap : Number.POSITIVE_INFINITY;
 }
 
-export const BIGMAP_BASE_INIT_UNLOCKED_CELLS = 9;
+/** 建造区 5×5 共 25 格全部开放：显示范围与可放置范围一致，不再有黑灰未解锁格。 */
+export const BIGMAP_BASE_INIT_UNLOCKED_CELLS = 25;
 
-export const BIGMAP_BASE_UNLOCK_PER_BUILDING = 2;
+/** 已全量开放，不再随已建建筑数递增。 */
+export const BIGMAP_BASE_UNLOCK_PER_BUILDING = 0;
 
 export function bigMapFootprintHexIds(
     plotRows: number,

@@ -17,6 +17,7 @@ export interface IFriendRow {
     readonly level: number;
     readonly power: string;
     readonly avatarId: string;
+    readonly serverId: number;
     readonly online: boolean;
     readonly lastOfflineMs: number;
     readonly todaySend: boolean;
@@ -213,6 +214,7 @@ export function normalizeFriendRow(raw: unknown): IFriendRow | null {
         level: toCount(cmd.level),
         power: toIdString(cmd.power),
         avatarId: toIdString(cmd.img),
+        serverId: toCount(cmd.selectServerId) || toCount(cmd.serverId),
         online: cmd.online === true,
         lastOfflineMs: toCount(cmd.lastOfflineTime),
         todaySend: cmd.todaySend === true,
@@ -368,6 +370,7 @@ export function friendAvatarFrameOf(row: IFriendRow, isBlack: boolean): FriendAv
 
 export interface IFriendRowView {
     readonly id: string;
+    readonly serverId: number;
     readonly name: string;
     readonly level: string;
     readonly powerText: string;
@@ -446,6 +449,7 @@ export function buildFriendRowView(
 
     return {
         id: row.id,
+        serverId: row.serverId,
         name: row.name,
         level: String(row.level),
         powerText: isList || isBlack ? inlinePower : colonPower,

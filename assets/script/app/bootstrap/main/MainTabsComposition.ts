@@ -51,6 +51,7 @@ import {
     serializeAnnouncedFeatureUnlocks,
     type FeatureUnlockPopupContent,
 } from '../../main/FeatureUnlockPopup';
+import type { ITerritoryMapCamera } from '../../territory/model/TerritoryMapZoom';
 import { readTerritorySaveOwner } from '../../territory/application/TerritorySaveStoreAdapter';
 import { FeatureUnlockedPopupPage } from '../../main/FeatureUnlockedPopupPage';
 import { TerritoryIntent, TerritoryUiEvent, TerritoryViewEvent, TerritoryCellEvent } from '../../territory/application/TerritoryEvents';
@@ -63,6 +64,7 @@ import { LeagueDonatePage } from '../../league/LeagueDonatePage';
 import { LeagueStorePage } from '../../league/LeagueStorePage';
 import { EquipDecomposePopup } from '../../role/EquipDecomposePopup';
 import { MilitiaTalentPage } from '../../role/MilitiaTalentPage';
+import type { ItemBattleType } from '../../adventure/model/ItemBattleModel';
 
 type TabPage = { readonly composition: MainPageComposition | null; readonly node: Node };
 
@@ -89,7 +91,10 @@ const JUMP_POPUPS = {
 /** ProcedureMain owns this object; no view holds a controller or its teardown callback. */
 export class MainTabsComposition extends ControllerBase {
     readonly tabs: MainTabController<Prefab>;
-    private readonly chestRewards: MainChestRewardCoordinator | null;
+    private chestRewards: MainChestRewardCoordinator | null;
+    private offers: OfferController;
+    private suspendedTab: MainTab | null = null;
+    private suspendedOwnerKey = '';
     /** 当前展示的 tab 页：次级页切走销毁，领地页在主城生命周期内保活。 */
     private page: TabPage | null = null;
     /** 主城内常驻保活的领地母页：切回领地零加载瞬切，离开主城流程统一销毁。 */
@@ -107,6 +112,7 @@ export class MainTabsComposition extends ControllerBase {
     /** 上一次锁态签名字串；只用于「变化时打一行日志」，不参与判定。 */
     private lockSignature = '';
     private rankMatchReturnRevision: number | null = null;
+    private itemBattleReturn: { readonly revision: number; readonly type: ItemBattleType } | null = null;
     /** 切到领地后待补发的一次聚焦（快速寻敌 / 翻开地块），见 `applyTerritoryFocus`。 */
     private pendingFocus: { readonly intent: TerritoryIntent; readonly revision: number } | null = null;
     /** 待播的功能解锁弹窗（去重后的队列，一次只弹一个）。 */
@@ -132,9 +138,9 @@ export class MainTabsComposition extends ControllerBase {
     ) {
         super(context, 'main-tabs-composition');
         this.tabs = this.createController();
-        const offers = this.createOfferController();
-        this.own(() => offers.dispose());
-        offers.start();
+        this.offers = this.createOfferController();
+        this.own(() => this.offers.dispose());
+        this.offers.start();
         this.chestRewards = this.createChestRewards();
         // ResourceScope 按登记逆序逐项释放并隔离失败，这里只登记句柄，不再手写释放顺序。
         this.own(() => this.guide?.dispose());
@@ -155,6 +161,55 @@ export class MainTabsComposition extends ControllerBase {
         // 关卡进度一变，底栏可能有页签刚开放（先看见锁、打通后当场放开）。
         this.own(watchBattleLevel(this, this.onBattleLevelChanged));
     }
+    suspendForBattle(): boolean {
+        if (this.tabs.snapshot.loadingTab !== -1 || this.unlockPopupShowing) return false;
+        const world = this.tabs.snapshot.worldVisible;
+        if (world) {
+            if (!BigMapEntry.shared().suspendForBattle()) return false;
+        } else if (this.page !== this.territoryPage || !this.territoryPage?.composition?.suspendForBattle()) {
+            return false;
+        }
+        this.suspendedTab = world ? MainTab.World : MainTab.Territory;
+        this.suspendedOwnerKey = featureUnlockOwnerKeyOf(readTerritorySaveOwner());
+        this.cancelBackgroundWarmup();
+        this.context.sessionAssets.pauseWarmup?.();
+        this.guide?.dispose();
+        this.guide = null;
+        this.chestRewards?.dispose();
+        this.chestRewards = null;
+        this.offers.dispose();
+        this.afterUnlockPopups.length = 0;
+        if (world) this.releaseCurrentPage();
+        this.tabs.suspendForBattle(world);
+        return true;
+    }
+
+    canResumeAfterBattle(tab?: number | 'territory' | 'world', chapterId?: number): boolean {
+        if (this.suspendedOwnerKey !== featureUnlockOwnerKeyOf(readTerritorySaveOwner())) return false;
+        if (this.suspendedTab === MainTab.World) {
+            return (tab === 'world' || tab === MainTab.World) && BigMapEntry.shared().canResumeAfterBattle();
+        }
+        if (this.suspendedTab !== MainTab.Territory || !this.territoryPage) return false;
+        return (tab === undefined || tab === 'territory' || tab === MainTab.Territory)
+            && (chapterId === undefined || this.territoryPage.composition?.territory?.presentedChapterId === chapterId);
+    }
+
+    resumeAfterBattle(chapterId?: number, cellId?: number, camera?: ITerritoryMapCamera, returnHexId?: number): void {
+        const tab = this.suspendedTab;
+        this.suspendedTab = null;
+        this.suspendedOwnerKey = '';
+        this.offers = this.createOfferController();
+        this.offers.start();
+        this.chestRewards = this.createChestRewards();
+        this.tabs.resumeAfterBattle();
+        if (tab === MainTab.World) BigMapEntry.shared().resumeAfterBattle(returnHexId);
+        else if (this.territoryPage) {
+            this.syncGuideHost(this.territoryPage, true);
+            this.territoryPage.composition?.resumeAfterBattle(chapterId, cellId, camera);
+        }
+        void this.refreshFeatureLocks();
+    }
+
     private createChestRewards(): MainChestRewardCoordinator | null {
         if (typeof MainChestRewardCoordinator !== 'function') {
             console.warn('[MainTabsComposition] MainChestRewardCoordinator 未加载，宝箱奖励链被禁用');
@@ -198,24 +253,30 @@ export class MainTabsComposition extends ControllerBase {
         });
     }
     private onTabOutput(output: MainTabOutputEvent<Prefab>): void {
-        if (this.isDisposed) return;
+        if (this.isDisposed || this.suspendedTab !== null) return;
         switch (output.kind) {
             case MainTabOutput.ShowPage:
                 this.showPage(output.tab, output.page);
                 if (this.rankMatchReturnRevision === this.tabs.snapshot.revision && output.tab === MainTab.Challenge) {
                     this.page.composition.reopenRankMatch();
                 }
+                if (this.itemBattleReturn?.revision === this.tabs.snapshot.revision && output.tab === MainTab.Challenge) {
+                    this.page.composition.reopenItemBattle(this.itemBattleReturn.type);
+                }
                 this.rankMatchReturnRevision = null;
+                this.itemBattleReturn = null;
                 return;
             case MainTabOutput.ResumePage:
                 this.resumeTerritoryPage();
                 this.rankMatchReturnRevision = null;
+                this.itemBattleReturn = null;
                 return;
             case MainTabOutput.RenderNav:
                 this.host.renderNav(output.tab);
                 return;
             case MainTabOutput.Failed:
                 this.rankMatchReturnRevision = null;
+                this.itemBattleReturn = null;
                 console.warn(`[MainTabsComposition] 页面加载失败：${output.tab}`, output.error);
                 return;
             case MainTabOutput.FeatureLocks:
@@ -233,7 +294,7 @@ export class MainTabsComposition extends ControllerBase {
         const revision = this.tabs.snapshot.revision;
         try {
             const art = await cardRepository.loadArtConfig();
-            if (this.isDisposed || revision !== this.tabs.snapshot.revision) return;
+            if (this.isDisposed || this.suspendedTab !== null || revision !== this.tabs.snapshot.revision) return;
             const snapshot = cardRepository.loadLineupSnapshot();
             if (!snapshot) return;
             const deck = deployableLineupCards(snapshot.deck);
@@ -254,7 +315,9 @@ export class MainTabsComposition extends ControllerBase {
         const ready = this.tabs.switchTab(this.host.defaultTab);
         const revision = this.tabs.snapshot.revision;
         void ready.then(() => {
-            if (this.isDisposed || revision !== this.tabs.snapshot.revision || !this.page || this.tabs.snapshot.loadingTab !== -1) return;
+            if (this.isDisposed || revision !== this.tabs.snapshot.revision || this.tabs.snapshot.loadingTab !== -1) return;
+            if (this.tabs.snapshot.worldVisible && BigMapEntry.shared().isOpen) this.host.resolveFirstScreen();
+            if (!this.page) return;
             void checkFirstRechargeOnEnterMain(this.host);
         });
     }
@@ -310,6 +373,7 @@ export class MainTabsComposition extends ControllerBase {
      * 表读不到就**不动**：宁可少锁（保持上一份 / 全开），也别把页签全锁死。
      */
     private async refreshFeatureLocks(): Promise<void> {
+        if (this.suspendedTab !== null) return;
         const urls: Record<string, string> = {};
         const tabOfKey = new Map<string, number>();
         try {
@@ -326,7 +390,7 @@ export class MainTabsComposition extends ControllerBase {
             console.warn('[MainTabsComposition] 读 open 表失败，底栏锁态不更新', error);
             return;
         }
-        if (this.isDisposed) return;
+        if (this.isDisposed || this.suspendedTab !== null) return;
         const byKey = queryFeatureLocksSync(urls);
         if (!byKey) return;
         const locks = new Map<number, FeatureLockState>();
@@ -449,7 +513,7 @@ export class MainTabsComposition extends ControllerBase {
 
     /** 依次播队列里的解锁弹窗；当前有别的弹窗开着 / 8-2 对话没结束就先 0.5 秒后再试。 */
     private presentNextFeatureUnlockPopup(): void {
-        if (this.isDisposed || this.unlockPopupShowing) return;
+        if (this.isDisposed || this.suspendedTab !== null || this.unlockPopupShowing) return;
         if (!this.unlockPopupQueue.length) {
             this.flushAfterUnlockPopups();
             return;
@@ -566,6 +630,14 @@ export class MainTabsComposition extends ControllerBase {
         this.page?.composition.reopenRankMatch();
     }
 
+    reopenItemBattle(type: ItemBattleType): void {
+        if (this.tabs.snapshot.loadingTab === MainTab.Challenge && !this.page) {
+            this.itemBattleReturn = { revision: this.tabs.snapshot.revision, type };
+            return;
+        }
+        this.page?.composition.reopenItemBattle(type);
+    }
+
     private showPage(tab: number, prefab: Prefab): void {
         const previous = this.page;
         const node = instantiate(prefab);
@@ -620,10 +692,14 @@ export class MainTabsComposition extends ControllerBase {
                 this.context, page.node, 'main', territory, hudRefs,
                 present => this.scheduleGuideFinishReward(present),
                 this.onGuideProgress,
+                isTerritory ? this.territoryPresented : true,
             );
-            return;
+        } else {
+            this.guide.setPageHost(page.node, territory, hudRefs, isTerritory ? this.territoryPresented : true);
         }
-        this.guide.setPageHost(page.node, territory, hudRefs, isTerritory ? this.territoryPresented : true);
+        if (!isTerritory) return;
+        // 引导对话优先级高于关卡首通奖励飞行：把占屏查询注入领地页，占屏时飞行让路。
+        page.composition?.setGuideDialogActiveProvider?.(() => this.guide?.isGuideDialogShowing?.() === true);
     }
 
     private onSessionRestored(): void {
@@ -641,7 +717,7 @@ export class MainTabsComposition extends ControllerBase {
     };
 
     private onJump(intent: MainJumpIntent, source?: object): void {
-        if (this.jumpInProgress || !(source instanceof PopupBase) || !source.isPopupOpen) return;
+        if (this.suspendedTab !== null || this.jumpInProgress || !(source instanceof PopupBase) || !source.isPopupOpen) return;
         void this.jump(intent, source);
     }
 
@@ -782,7 +858,7 @@ export class MainTabsComposition extends ControllerBase {
     }
     private scheduleBackgroundWarmup(): void {
         this.cancelBackgroundWarmup();
-        if (!this.backgroundWarmupActive || this.isDisposed || this.tabs.snapshot.loadingTab !== -1) return;
+        if (!this.backgroundWarmupActive || this.isDisposed || this.suspendedTab !== null || this.tabs.snapshot.loadingTab !== -1) return;
         const revision = this.tabs.snapshot.revision;
         const callback = (): void => {
             this.afterDrawWarmup = null;

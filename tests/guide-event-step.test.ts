@@ -3,13 +3,13 @@
  *
  * 旁支步存在的理由：巡逻宝箱救援这类演出是**条件触发**（玩家点了那一格才播），
  * 可能永远不触发、也可能在主链走到一半时被点开。所以它不能挂进 `nextStep` 链 ——
- * 主链游标是「线性前缀」，`remoteCursorToData` 直接拿行下标前缀当已完成集推服务端。
+ * 主链游标与远端前缀都严格以 `firstLogin → nextStep` 拓扑链为准，不依赖表内物理行序。
  *
  * 这里钉住四条口径，任何一条破了都会静默错：
  *   ① 旁支不进 `completedSteps`（否则服务端游标算歪）；
  *   ② 旁支播过就不再播（用户 12-07 口径「只播第一次」）；
  *   ③ 旁支在播时 `isFinished` 必须为 false（否则视图直接收层、台词不出现）；
- *   ④ 表里把旁支插到主链前面 / 给它接 `nextStep` 要在构造期就拒绝。
+ *   ④ 旁支可按自然编号排在主链前面（如 8-1 在 8-2 前），但给它接 `nextStep` 或主链指向旁支要在构造期拒绝。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ function walkAll(progress: GuideProgress): void {
     assert.fail('步骤机在预期步数内没有结束');
 }
 
-test('真表：旁支步（救援 8-1、战斗宝箱 9-1/9-2、关卡预告 10-2、解锁分裂菇 + 更换阵容 11-1~11-5、首领战前/战后 12-1/13-1）都 event / nextStep=end，且排在主链之后', () => {
+test('真表：旁支步（救援 8-1、战斗宝箱 9-1/9-2、关卡预告 10-2、解锁分裂菇 + 更换阵容 11-1~11-5、首领战前/战后 12-1/13-1）都 event / nextStep=end 且均带台词组', () => {
     const events = STEPS.filter(isGuideEventStep);
     assert.deepEqual(events.map(step => step.stepId),
         ['8-1', '9-1', '9-2', '10-2', '11-1', '11-2', '11-3', '11-4', '11-5', '12-1', '13-1'],
@@ -54,8 +54,6 @@ test('真表：旁支步（救援 8-1、战斗宝箱 9-1/9-2、关卡预告 10-2
     for (const step of events) {
         assert.equal(step.nextStep, GUIDE_STEP_END, `旁支 ${step.stepId} 不该接主链`);
         assert.ok(step.dialogId, `旁支 ${step.stepId} 必须有台词组`);
-        assert.ok(STEPS.indexOf(step) > lastMainIndex,
-            `旁支 ${step.stepId} 必须排在主链最后一步之后（行前缀会被当成已完成前缀）`);
     }
 });
 
@@ -252,12 +250,17 @@ test('老存档把旁支写进 completedSteps 时按主链忽略（不污染前�
     assert.equal(progress.enterEvent('8-1'), true, '没记进 playedEvents ⇒ 还能播');
 });
 
-test('旁支插到主链之前：构造期拒绝（行前缀会错位）', () => {
+test('旁支排在主链之前（含 8-1 在 8-2 之前）：按 nextStep 拓扑解耦，构造与推进均正常', () => {
     const moved = [...STEPS];
     const index = moved.findIndex(step => step.stepId === '8-1');
     const [eventStep] = moved.splice(index, 1);
-    moved.splice(3, 0, eventStep);
-    assert.throws(() => new GuideProgress(moved), /必须排在主链最后一步/);
+    moved.splice(0, 0, eventStep);
+    const progress = new GuideProgress(moved);
+    assert.equal(progress.current?.stepId, '1-1', '主链入口不因旁支排在首行而偏位');
+    walkAll(progress);
+    assert.equal(progress.isFinished, true);
+    assert.ok(!progress.completedSteps.includes('8-1'), '旁支排在主链前面也不应混入已完成集');
+    assert.equal(progress.enterEvent('8-1'), true);
 });
 
 test('旁支接了 nextStep：构造期拒绝（旁支不接链）', () => {
@@ -268,4 +271,15 @@ test('旁支接了 nextStep：构造期拒绝（旁支不接链）', () => {
 test('主链指向旁支：构造期拒绝（旁支不该被链推进）', () => {
     const bad = STEPS.map(step => (step.stepId === '6-1' ? { ...step, nextStep: '8-1' } : step));
     assert.throws(() => new GuideProgress(bad), /主链不能指向旁支步/);
+});
+
+test('bindGuideEventPlayedQuery 返回作用域解绑函数：旧实例释放不得清空新实例查询槽', async () => {
+    const { bindGuideEventPlayedQuery, isGuideEventStepPlayed } = await import('../assets/script/app/guide/application/GuideEvents');
+    const unbindOld = bindGuideEventPlayedQuery((id) => id === 'D19');
+    assert.equal(isGuideEventStepPlayed('D19'), true);
+    const unbindNew = bindGuideEventPlayedQuery((id) => id === 'D26');
+    unbindOld();
+    assert.equal(isGuideEventStepPlayed('D26'), true, '旧实例释放不得误清当前存活实例的查询口');
+    unbindNew();
+    assert.equal(isGuideEventStepPlayed('D26'), false, '当前实例自身释放后查询口归空');
 });

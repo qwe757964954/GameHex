@@ -22,8 +22,8 @@ test('RoleController opens rich equip info popup when equipPart intent is receiv
         rarityName: '平凡', nextRarityName: null, effectRows: [], levelCostFacts: [],
         qualityCostFact: null, washCostFact: null,
     };
-    const choices: Array<'confirm' | 'alternate'> = ['confirm', 'alternate', 'confirm'];
-
+    const choices: Array<'confirm' | 'alternate'> = ['confirm'];
+    let dialogCount = 0;
     const gems: IRoleGemOperations = {
         slots: () => [],
         find: id => ({
@@ -48,7 +48,7 @@ test('RoleController opens rich equip info popup when equipPart intent is receiv
         compose: async () => ({ status: 'ok', rewards: [] }),
         qualities: async () => [],
         showRewards: () => {},
-        dialog: async () => choices.shift() ?? null,
+        dialog: async () => { dialogCount++; return choices.shift() ?? null; },
         cancel: () => {},
     };
 
@@ -114,11 +114,13 @@ test('RoleController opens rich equip info popup when equipPart intent is receiv
         assert.equal(openedPopups.length, 5);
         assert.deepEqual(openedPopups[4], { name: 'EquipEvolvePage', args: [4, undefined] });
 
-        // 背包装备详情中的操作入口可穿戴，也可确认单件分解。
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equip', id: bagGear.id, manage: true });
+        // 背包装备详情直接点击穿戴 / 分解：穿戴直接提交，分解仅保留不可找回确认，不再弹二级选择弹窗。
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equip', id: bagGear.id, action: 'wear' });
         await tick();
-        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equip', id: bagGear.id, manage: true });
+        assert.equal(dialogCount, 0, '穿戴不应再弹选择弹窗');
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: 'equip', id: bagGear.id, action: 'decompose' });
         await tick();
+        assert.equal(dialogCount, 1, '分解只保留不可找回确认弹窗');
         assert.deepEqual(actions, ['CmdEquipReplaceReqMsg', 'CmdEquipDecomposeReqMsg']);
         assert.deepEqual(callers, [controller, controller]);
         assert.equal(openedPopups.length, 5);

@@ -45,6 +45,15 @@ const KEEP_POSITION: Readonly<Record<string, string>> = {
     'Friend.prefab': '效果图关闭钮在木牌右上角；面板底部被「一键赠送 / 一键领取」两颗按钮占据',
     'FriendApply.prefab': '好友申请效果图关闭钮位于右上角',
     'MailDetail.prefab': '效果图关闭钮在木牌右上角；面板底部被「领取 / 删除」主按钮占据',
+    'LeagueInfo.prefab': '效果图关闭钮在木牌右上角；面板底部被「加入」主按钮占据',
+    'LeagueCreate.prefab': '效果图关闭钮在木牌右上角；面板底部被「创建」主按钮占据',
+    'LeagueDonate.prefab': '效果图关闭钮在木牌右上角；面板底部被「免费捐献 / 钻石捐献」两颗主操作按钮占据',
+    'LeagueHelp.prefab': '效果图关闭钮在木牌右上角；面板底部被「确定」主按钮占据',
+    'LeagueStore.prefab': '效果图关闭钮在木牌右上角；面板底部是商品滚动列表',
+    'LeagueDiscount.prefab': '效果图关闭钮在木牌右上角；面板底部被「砍价 / 购买」主按钮与倒计时占据',
+    'LeagueTask.prefab': '效果图关闭钮在木牌右上角；面板底部是任务滚动列表与「每日观看广告」页脚胶囊',
+    'LeagueLevelPreview.prefab': '效果图关闭钮在木牌右上角；面板底部是等级滚动列表',
+    'GMPanel.prefab': 'GM 调试面板沿用面板右上角关闭，原 gm_btn_close 已统一替换为 btn_close_red',
 };
 
 interface INode {

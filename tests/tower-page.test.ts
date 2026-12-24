@@ -387,7 +387,7 @@ test('tower presents the configured four cards, real positions and passive tier 
     assert.equal(state.selected.qualityName, '精良');
     assert.equal(state.cards[2].qualityName, '史诗');
     assert.equal(state.selected.skillDesc, '最大生命增加8%');
-    assert.equal(view(69002).cards[1].skillDesc, '自身攻击本档增加2.5%');
+    assert.equal(view(69002).cards[1].skillDesc, '增加自身攻击2.5%，当前累计增加5%');
 });
 
 test('tower enforces activation fragments, upgrade costs, max levels and empty deployment slots', () => {
@@ -587,8 +587,8 @@ test('塔页底部只保留返回、防御塔、编队页签，共享货币条�
     const topResOverrides = prefab[topResInfo.instance.__id__].propertyOverrides.map(ref => prefab[ref.__id__]);
     assert.equal(topResOverrides.find(row => row.propertyPath[0] === 'itemMode').value, true);
     const goldMeta = JSON.parse(readFileSync('assets/resources/icons/resource/图标_铜币.png.meta', 'utf8'));
-    const beerMeta = JSON.parse(readFileSync('assets/resources/icons/common/图标_请神酒.png.meta', 'utf8'));
-    const blueprintMeta = JSON.parse(readFileSync('assets/bundles/main-pages/icons/item/图标_禁军技能升级材料.png.meta', 'utf8'));
+    const beerMeta = JSON.parse(readFileSync('assets/resources/icons/common/图标_守卫塔招募券.png.meta', 'utf8'));
+    const blueprintMeta = JSON.parse(readFileSync('assets/bundles/main-pages/icons/item/图标_守卫塔升级设计图.png.meta', 'utf8'));
     const topIcons = topResOverrides.filter(row => row.propertyPath[0] === 'iconOverride').map(row => row.value.__uuid__);
     assert.deepEqual(topIcons, [`${goldMeta.uuid}@f9941`, `${beerMeta.uuid}@f9941`, `${blueprintMeta.uuid}@f9941`]);
     for (const [id, node] of prefab.entries()) {
@@ -641,7 +641,7 @@ test('塔页底部只保留返回、防御塔、编队页签，共享货币条�
     assert.equal(recruitTowerSprite._spriteFrame.__uuid__, `${recruitTabMeta.uuid}@f9941`);
     const recruitTabIcon = recruitPrefab[recruitTowerTab._children.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id]._name === 'TabIcon')!];
     const recruitIconSprite = recruitPrefab[recruitTabIcon._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => recruitPrefab[id].__type__ === 'cc.Sprite')!];
-    const recruitIconMeta = JSON.parse(readFileSync('assets/bundles/main-pages/image/tower/img_fangyuta_01.png.meta', 'utf8'));
+    const recruitIconMeta = JSON.parse(readFileSync('assets/bundles/main-pages/image/tabbar/img_fangyuta_01.png.meta', 'utf8'));
     assert.equal(recruitIconSprite._spriteFrame.__uuid__, `${recruitIconMeta.uuid}@f9941`);
     const recruitTopResBarId = recruitComponent.topResBarNode.__id__;
     assert.equal(recruitPrefab[recruitPrefab[recruitTopResBarId]._parent.__id__]._name, 'TowerRecruitPage');
@@ -702,7 +702,7 @@ test('main tab hosts activate/level/grade action bar and formation tab matches L
 
     // 材料图标复用工程真实物品 icon
     assert.equal(spriteUuidOf(findNode('Content/Main/Top/ButtonsRow/Upgrade/CostRow/ScrollIcon')),
-        metaSfUuid('assets/bundles/main-pages/icons/item/图标_禁军技能升级材料.png'));
+        metaSfUuid('assets/bundles/main-pages/icons/item/图标_守卫塔升级设计图.png'));
     assert.equal(spriteUuidOf(findNode('Content/Main/Top/ButtonsRow/Upgrade/CostRow/CoinIcon')),
         metaSfUuid('assets/resources/icons/resource/图标_铜币.png'));
     assert.ok(actionBar.gradeCostIcon);
@@ -740,7 +740,7 @@ test('main tab hosts activate/level/grade action bar and formation tab matches L
     assert.equal(nodeOf(component.formationSaveButton)._name, 'SaveButton');
     assert.equal(spriteUuidOf(saveNode), metaSfUuid('assets/resources/image/common/ui/button/btn_primary_yellow.png'));
 
-    const pzkUuids = ['04', '03', '02', '01'].map(n => metaSfUuid(`assets/bundles/main-pages/image/card_lineup/common_img_pzk_${n}.png`));
+    const pzkUuids = ['04', '03', '02', '01'].map(n => metaSfUuid(`assets/resources/image/frame/common_img_pzk_${n}.png`));
     assert.deepEqual(component.formationQualityFrames.map((ref: { __uuid__: string }) => ref.__uuid__), pzkUuids);
 
     const list = prefab[component.formationCardList.__id__];
@@ -757,7 +757,7 @@ test('main tab hosts activate/level/grade action bar and formation tab matches L
     const templateButton = prefab[template._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => prefab[id].__type__ === 'cc.Button')!];
     assert.equal(templateButton._enabled, false);
     assert.equal(spriteUuidOf(findNode('Content/Formation/FormationPanel/CardList/FormationCardTemplate/Checkmark')),
-        metaSfUuid('assets/bundles/main-pages/image/tower/common_gou.png'));
+        metaSfUuid('assets/resources/image/common/ui/icon/check_green.png'));
     assert.equal(spriteUuidOf(findNode('Content/Formation/FormationPanel/CardList/FormationCardTemplate/FooterBg')),
         metaSfUuid('assets/bundles/main-pages/image/tower/heidi.png'));
     assert.equal(spriteUuidOf(findNode('Content/Formation/FormationPanel/CardList/FormationCardTemplate/LevelBg')),
@@ -826,7 +826,7 @@ test('growth popup binds Lanhu slices at design positions and exposes both tabs'
     assert.deepEqual([tabGrade._lpos.x, tabGrade._lpos.y], [39, -1236.5]);
     assert.deepEqual([tabLevel._lpos.x, tabLevel._lpos.y], [210, -1236.5]);
     assert.deepEqual([action._lpos.x, action._lpos.y], [2, -1140]);
-    assert.equal(spriteUuidOf(action), metaSfUuid('assets/bundles/main-pages/image/tower/growth_btn.png'));
+    assert.equal(spriteUuidOf(action), metaSfUuid('assets/resources/image/common/ui/button/btn_primary_yellow.png'));
     assert.deepEqual(popup.tabFrames.map((ref: { __uuid__: string }) => ref.__uuid__), [
         metaSfUuid('assets/bundles/main-pages/image/tower/growth_tab_off.png'),
         metaSfUuid('assets/bundles/main-pages/image/tower/growth_tab_on.png'),
@@ -834,9 +834,9 @@ test('growth popup binds Lanhu slices at design positions and exposes both tabs'
     assert.deepEqual(popup.qualityFrames.map((ref: { __uuid__: string }) => ref.__uuid__),
         page.formationQualityFrames.map((ref: { __uuid__: string }) => ref.__uuid__));
     assert.equal(popup.qualityFrames[0].__uuid__,
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_04.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_04.png'));
     assert.equal(popup.qualityFrames[3].__uuid__,
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_01.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_01.png'));
     for (const ref of [popup.shade, popup.tabGrade, popup.tabLevel, popup.actionButton]) {
         const button = prefab[ref.__id__];
         assert.equal(button.__type__, 'cc.Button');
@@ -855,11 +855,11 @@ test('growth popup binds Lanhu slices at design positions and exposes both tabs'
 
     assert.equal(spriteUuidOf(childNamed(gradePage, 'GradeInheritRowBg')), metaSfUuid('assets/bundles/main-pages/image/tower/growth_row_bg.png'));
     assert.equal(spriteUuidOf(childNamed(gradePage, 'GradeCostBg')), metaSfUuid('assets/bundles/main-pages/image/tower/growth_cost_bg.png'));
-    assert.equal(spriteUuidOf(childNamed(childNamed(gradePage, 'GradeCards'), 'GradeArrow')), metaSfUuid('assets/bundles/main-pages/image/tower/growth_arrow.png'));
+    assert.equal(spriteUuidOf(childNamed(childNamed(gradePage, 'GradeCards'), 'GradeArrow')), metaSfUuid('assets/resources/image/common/ui/icon/arrow_green.png'));
     assert.equal(spriteUuidOf(childNamed(childNamed(gradePage, 'GradeCards'), 'NowFrame')),
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_04.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_04.png'));
     assert.equal(spriteUuidOf(childNamed(prefab[popup.nextCard.__id__], 'NextFrame')),
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_04.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_04.png'));
     const skillRow = childNamed(gradePage, 'SkillRow');
     const mask = prefab[skillRow._components.map((ref: { __id__: number }) => ref.__id__).find((id: number) => prefab[id].__type__ === 'cc.Mask')!];
     assert.ok(mask);
@@ -879,13 +879,13 @@ test('growth popup binds Lanhu slices at design positions and exposes both tabs'
 
     // 升级页：单卡 + 两个消耗材料位
     assert.equal(spriteUuidOf(childNamed(levelPage, 'LevelFrame')),
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_04.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_04.png'));
     assert.equal(spriteUuidOf(childNamed(levelPage, 'LevelCostFrame1')),
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_03.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_03.png'));
     assert.equal(spriteUuidOf(childNamed(levelPage, 'LevelCostFrame2')),
-        metaSfUuid('assets/bundles/main-pages/image/card_lineup/common_img_pzk_04.png'));
+        metaSfUuid('assets/resources/image/frame/common_img_pzk_04.png'));
     assert.equal(spriteUuidOf(childNamed(levelPage, 'LevelCostIcon1')),
-        metaSfUuid('assets/bundles/main-pages/icons/item/图标_禁军技能升级材料.png'));
+        metaSfUuid('assets/bundles/main-pages/icons/item/图标_守卫塔升级设计图.png'));
     assert.equal(spriteUuidOf(childNamed(levelPage, 'LevelCostIcon2')),
         metaSfUuid('assets/resources/icons/resource/图标_铜币.png'));
     assert.equal(nodeOf(popup.levelCostIcon1)._name, 'LevelCostIcon1');
@@ -1142,4 +1142,48 @@ test('招募弹窗页在加载中与弹窗打开时禁用关闭入口，并按�
     assert.equal(intents[intents.length - 1].kind, intent.Tower);
     page.retry.node.click();
     assert.equal(intents[intents.length - 1].kind, intent.Retry);
+});
+
+test('防御塔目录按钮复用 common 公共按钮（黄/蓝九宫），状态徽章保留原金色底图', () => {
+    const read = (rel: string) => JSON.parse(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+    const metaSfUuid = (relPath: string) => {
+        const meta = JSON.parse(readFileSync(new URL(`../${relPath}.meta`, import.meta.url), 'utf8'));
+        return `${meta.uuid}@f9941`;
+    };
+    const commonYellow = metaSfUuid('assets/resources/image/common/ui/button/btn_primary_yellow.png');
+    const commonBlue = metaSfUuid('assets/resources/image/common/ui/button/btn_cancel_blue.png');
+    const spriteOfNamed = (doc: Record<string, any>[], name: string) => {
+        const nodes = doc.filter(row => row.__type__ === 'cc.Node' && row._name === name);
+        assert.equal(nodes.length, 1, `${name} 节点数量`);
+        const compId = (nodes[0]._components as { __id__: number }[]).map(ref => ref.__id__).find(id => doc[id].__type__ === 'cc.Sprite');
+        assert.ok(compId !== undefined, `${name} 缺 cc.Sprite`);
+        return doc[compId];
+    };
+    const expectCommon = (doc: Record<string, any>[], name: string, frame: string) => {
+        const sprite = spriteOfNamed(doc, name);
+        assert.equal(sprite._spriteFrame.__uuid__, frame, `${name} 应复用公共按钮`);
+        assert.equal(sprite._type, 1, `${name} 应为 SLICED 九宫`);
+    };
+
+    const tower = read('assets/bundles/main-pages/ui/Tower/TowerPage.prefab');
+    expectCommon(tower, 'Upgrade', commonBlue);
+    expectCommon(tower, 'Grade', commonYellow);
+    expectCommon(tower, 'Retry', commonYellow);
+    expectCommon(tower, 'ActionButton', commonYellow);
+
+    const recruit = read('assets/bundles/main-pages/ui/Tower/TowerRecruitPage.prefab');
+    expectCommon(recruit, 'ten', commonYellow);
+    expectCommon(recruit, 'Retry', commonYellow);
+
+    const popup = read('assets/bundles/main-pages/ui/Tower/TowerRecruitPopup.prefab');
+    expectCommon(popup, 'Done', commonBlue);
+    expectCommon(popup, 'Dismiss', commonBlue);
+    expectCommon(popup, 'Continue', commonYellow);
+    // ReadyBadge 是 132×34 的「可升星!」状态徽章而非按钮，保留原金色底图，避免 44 高九宫边框在 34 高节点上被压缩。
+    assert.equal(spriteOfNamed(popup, 'ReadyBadge')._spriteFrame.__uuid__,
+        metaSfUuid('assets/bundles/main-pages/image/tower/recruit_modal_btn_gold.png'));
+
+    const playerInfo = read('assets/bundles/main-pages/ui/PlayerInfo/PlayerInfo.prefab');
+    expectCommon(playerInfo, 'RenamePaidBtn', commonYellow);
+    expectCommon(playerInfo, 'RedeemBtn', commonYellow);
 });

@@ -234,7 +234,8 @@ test('★ 宝石详情按蓝湖稿：316×475 左卡 + 322×460 右五孔位，�
         { x: -234.5, y: -159.5, w: 131, h: 54 },
     );
     assert.equal(componentOf(arr, btnOn!, 'cc.Sprite')!._spriteFrame?.__uuid__,
-        '867aa4a9-6606-4f9e-bb8c-7a3a73e18615@f9941');
+        '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941', '底部镶嵌按钮复用公共黄钮 btn_primary_yellow');
+    assert.equal(componentOf(arr, btnOn!, 'cc.Sprite')!._type, 1, '公共黄钮按九宫格渲染');
     const bottomLabel = childNode(arr, btnOn!, 'Label');
     assert.ok(bottomLabel, '底部镶嵌按钮缺 Label');
     const bottomLabelRect = rectOf(arr, bottomLabel!);
@@ -264,4 +265,26 @@ test('宝石详情品质底板按 gemQuality 颜色映射：白隐藏，绿/蓝/
     assert.equal(gemDetailHeaderKey(7), 'gemHeaderRed');
     assert.equal(gemDetailHeaderKey(0), '');
     assert.equal(gemDetailHeaderKey(99), 'gemHeaderRed');
+});
+
+test('宝石详情行内镶嵌按钮/替换确认/运行时 SpriteFrame 全部复用公共黄绿钮（旧 role/btn_01、btn_02 已清退）', () => {
+    const arr = load();
+    const YELLOW = '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941';
+    const GREEN = '629dadbf-58fb-4f07-8c9f-16f310898464@f9941';
+    const tiles = arr.filter((entry) => entry && 'inlayGreenFrame' in entry);
+    assert.equal(tiles.length, 5, '5 个孔位行 RoleGemSocketTile 都应绑定运行时按钮帧');
+    for (const tile of tiles) {
+        assert.equal(tile.inlayGreenFrame.__uuid__, GREEN, '未查看态行内按钮应复用公共绿钮');
+        assert.equal(tile.inlayYellowFrame.__uuid__, YELLOW, '当前查看态行内按钮应复用公共黄钮');
+    }
+    const sprites = arr.filter((entry) => entry?.__type__ === 'cc.Sprite');
+    const yellow = sprites.filter((entry) => entry._spriteFrame?.__uuid__ === YELLOW);
+    const green = sprites.filter((entry) => entry._spriteFrame?.__uuid__ === GREEN);
+    assert.equal(yellow.length, 3, '公共黄钮：BtnOn / SocketTile1 InlayBtn / ConfirmReplace');
+    assert.equal(green.length, 4, '公共绿钮：SocketTile0/2/3/4 InlayBtn');
+    for (const entry of [...yellow, ...green]) {
+        assert.equal(entry._type, 1, '公共按钮 Sprite 应设为 SLICED(1)');
+        assert.equal(entry._sizeMode, 0, '公共按钮 Sprite 保持 sizeMode=0');
+        assert.equal(entry._isTrimmedMode, false, '公共按钮 Sprite 关闭 trim 模式');
+    }
 });

@@ -8,7 +8,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 
 const MAIN_ROOT_URL = 'ui/main/MainRoot';
 
-function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; beforeLoad?: () => Promise<void>; noTabHost?: boolean } = {}) {
+function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; beforeLoad?: () => Promise<void>; noTabHost?: boolean; retain?: boolean } = {}) {
     const events: Array<{ event: string; payload: unknown }> = [];
     const bus = new EventMgr();
     const emit = bus.emit.bind(bus);
@@ -23,6 +23,9 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
     let destroyedCount = 0;
     let compositionDisposes = 0;
     let compositionStarts = 0;
+    let resumes = 0;
+    let retainedScope: ResourceScope | null = new ResourceScope('main-retained-test');
+    let switchListener: ((entered: boolean, route?: string) => void) | null = null;
     let reopenedRankMatch = 0;
     let opacityAtMount = -1;
     const hostNode = { name: 'host' };
@@ -91,6 +94,7 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
         console: { warn() {}, log() {}, error() {} },
         Error,
         require(name: string) {
+            if (name.endsWith('/GameRoute')) return require('../assets/script/core/runtime/GameRoute');
             if (name.endsWith('/AudioMgr')) return { AudioMgr: { instance: { playMusic() {}, stopMusic() {} } } };
             if (name.endsWith('/ResConst')) return { GAME_AUDIO: { chapterMusic: 'chapter' } };
             if (name.endsWith('/EventMgr')) return { EventMgr: { instance: bus } };
@@ -115,6 +119,8 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
                         protected get sessionAssets(): unknown { return {}; }
                         protected get host(): unknown { return hostNode; }
                         protected releaseResourceScope(): void {}
+                        protected detachResourceScope() { const scope = retainedScope; retainedScope = null; return scope; }
+                        protected get managerRef() { return { subscribeSwitchSettled(listener: (entered: boolean, route?: string) => void) { switchListener = listener; return () => { switchListener = null; }; } }; }
                         protected onDestroy(): void {}
                         log(): void {}
                         error(): void {}
@@ -130,6 +136,9 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
                     assert.equal(parents.at(-1), hostNode, '挂载后才能启动主界面组合');
                 }
                 reopenRankMatch() { reopenedRankMatch += 1; }
+                suspendForBattle() { return overrides.retain === true; }
+                canResumeAfterBattle() { return overrides.retain === true; }
+                resumeAfterBattle() { resumes += 1; }
                 dispose() { compositionDisposes += 1; }
             } };
             if (name.endsWith('/MainTabHost')) {
@@ -165,6 +174,9 @@ function loadProcedure(overrides: { noCover?: boolean; loadError?: Error; before
         get destroyedCount() { return destroyedCount; },
         get compositionDisposes() { return compositionDisposes; },
         get compositionStarts() { return compositionStarts; },
+        get resumes() { return resumes; },
+        get retainedScope() { return retainedScope; },
+        emitSwitch(entered: boolean, route?: string) { switchListener?.(entered, route); },
         get reopenedRankMatch() { return reopenedRankMatch; },
         get tabHosts() { return tabHosts; },
         get mainOpacity() { return mainOpacity?.opacity ?? 255; },
@@ -403,4 +415,34 @@ test('恢复排位赛时缺少主界面组合显式抛错，不静默跳过', ()
     const h = loadProcedure();
     h.procedure.reopenRankMatch = true;
     assert.throws(() => h.procedure.onEnter(), /主界面组合尚未创建，无法恢复排位赛/);
+});
+
+
+test('领地与世界连续 20 次返回复用 MainRoot，离开账号时释放节点、组合与原始资源域', async () => {
+    for (const initialTab of ['territory', 'world']) {
+        const h = loadProcedure({ noCover: true, retain: true });
+        const original = h.retainedScope;
+        const first = h.procedure.onPreload({ initialTab }, { resources: new ResourceScope('initial'), cancelled: false });
+        h.readyResolve();
+        await first;
+        h.procedure.onEnter();
+        for (let i = 0; i < 20; i++) {
+            h.procedure.onLeave('battle');
+            assert.equal(h.destroyedCount, 0);
+            assert.equal(h.parents.at(-1), null, '挂起页面移出战斗共用宿主');
+            assert.equal(original?.disposed, false);
+            await h.procedure.onPreload({ initialTab }, { resources: new ResourceScope(`return-${i}`), cancelled: false });
+            h.procedure.onEnter();
+            assert.equal(h.parents.at(-1), h.hostNode, '复用页面重新挂回真实宿主');
+        }
+        assert.equal(h.loads.length, 1);
+        assert.equal(h.instantiatedCount, 1);
+        assert.equal(h.compositionStarts, 1);
+        assert.equal(h.resumes, 20);
+        h.procedure.onLeave('battle');
+        h.emitSwitch(true, 'login');
+        assert.equal(h.mainDestroyed, true);
+        assert.equal(h.compositionDisposes, 1);
+        assert.equal(original?.disposed, true);
+    }
 });

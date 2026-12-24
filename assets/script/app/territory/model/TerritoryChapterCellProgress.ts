@@ -90,6 +90,13 @@ export class TerritoryChapterCellProgress {
         return id >= 0 && entry.passed.has(id);
     }
 
+    /** 已同步章节的格子全量（章节列表的「已开格 / 已通关」两套集合）；没同步过返回 `null`。 */
+    readCells(chapter: number): { readonly unlocked: readonly number[]; readonly passed: readonly number[] } | null {
+        const entry = this.entryOf(chapter);
+        if (!entry || !entry.loaded) return null;
+        return { unlocked: Array.from(entry.unlocked), passed: Array.from(entry.passed) };
+    }
+
     private ensureChapter(chapter: number): IChapterCells | null {
         const id = normalizeChapterId(chapter);
         if (id <= 0) return null;

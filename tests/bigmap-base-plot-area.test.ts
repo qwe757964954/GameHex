@@ -1,10 +1,10 @@
 /**
  * 建造区「开放格」与「多格足迹」的规则回归（2026-12-08 大地图优化）。
  *
- * 需求原文：平时不显示格子，只有建造 / 移动时才露出「可放置区域」，区域随已建
- * 建筑数量逐格开放；主城按足迹居中、占 3 格。这三件事一旦算错，玩家看到的是
- * 「格子画了却放不下去」或「两座建筑叠在一格」，界面上极难一眼看出来，所以这里
- * 断言到具体格 id，而不是只断言「成功了」。
+ * 需求原文：平时不显示格子，只有建造 / 移动时才露出「可放置区域」，5×5 共 25 格
+ * 全量开放（显示范围与可放置范围一致）；主城按足迹居中、占 3 格。这三件事一旦算错，
+ * 玩家看到的是「格子画了却放不下去」或「两座建筑叠在一格」，界面上极难一眼看出来，
+ * 所以这里断言到具体格 id，而不是只断言「成功了」。
  *
  * 首次主城手动放置（`needsMainPlacement`）只在服务端基地成立（离线新号会自动
  * 落主城），相关断言放在 `bigmap-slg-presenter.test.ts`。
@@ -35,21 +35,19 @@ const MAIN = 71001;
 const GRAIN_FIELD = 71002;
 const WOOD_FIELD = 71007;
 
-/** 5×5 建造区从中心格 BFS 展开的顺序（前 9 格 = 初始开放区，每建筑 +2）。 */
-const BFS_ORDER = [12, 7, 17, 11, 16, 13, 18, 2, 6, 8, 22];
+/** 5×5 建造区从中心格 BFS 展开的完整顺序（25 格全开放）。 */
+const BFS_ORDER = [12, 7, 17, 11, 16, 13, 18, 2, 6, 8, 22,
+    21, 23, 10, 5, 15, 14, 9, 19, 1, 3, 0, 4, 20, 24];
 
-test('初始开放 9 格，每多一座已建建筑再加 2 格，上限是整片建造区', () => {
+test('建造区 25 格全部开放，不随已建建筑数量变化', () => {
     const base = createBigMapBaseState(config, NOW);
-    assert.equal(BIGMAP_BASE_INIT_UNLOCKED_CELLS, 9);
-    assert.equal(BIGMAP_BASE_UNLOCK_PER_BUILDING, 2);
-    // 新号自动落主城（buildings.length = 1），仍只开 9 格 —— 第一座建筑不额外加。
-    assert.deepEqual([...bigMapUnlockedPlotHexIds(config, base)], BFS_ORDER.slice(0, 9));
+    assert.equal(BIGMAP_BASE_INIT_UNLOCKED_CELLS, 25);
+    assert.equal(BIGMAP_BASE_UNLOCK_PER_BUILDING, 0);
+    assert.deepEqual([...bigMapUnlockedPlotHexIds(config, base)], BFS_ORDER);
 
-    // 再建一座田 ⇒ 11 格（第 2 座开始每座 +2）。
     const oneField = withBuildings(base, [[MAIN, 12], [WOOD_FIELD, 11]]);
-    assert.deepEqual([...bigMapUnlockedPlotHexIds(config, oneField)], BFS_ORDER.slice(0, 11));
+    assert.deepEqual([...bigMapUnlockedPlotHexIds(config, oneField)], BFS_ORDER);
 
-    // 建到超过整片也只开满 25 格，不溢出、不重复。
     const many = withBuildings(base, Array.from({ length: 30 }, (_, index): [number, number] => [
         index === 0 ? MAIN : WOOD_FIELD, index,
     ]));
@@ -75,31 +73,32 @@ test('中心格 BFS 出来的开放区是连成一片的，不出现飞地', () 
     assert.deepEqual([...reachable].sort((a, b) => a - b), [...cells].sort((a, b) => a - b));
 });
 
-test('开放区外的空格判 `PlotLocked`：空地不等于能放', () => {
+test('整片 25 格空地都可放，不再出现 `PlotLocked`', () => {
     const state = createBigMapBaseState(config, NOW);
     const unlock = makeUnlockContext({ adventureChapter: 10 });
-    // 8 是 BFS 序列第 10 格，一座田都没多建的时候还没开。
-    const locked = bigMapCanPlace(config, state, unlock, GRAIN_FIELD, BFS_ORDER[9]);
-    assert.equal(locked.ok, false);
-    assert.equal(locked.reject.code, BigMapRejectCode.PlotLocked);
-    // 开放区内的空格照常放行。
-    assert.equal(bigMapCanPlace(config, state, unlock, GRAIN_FIELD, bigMapPlotHexId(2, 1, 5)).ok, true);
-
-    // 多建一座后 8 就开了 —— 开放区跟着建筑数量走。第 2 座换成木材田，
-    // 否则会被 `baseBuildMaxNum = 1` 先拦住，测不到解锁。
-    const two = withBuildings(state, [[MAIN, 12], [WOOD_FIELD, 11]]);
-    assert.equal(bigMapCanPlace(config, two, unlock, GRAIN_FIELD, BFS_ORDER[9]).ok, true);
+    for (const hexId of BFS_ORDER) {
+        const result = bigMapCanPlace(config, state, unlock, GRAIN_FIELD, hexId);
+        assert.notEqual(result.reject?.code, BigMapRejectCode.PlotLocked,
+            `格 ${hexId} 不应再被未解锁拒绝`);
+    }
+    // 外圈格（旧 BFS 第 10 格 8）现在直接放行。
+    assert.equal(bigMapCanPlace(config, state, unlock, GRAIN_FIELD, BFS_ORDER[9]).ok, true);
+    // 已被主城占住的格仍按占位拒绝，不因全量开放而叠放。
+    const occupied = bigMapCanPlace(config, state, unlock, GRAIN_FIELD, 12);
+    assert.equal(occupied.ok, false);
+    assert.equal(occupied.reject.code, BigMapRejectCode.PlotOccupied);
 });
 
-test('移建同样受开放区约束：目标足迹有没开的格就拒', () => {
+test('移建覆盖整片 25 格：任意锚点都能落，仍禁止叠在别的建筑上', () => {
     const state = createBigMapBaseState(config, NOW);
     const main = state.buildings.find((item) => item.buildingId === MAIN)!;
-    // 主城占 3 格：搬到 11 时足迹 11/6/16 都在 9 格里，放行。
     assert.equal(bigMapCanMove(config, state, main.instanceId, bigMapPlotHexId(2, 1, 5)).ok, true);
-    // 搬到 2 时足迹会伸到 1（第 21 格才开），拒。
-    const far = bigMapCanMove(config, state, main.instanceId, bigMapPlotHexId(0, 2, 5));
-    assert.equal(far.ok, false);
-    assert.equal(far.reject.code, BigMapRejectCode.PlotLocked);
+    // 角格 2 的足迹现在也在开放区内，放行。
+    assert.equal(bigMapCanMove(config, state, main.instanceId, bigMapPlotHexId(0, 2, 5)).ok, true);
+    for (const anchor of BFS_ORDER) {
+        assert.notEqual(bigMapCanMove(config, state, main.instanceId, anchor).reject?.code,
+            BigMapRejectCode.PlotLocked, `锚点 ${anchor} 不应被未解锁拒绝`);
+    }
 });
 
 test('多格足迹：1 格就是锚点本身，3 格从锚点向外 BFS 且不越界', () => {

@@ -1,6 +1,6 @@
 import { RequestMsg, type ProtoInput } from '../../framework/net/RequestMsg';
 import { GameNet } from '../net/GameNet';
-import { NetRequestStatus } from '../net/RequestGuard';
+import { isUInt32, NetRequestStatus } from '../net/RequestGuard';
 
 export interface IPvpWallInfo {
     readonly wall: Readonly<CmdPvpWall>;
@@ -34,10 +34,6 @@ async function send<TRequest, TResponse>(
     return status === NetRequestStatus.Ok ? response : null;
 }
 
-function isUInt32(value: number): boolean {
-    return Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
-}
-
 function readWall(wall: CmdPvpWall | null | undefined): Readonly<CmdPvpWall> | null {
     return wall && isUInt32(wall.level) && isUInt32(wall.selectType) ? wall : null;
 }
@@ -50,7 +46,6 @@ function isSkinStar(skinStar: CmdPvpWallSkinStar | null | undefined): skinStar i
     return !!skinStar && isUInt32(skinStar.type) && isUInt32(skinStar.star);
 }
 
-/** 由调用方持有响应。请求失败、取消或响应无效时返回 null。*/
 export async function fetchWallInfo(caller: object): Promise<IPvpWallInfo | null> {
     const response = await send<CmdPvpWallInfoListReqMsg, CmdPvpWallInfoListRspMsg>(
         'CmdPvpWallInfoListReqMsg', {}, caller);

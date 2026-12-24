@@ -1,4 +1,4 @@
-﻿import { _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+﻿import { _decorator, Button, Label, Node, sp, Sprite, SpriteFrame, UITransform } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { HEAD_ART_ROOT, spriteFramePath } from '../../ArtPaths';
@@ -18,52 +18,69 @@ import { RANK_MATCH_THEME } from './RankMatchTheme';
 const { ccclass, property } = _decorator;
 
 const PROGRESS_FILL_MIN_WIDTH = 28;
-const PROGRESS_TRACK_DEFAULT_WIDTH = 496;
+const TIER_TRACK_DEFAULT_WIDTH = 280;
+const MISSION_TRACK_DEFAULT_WIDTH = 272;
+const MISSION_FILL_MIN_WIDTH = 18;
+const HERO_PREVIEW_MODEL = 'skel/主角铁拳/tqzj';
 
 @ccclass('RankMatchPage')
 export class RankMatchPage extends PopupBase {
     static prefabPath = 'ui/adventure/RankMatch';
 
     @property(Button) closeButton: Button = null!;
-    @property(Label) pointValueLabel: Label = null!;
-    @property(Label) rankValueLabel: Label = null!;
-    @property(Label) previewTagLabel: Label = null!;
-
     @property(Button) opponentsTabBtn: Button = null!;
     @property(Button) leaderboardTabBtn: Button = null!;
-    @property(Button) reportsTabBtn: Button = null!;
     @property(Button) seasonTabBtn: Button = null!;
     @property([Sprite]) mainTabSprites: Sprite[] = [];
-    @property([Label]) mainTabLabels: Label[] = [];
-    @property(Node) activeTabStarNode: Node = null!;
     @property(SpriteFrame) tabActiveFrame: SpriteFrame = null!;
     @property(SpriteFrame) tabInactiveFrame: SpriteFrame = null!;
 
     @property(Node) opponentsView: Node = null!;
     @property(Node) leaderboardView: Node = null!;
-    @property(Node) reportsView: Node = null!;
     @property(Node) seasonView: Node = null!;
+    @property(Node) reportLayer: Node = null!;
+
+    @property(Label) pointValueLabel: Label = null!;
+    @property(Label) powerValueLabel: Label = null!;
+    @property(Label) rankValueLabel: Label = null!;
+    @property(Label) previewTagLabel: Label = null!;
+    @property(Label) seasonPillLabel: Label = null!;
+    @property(Label) gradeBadgeLabel: Label = null!;
+    @property(sp.Skeleton) heroPreview: sp.Skeleton = null!;
 
     @property(Label) challengeCountLabel: Label = null!;
-    @property(Label) freeRefreshLabel: Label = null!;
     @property([RankMatchOpponentRow]) opponentRows: RankMatchOpponentRow[] = [];
     @property(Button) refreshBatchBtn: Button = null!;
     @property(Sprite) refreshBatchBg: Sprite = null!;
     @property(Label) refreshBatchLabel: Label = null!;
     @property(Button) lockedActionBtn: Button = null!;
+    @property(Button) reportBtn: Button = null!;
+    @property(Button) ruleBtn: Button = null!;
+    @property(Button) infoBtn: Button = null!;
 
+    @property(Label) leaderboardTitleLabel: Label = null!;
     @property([RankMatchLeaderboardRow]) leaderboardRows: RankMatchLeaderboardRow[] = [];
-    @property([SpriteFrame]) rankMedalFrames: SpriteFrame[] = [];
+    @property([Node]) podiumEntries: Node[] = [];
+    @property([Sprite]) podiumAvatarSprites: Sprite[] = [];
+    @property([Label]) podiumNameLabels: Label[] = [];
+    @property([Label]) podiumPointLabels: Label[] = [];
+    @property(Node) leaderboardEmptyNode: Node = null!;
+    @property(Label) leaderboardEmptyLabel: Label = null!;
+    @property(Button) leaderboardPrevBtn: Button = null!;
+    @property(Sprite) leaderboardPrevBg: Sprite = null!;
+    @property(Label) leaderboardPageLabel: Label = null!;
+    @property(Button) leaderboardNextBtn: Button = null!;
+    @property(Sprite) leaderboardNextBg: Sprite = null!;
     @property(Node) myRankBarNode: Node = null!;
     @property(Label) myRankNumLabel: Label = null!;
     @property(Sprite) myRankAvatarSprite: Sprite = null!;
-    @property(Label) myRankNameLabel: Label = null!;
+    @property(Label) myRankGradeLabel: Label = null!;
     @property(Label) myRankPointLabel: Label = null!;
-    @property(Button) leaderboardPrevBtn: Button = null!;
-    @property(Sprite) leaderboardPrevBg: Sprite = null!;
-    @property(Button) leaderboardNextBtn: Button = null!;
-    @property(Sprite) leaderboardNextBg: Sprite = null!;
 
+    @property(Button) reportCloseBtn: Button = null!;
+    @property(Label) reportTotalLabel: Label = null!;
+    @property(Label) reportWinRateLabel: Label = null!;
+    @property(Label) reportStreakLabel: Label = null!;
     @property(Button) attackSubTabBtn: Button = null!;
     @property(Button) defenseSubTabBtn: Button = null!;
     @property(Node) attackSubTabActiveBg: Node = null!;
@@ -73,10 +90,11 @@ export class RankMatchPage extends PopupBase {
     @property([RankMatchReportRow]) reportRows: RankMatchReportRow[] = [];
     @property(SpriteFrame) reportWinIconFrame: SpriteFrame = null!;
     @property(SpriteFrame) reportLoseIconFrame: SpriteFrame = null!;
-    @property(SpriteFrame) wreathWinFrame: SpriteFrame = null!;
-    @property(SpriteFrame) wreathLoseFrame: SpriteFrame = null!;
+    @property(Node) reportsEmptyNode: Node = null!;
+    @property(Label) reportsEmptyLabel: Label = null!;
     @property(Button) reportsPrevBtn: Button = null!;
     @property(Sprite) reportsPrevBg: Sprite = null!;
+    @property(Label) reportsPageLabel: Label = null!;
     @property(Button) reportsNextBtn: Button = null!;
     @property(Sprite) reportsNextBg: Sprite = null!;
 
@@ -88,6 +106,12 @@ export class RankMatchPage extends PopupBase {
     @property(UITransform) progressFillTransform: UITransform = null!;
     @property(Node) progressStarNode: Node = null!;
     @property(Label) progressValueLabel: Label = null!;
+    @property(Label) tierCurrentLabel: Label = null!;
+    @property(Label) tierNextLabel: Label = null!;
+    @property(UITransform) tierProgressTrackTransform: UITransform = null!;
+    @property(UITransform) tierProgressFillTransform: UITransform = null!;
+    @property(Node) tierProgressStarNode: Node = null!;
+    @property(Label) tierProgressValueLabel: Label = null!;
     @property([Sprite]) rewardIconSprites: Sprite[] = [];
     @property([Label]) rewardNameLabels: Label[] = [];
     @property(SpriteFrame) rewardChestFrame: SpriteFrame = null!;
@@ -95,11 +119,16 @@ export class RankMatchPage extends PopupBase {
     @property(SpriteFrame) rewardShardFrame: SpriteFrame = null!;
     @property(Button) rewardPreviewBtn: Button = null!;
     @property(Button) seasonRulesBtn: Button = null!;
-    @property([Label]) seasonTaskLabels: Label[] = [];
+    @property([Node]) seasonTaskRows: Node[] = [];
+    @property([Label]) seasonTaskTitleLabels: Label[] = [];
+    @property([Label]) seasonTaskProgressLabels: Label[] = [];
+    @property([UITransform]) seasonTaskTrackTransforms: UITransform[] = [];
+    @property([UITransform]) seasonTaskFillTransforms: UITransform[] = [];
+    @property([Button]) seasonTaskGoButtons: Button[] = [];
+    @property([Sprite]) seasonTaskGoBgSprites: Sprite[] = [];
+    @property([Label]) seasonTaskGoLabels: Label[] = [];
     @property(Node) achievedStampNode: Node = null!;
 
-    @property(Node) emptyStateNode: Node = null!;
-    @property(Label) emptyStateLabel: Label = null!;
     @property(Node) statusBarNode: Node = null!;
     @property(Label) statusLabel: Label = null!;
     @property(Button) reloadBtn: Button = null!;
@@ -107,6 +136,7 @@ export class RankMatchPage extends PopupBase {
     @property(Label) overlayTitleLabel: Label = null!;
     @property(Label) overlayBodyLabel: Label = null!;
     @property(Button) overlayCloseBtn: Button = null!;
+    @property(Button) overlayMaskBtn: Button = null!;
 
     private readonly buttonIntents = new Map<Button, RankMatchIntent>();
     private readonly challengeBtnRowIndex = new Map<Button, number>();
@@ -114,13 +144,18 @@ export class RankMatchPage extends PopupBase {
     private readonly avatarCache = new Map<string, SpriteFrame>();
     private readonly assignedAvatarArt = new Map<Sprite, string>();
     private avatarRevision = 0;
+    private heroPath = '';
 
     protected onInit(): void {
         this.closeButton.node.on(Button.EventType.CLICK, this.closeByButton, this);
         this.bindIntent(this.opponentsTabBtn, RankMatchSection.Opponents);
         this.bindIntent(this.leaderboardTabBtn, RankMatchSection.Leaderboard);
-        this.bindIntent(this.reportsTabBtn, RankMatchSection.AttackReports);
         this.bindIntent(this.seasonTabBtn, RankMatchSection.Season);
+
+        this.bindIntent(this.reportBtn, RankMatchSection.AttackReports);
+        this.bindIntent(this.reportCloseBtn, RankMatchSection.Opponents);
+        this.bindIntent(this.ruleBtn, RankMatchAction.ShowSeasonRules);
+        this.bindIntent(this.infoBtn, RankMatchAction.ShowSeasonRules);
 
         this.bindIntent(this.refreshBatchBtn, RankMatchAction.RefreshOpponents);
         this.bindIntent(this.leaderboardPrevBtn, RankMatchAction.PreviousPage);
@@ -133,6 +168,7 @@ export class RankMatchPage extends PopupBase {
         this.bindIntent(this.seasonRulesBtn, RankMatchAction.ShowSeasonRules);
         this.bindIntent(this.reloadBtn, RankMatchAction.Reload);
         this.bindIntent(this.overlayCloseBtn, RankMatchAction.CloseOverlay);
+        this.bindIntent(this.overlayMaskBtn, RankMatchAction.CloseOverlay);
 
         this.lockedActionBtn.interactable = false;
 
@@ -141,19 +177,34 @@ export class RankMatchPage extends PopupBase {
             this.challengeBtnRowIndex.set(btn, i);
             btn.node.on(Button.EventType.CLICK, this.onChallengeClick, this);
         }
+        for (let i = 0; i < this.seasonTaskGoButtons.length; i += 1) {
+            this.bindIntent(this.seasonTaskGoButtons[i], RankMatchSection.Opponents);
+        }
+    }
+
+    protected onOpen(): void {
+        void this.loadHeroPreview();
     }
 
     protected onClose(): void {
         this.avatarCache.clear();
         this.assignedAvatarArt.clear();
+        this.heroPath = '';
     }
 
     render(state: IRankMatchViewState): void {
         this.avatarRevision += 1;
         const revision = this.avatarRevision;
+        const activeTab = state.activeTab;
+        const bottomTab = activeTab === RankMatchMainTab.Reports ? RankMatchMainTab.Opponents : activeTab;
+
+        this.renderTabs(bottomTab);
+        this.opponentsView.active = bottomTab === RankMatchMainTab.Opponents;
+        this.leaderboardView.active = activeTab === RankMatchMainTab.Leaderboard;
+        this.seasonView.active = activeTab === RankMatchMainTab.Season;
+        this.reportLayer.active = activeTab === RankMatchMainTab.Reports;
 
         this.renderHeader(state);
-        this.renderTabs(state.activeTab);
         this.renderOpponents(state, revision);
         this.renderLeaderboard(state, revision);
         this.renderReports(state, revision);
@@ -161,47 +212,58 @@ export class RankMatchPage extends PopupBase {
         this.renderStatusAndOverlay(state);
     }
 
+    private async loadHeroPreview(): Promise<void> {
+        if (this.heroPath === HERO_PREVIEW_MODEL) {
+            return;
+        }
+        const path = HERO_PREVIEW_MODEL;
+        this.heroPath = path;
+        this.heroPreview.node.active = false;
+        try {
+            const art = await this.assets.load(path, sp.SkeletonData);
+            if (!this.isValid || this.resourceScope.disposed || this.heroPath !== path) {
+                return;
+            }
+            this.heroPreview.skeletonData = art;
+            this.heroPreview.node.active = true;
+            this.heroPreview.setAnimation(0, 'idle', true);
+        } catch (error) {
+            if (!this.resourceScope.disposed && this.heroPath === path) {
+                this.heroPath = '';
+                console.warn('[RankMatchPage] hero preview', path, error);
+            }
+        }
+    }
+
     private renderHeader(state: IRankMatchViewState): void {
         this.pointValueLabel.string = state.header.pointText;
+        this.powerValueLabel.string = state.header.powerText;
         this.rankValueLabel.string = state.header.rankText;
         this.previewTagLabel.node.active = state.header.previewLabel.length > 0;
         this.previewTagLabel.string = state.header.previewLabel;
+        this.seasonPillLabel.string = state.season.shortTitleText;
+        this.gradeBadgeLabel.string = state.header.gradeName;
     }
 
     private renderTabs(activeTab: RankMatchMainTab): void {
         const order: readonly RankMatchMainTab[] = [
             RankMatchMainTab.Opponents,
             RankMatchMainTab.Leaderboard,
-            RankMatchMainTab.Reports,
             RankMatchMainTab.Season,
         ];
         const activeIndex = Math.max(0, order.indexOf(activeTab));
-
         for (let i = 0; i < this.mainTabSprites.length; i += 1) {
             const active = i === activeIndex;
             this.mainTabSprites[i].spriteFrame = active ? this.tabActiveFrame : this.tabInactiveFrame;
-            if (i < this.mainTabLabels.length) {
-                this.mainTabLabels[i].color = active
-                    ? RANK_MATCH_THEME.tabActiveText
-                    : RANK_MATCH_THEME.tabInactiveText;
-            }
         }
-        if (activeIndex < this.mainTabSprites.length) {
-            const tabPos = this.mainTabSprites[activeIndex].node.position;
-            const starPos = this.activeTabStarNode.position;
-            this.activeTabStarNode.setPosition(tabPos.x, starPos.y, starPos.z);
-        }
-
-        this.opponentsView.active = activeTab === RankMatchMainTab.Opponents;
-        this.leaderboardView.active = activeTab === RankMatchMainTab.Leaderboard;
-        this.reportsView.active = activeTab === RankMatchMainTab.Reports;
-        this.seasonView.active = activeTab === RankMatchMainTab.Season;
     }
 
     private renderOpponents(state: IRankMatchViewState, revision: number): void {
         this.challengeCountLabel.string = state.opponents.challengeLeftText;
-        this.freeRefreshLabel.string = state.opponents.refreshInfoText;
-        this.refreshBatchLabel.string = state.opponents.refreshButtonText;
+        const info = state.opponents.refreshInfoText;
+        this.refreshBatchLabel.string = info.startsWith('免费换批')
+            ? `换一批(免费${info.replace('免费换批', '').trim()})`
+            : state.opponents.refreshButtonText;
         this.applyButtonState(this.refreshBatchBtn, this.refreshBatchBg, state.opponents.canRefresh);
 
         this.opponentSlots.length = this.opponentRows.length;
@@ -221,6 +283,8 @@ export class RankMatchPage extends PopupBase {
     }
 
     private renderLeaderboard(state: IRankMatchViewState, revision: number): void {
+        this.leaderboardTitleLabel.string = state.season.seasonTitle;
+
         for (let i = 0; i < this.leaderboardRows.length; i += 1) {
             const row = this.leaderboardRows[i];
             const data = state.leaderboard.rows[i];
@@ -229,24 +293,53 @@ export class RankMatchPage extends PopupBase {
             if (!visible) {
                 continue;
             }
-            row.render(data, this.rankMedalFrames);
+            row.render(data);
             this.applyAvatar(row.avatarSprite, data.avatarArt, revision);
+        }
+
+        for (let i = 0; i < this.podiumEntries.length; i += 1) {
+            const data = state.leaderboard.rows[i];
+            const visible = Boolean(data);
+            this.podiumEntries[i].active = visible;
+            if (!visible) {
+                continue;
+            }
+            if (i < this.podiumNameLabels.length) {
+                this.podiumNameLabels[i].string = data.name;
+            }
+            if (i < this.podiumPointLabels.length) {
+                this.podiumPointLabels[i].string = data.pointText;
+            }
+            if (i < this.podiumAvatarSprites.length) {
+                this.applyAvatar(this.podiumAvatarSprites[i], data.avatarArt, revision);
+            }
+        }
+
+        const showEmpty = state.activeTab === RankMatchMainTab.Leaderboard && state.emptyText.length > 0;
+        this.leaderboardEmptyNode.active = showEmpty;
+        if (showEmpty) {
+            this.leaderboardEmptyLabel.string = state.emptyText;
         }
 
         const self = state.leaderboard.myRank;
         this.myRankBarNode.active = Boolean(self);
         if (self) {
             this.myRankNumLabel.string = self.rankText;
-            this.myRankNameLabel.string = self.nameText;
+            this.myRankGradeLabel.string = self.nameText;
             this.myRankPointLabel.string = self.pointText;
             this.applyAvatar(this.myRankAvatarSprite, self.avatarArt, revision);
         }
 
+        this.leaderboardPageLabel.string = state.leaderboard.pageText;
         this.applyButtonState(this.leaderboardPrevBtn, this.leaderboardPrevBg, state.leaderboard.canGoBack);
         this.applyButtonState(this.leaderboardNextBtn, this.leaderboardNextBg, state.leaderboard.canGoNext);
     }
 
     private renderReports(state: IRankMatchViewState, revision: number): void {
+        this.reportTotalLabel.string = state.reports.totalText;
+        this.reportWinRateLabel.string = state.reports.winRateText;
+        this.reportStreakLabel.string = state.reports.streakText;
+
         const isAttack = state.reports.isAttack;
         this.attackSubTabActiveBg.active = isAttack;
         this.defenseSubTabActiveBg.active = !isAttack;
@@ -265,16 +358,17 @@ export class RankMatchPage extends PopupBase {
             if (!visible) {
                 continue;
             }
-            row.render(
-                data,
-                this.reportWinIconFrame,
-                this.reportLoseIconFrame,
-                this.wreathWinFrame,
-                this.wreathLoseFrame,
-            );
+            row.render(data, this.reportWinIconFrame, this.reportLoseIconFrame);
             this.applyAvatar(row.avatarSprite, data.avatarArt, revision);
         }
 
+        const showEmpty = state.activeTab === RankMatchMainTab.Reports && state.emptyText.length > 0;
+        this.reportsEmptyNode.active = showEmpty;
+        if (showEmpty) {
+            this.reportsEmptyLabel.string = state.emptyText;
+        }
+
+        this.reportsPageLabel.string = state.reports.pageText;
         this.applyButtonState(this.reportsPrevBtn, this.reportsPrevBg, state.reports.canGoBack);
         this.applyButtonState(this.reportsNextBtn, this.reportsNextBg, state.reports.canGoNext);
     }
@@ -285,24 +379,36 @@ export class RankMatchPage extends PopupBase {
         this.seasonCountdownLabel.string = season.countdownText;
         this.currentGradeLabel.string = season.currentGradeText;
         this.nextGradeLabel.string = season.nextGradeText;
-        this.progressValueLabel.string = season.progressText;
-
-        const trackWidth = this.progressTrackTransform.width > 0
-            ? this.progressTrackTransform.width
-            : PROGRESS_TRACK_DEFAULT_WIDTH;
-        const clampedRatio = Math.max(0, Math.min(1, season.progressRatio));
-        const fillWidth = clampedRatio <= 0
-            ? 0
-            : Math.max(PROGRESS_FILL_MIN_WIDTH, Math.round(trackWidth * clampedRatio));
-        this.progressFillTransform.node.active = fillWidth > 0;
-        this.progressFillTransform.width = fillWidth;
-        const starPos = this.progressStarNode.position;
-        this.progressStarNode.setPosition(-trackWidth / 2 + fillWidth, starPos.y, starPos.z);
+        this.tierCurrentLabel.string = season.currentGradeShort;
+        this.tierNextLabel.string = season.nextGradeShort;
+        this.applyProgress(
+            this.progressTrackTransform,
+            this.progressFillTransform,
+            this.progressStarNode,
+            this.progressValueLabel,
+            season.progressRatio,
+            season.progressText,
+            PROGRESS_FILL_MIN_WIDTH,
+            TIER_TRACK_DEFAULT_WIDTH,
+        );
+        this.applyProgress(
+            this.tierProgressTrackTransform,
+            this.tierProgressFillTransform,
+            this.tierProgressStarNode,
+            this.tierProgressValueLabel,
+            season.progressRatio,
+            season.progressText,
+            PROGRESS_FILL_MIN_WIDTH,
+            TIER_TRACK_DEFAULT_WIDTH,
+        );
 
         for (let i = 0; i < this.rewardIconSprites.length; i += 1) {
             const reward = season.rewards[i];
             const visible = Boolean(reward);
-            this.rewardIconSprites[i].node.parent.active = visible;
+            const cardNode = this.rewardIconSprites[i].node.parent;
+            if (cardNode) {
+                cardNode.active = visible;
+            }
             if (!visible) {
                 continue;
             }
@@ -312,22 +418,44 @@ export class RankMatchPage extends PopupBase {
             }
         }
 
-        for (let i = 0; i < this.seasonTaskLabels.length; i += 1) {
-            const line = season.taskLines[i];
-            this.seasonTaskLabels[i].node.active = Boolean(line);
-            this.seasonTaskLabels[i].string = line ?? '';
+        for (let i = 0; i < this.seasonTaskRows.length; i += 1) {
+            const task = season.tasks[i];
+            const visible = Boolean(task);
+            this.seasonTaskRows[i].active = visible;
+            if (!visible) {
+                continue;
+            }
+            this.seasonTaskTitleLabels[i].string = task.title;
+            this.seasonTaskProgressLabels[i].string = task.progressText;
+            const taskTrackWidth = this.seasonTaskTrackTransforms[i].width > 0
+                ? this.seasonTaskTrackTransforms[i].width
+                : MISSION_TRACK_DEFAULT_WIDTH;
+            const taskRatio = Math.max(0, Math.min(1, task.ratio));
+            const taskFillWidth = taskRatio <= 0
+                ? 0
+                : Math.max(MISSION_FILL_MIN_WIDTH, Math.round(taskTrackWidth * taskRatio));
+            this.seasonTaskFillTransforms[i].node.active = taskFillWidth > 0;
+            this.seasonTaskFillTransforms[i].width = taskFillWidth;
+            if (i < this.seasonTaskGoButtons.length) {
+                const button = this.seasonTaskGoButtons[i];
+                button.interactable = !task.achieved;
+                if (i < this.seasonTaskGoBgSprites.length) {
+                    this.seasonTaskGoBgSprites[i].color = task.achieved
+                        ? RANK_MATCH_THEME.buttonDisabledTint
+                        : RANK_MATCH_THEME.buttonEnabledTint;
+                }
+                if (i < this.seasonTaskGoLabels.length) {
+                    this.seasonTaskGoLabels[i].string = task.achieved ? '已完成' : '前往';
+                }
+            }
         }
         this.achievedStampNode.active = season.showAchievedStamp;
     }
 
     private renderStatusAndOverlay(state: IRankMatchViewState): void {
-        this.emptyStateNode.active = state.emptyText.length > 0;
-        this.emptyStateLabel.string = state.emptyText;
-
         const hasStatus = state.status.length > 0;
         const feedback = hasStatus ? state.status : state.notice;
-        const hasFeedback = feedback.length > 0;
-        this.statusBarNode.active = hasFeedback;
+        this.statusBarNode.active = feedback.length > 0;
         this.statusLabel.string = feedback;
         this.reloadBtn.node.active = hasStatus && state.canReload;
         this.reloadBtn.interactable = state.canReload;
@@ -349,6 +477,28 @@ export class RankMatchPage extends PopupBase {
             case RankMatchRewardIconKind.Shard:
                 return this.rewardShardFrame;
         }
+    }
+
+    private applyProgress(
+        track: UITransform,
+        fill: UITransform,
+        star: Node,
+        value: Label,
+        ratio: number,
+        text: string,
+        minFillWidth: number,
+        defaultTrackWidth: number,
+    ): void {
+        const trackWidth = track.width > 0 ? track.width : defaultTrackWidth;
+        const clampedRatio = Math.max(0, Math.min(1, ratio));
+        const fillWidth = clampedRatio <= 0
+            ? 0
+            : Math.max(minFillWidth, Math.round(trackWidth * clampedRatio));
+        fill.node.active = fillWidth > 0;
+        fill.width = fillWidth;
+        const starPos = star.position;
+        star.setPosition(-trackWidth / 2 + fillWidth, starPos.y, starPos.z);
+        value.string = text;
     }
 
     private applyButtonState(button: Button, bg: Sprite, enabled: boolean): void {

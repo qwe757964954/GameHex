@@ -43,7 +43,7 @@ export interface ITerritoryBattleIntroTarget {
 export const TERRITORY_BATTLE_INTRO_TARGETS: readonly ITerritoryBattleIntroTarget[] = Object.freeze([
     { name: 'PlayerCard', dir: TerritoryBattleIntroDir.Left },
     { name: 'EntryBar', dir: TerritoryBattleIntroDir.Right },
-    { name: 'ResBarLayer', dir: TerritoryBattleIntroDir.Right },
+    { name: 'ResBar', dir: TerritoryBattleIntroDir.Right },
     { name: 'LeftList', dir: TerritoryBattleIntroDir.Left },
     { name: 'RightList', dir: TerritoryBattleIntroDir.Right },
     { name: 'OSRankEntry', dir: TerritoryBattleIntroDir.Right },

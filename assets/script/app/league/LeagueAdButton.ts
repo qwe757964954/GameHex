@@ -1,61 +1,36 @@
 import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { RedDot } from '../common/RedDot';
 
 const { ccclass, property } = _decorator;
 
-export enum LeagueAdButtonPage {
-    Free = 'free',
-    Coin = 'coin',
-}
-
+/** 联盟捐赠操作按钮（免费广告 / 钻石捐赠共用）：文案 + 可选货币图标 + 红点。 */
 @ccclass('LeagueAdButton')
 export class LeagueAdButton extends Component {
-    @property({ type: Sprite, tooltip: 'n10：底图 TY_btn10（两页共用）' })
-    bg: Sprite = null;
+    @property({ type: Label, tooltip: 'LblFree / LblCost：按钮文案' })
+    label: Label = null!;
 
-    @property({ type: Node, tooltip: 'n7：浅色条 white_jiao8（仅「免费」页）' })
-    freeBar: Node = null;
+    @property({ type: Sprite, tooltip: 'IconDiamond：货币图标（仅钻石捐赠按钮绑定）' })
+    costIcon: Sprite | null = null;
 
-    @property({ type: Label, tooltip: 'lab_adv：免费次数文案（仅「免费」页）' })
-    freeLabel: Label = null;
+    @property({ type: Node, tooltip: 'RedDot：红点（免费按钮=广告剩余次数>0；钻石按钮恒隐藏）' })
+    redDot: Node = null!;
 
-    @property({ type: Node, tooltip: 'n9：小视频角标 img_video（仅「免费」页）' })
-    freeVideo: Node = null;
-
-    @property({ type: Node, tooltip: 'icon：货币图标容器（仅「金币」页，内含 cc.Sprite）' })
-    costIcon: Node = null;
-
-    @property({ type: Label, tooltip: 'labCost：单价（仅「金币」页）' })
-    costLabel: Label = null;
-
-    @property({ type: Node, tooltip: 'com_rd：红点（老端只受 hasDonateRD 管；本端恒关）' })
-    redDot: Node = null;
-
-    private iconSprite: Sprite | null = null;
-
-    setPage(page: LeagueAdButtonPage): void {
-        const free = page === LeagueAdButtonPage.Free;
-        this.freeBar.active = free;
-        this.freeLabel.node.active = free;
-        this.freeVideo.active = free;
-        this.costIcon.active = !free;
-        this.costLabel.node.active = !free;
+    setLabel(text: string): void {
+        this.label.string = text;
     }
 
     setCost(cost: number): void {
-        this.costLabel.string = Number.isFinite(cost) ? String(Math.trunc(cost)) : '0';
-    }
-
-    setFreeLabel(text: string): void {
-        this.freeLabel.string = text;
+        this.label.string = Number.isFinite(cost) ? String(Math.trunc(cost)) : '0';
     }
 
     setCostIcon(frame: SpriteFrame | null): void {
-        if (!frame) return;
-        if (!this.iconSprite) this.iconSprite = this.costIcon.getComponent(Sprite);
-        this.iconSprite.spriteFrame = frame;
+        if (!frame || !this.costIcon) return;
+        this.costIcon.spriteFrame = frame;
     }
 
     setRedDot(visible: boolean): void {
-        this.redDot.active = !!visible;
+        const rd = this.redDot.getComponent(RedDot);
+        if (rd) rd.setRedDot(visible ? 1 : 0);
+        else this.redDot.active = !!visible;
     }
 }

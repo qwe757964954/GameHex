@@ -423,6 +423,41 @@ test('Presenter：迁城未确认仍重拉服务端事实，CmdTips 拒绝不重
     }
 });
 
+test('迁城成功提示目标据点名：你已经迁到【据点名】', async () => {
+    const wired = makePresenter();
+    const commands: Array<{ kind: string; ok?: boolean; message?: string }> = [];
+    const listener = {};
+    EventMgr.instance.on(BigMapViewEvent.Command, ({ command }) => { commands.push(command); }, listener);
+    const controller = new BigMapController(wired.presenter, {
+        context: createControllerContext(),
+        campRepository: wired.repository,
+        schedule: () => () => {},
+    });
+    controller.start();
+    try {
+        const region = wired.presenter.territoryRegions()[0];
+        const city = wired.presenter.world.cities.get(region.id)!;
+        const name = wired.presenter.cityView(region.id)?.name ?? '';
+        assert.ok(name, '夹具据点应有名称');
+        assert.equal(formatBigMapCampMoveMessage(BigMapCampMoveStatus.Ok, name), `你已经迁到【${name}】`);
+        assert.equal(formatBigMapCampMoveMessage(BigMapCampMoveStatus.Ok), '迁城成功', '缺据点名时回退原文案');
+        const pos = region.hexIds[0];
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'worldTap', hexId: city.anchorHexId } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'campRoles' } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'primary' } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'worldTap', hexId: pos } });
+        EventMgr.instance.emit(BigMapUiEvent.Intent, { intent: { kind: 'primary' } });
+        wired.move.resolve({ status: 'ok', response: { succ: 1, req: { campId: region.id, pos, moveType: 1 } } });
+        await new Promise((resolve) => setImmediate(resolve));
+        const feedbacks = commands.filter((cmd) => cmd.kind === 'feedback');
+        assert.deepEqual(JSON.parse(JSON.stringify(feedbacks.at(-1))),
+            { kind: 'feedback', ok: true, message: `你已经迁到【${name}】` }, '迁城成功 Toast 带目标据点名');
+    } finally {
+        controller.dispose();
+        EventMgr.instance.offTarget(listener);
+    }
+});
+
 test('迁城成功同时强制刷新迁出城、迁入城与所属城池信息', async () => {
     const h = makePresenter();
     Object.defineProperty(h.presenter, 'playerCampId', { value: 101 });

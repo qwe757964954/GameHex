@@ -41,7 +41,7 @@ test('同一步重画不重置台词进度（否则旁支回来会把话吞掉�
     assert.match(viewText, /if \(stepChanged\) \{[\s\S]{0,2400}?this\.index = resumed \?[\s\S]{0,800}?this\.hideChoices\(\);/,
         'index / dialogClosed / 选项层只在换步时重置');
     // 同一步重画只刷遮罩与光圈，然后直接返回。
-    assert.match(viewText, /if \(!stepChanged\) \{[\s\S]{0,300}?this\.dialogBox\.active = !this\.dialogClosed;[\s\S]{0,200}?this\.placeFocusRing\(\);[\s\S]{0,80}?return;/,
+    assert.match(viewText, /if \(!stepChanged\) \{[\s\S]{0,300}?this\.dialogBox\.active = !this\.dialogClosed;[\s\S]{0,200}?this\.placeFocusRing\(true\);[\s\S]{0,80}?return;/,
         '同一步重画只刷遮罩 / 光圈，不许再 playLine(0)');
     assert.match(viewText, /this\.playLine\(this\.index\);/,
         '换步仍要开口（无记录时 index 就是 0，等价于原来的 playLine(0)）');
@@ -72,11 +72,10 @@ test('被打断后回到主链步：只恢复指引，不再念一遍台词', ()
         /this\.index = resumed \? Math\.min\(resumed\.index, Math\.max\(0, this\.beats\.length - 1\)\) : 0;/,
         '有记录接着原句（越界夹到最后一拍），没有才从 0 起',
     );
-    // 🔴 恢复 = 这一步被打断过 ⇒ 只放回光圈/手指/气泡，台词一律按「已收起」，不再铺。
-    // 2026-12-15：`dialogClosed` 只对**有台词的步**成立 —— 空台词步（`2-3`）照抄 `true`
-    // 会把 `needsFullScreenBlock()` 判 false，整层变成看不见也接不住点击的空壳（见下条用例）。
-    assert.match(viewText, /this\.dialogClosed = resumed \? this\.beats\.length > 0 : false;/,
-        '命中断点记录时对话条按已收起处理（玩家读没读完都不重念）；空台词步除外');
+    assert.match(viewText, /const pureClickDialog = !state\.focusNode && state\.completeCond === 'click';/,
+        '区分无焦点纯对话 click 步与有焦点/非 click 步');
+    assert.match(viewText, /this\.dialogClosed = resumed[\s\S]{0,120}?\(!pureClickDialog \|\| resumed\.dialogClosed\)/,
+        '有焦点或非 click 步恢复仅留指引不重念；无焦点纯对话 click 步按断点 dialogClosed 决定是否续播');
     assert.match(
         viewText,
         /this\.dialogBox\.active = !this\.dialogClosed;[\s\S]{0,160}?if \(!this\.dialogClosed\) this\.playLine\(this\.index\);/,
@@ -182,6 +181,7 @@ test('空台词 click 步（2-3）让位重画后仍铺满整屏点击区：领�
         console: { log() {}, warn() {} },
         devLog: () => {},
         GuideMaskType,
+        DIALOG_PROGRESS_LIMIT: 8,
         buildGuideDialogScript: (lines: readonly unknown[]) => lines.slice(),
     });
     const createView = () => {
@@ -252,11 +252,19 @@ test('空台词 click 步（2-3）让位重画后仍铺满整屏点击区：领�
     const clickStep = {
         stepId: '1-2', finished: false, flowName: '苏醒', maskType: GuideMaskType.Full,
         focusNode: '', dialogId: 'D02', requireAction: 'click', completeCond: 'click',
-        dialogProgress: { index: 0, dialogClosed: false },
+        dialogProgress: { index: 1, dialogClosed: false },
     };
     clickView.render(clickStep);
-    assert.equal(clickView.dialogClosed, true, '有台词的 click 步恢复照旧不重念');
+    assert.equal(clickView.dialogClosed, false, '无焦点纯对话 click 步未读完重登时应续播原拍，避免全屏黑幕无提示');
     assert.equal(clickView.canAdvance, true);
-    assert.equal(clickView.needsFullScreenBlock(), true, '对话收起后整屏点击区必须仍在，否则无法推进');
-    assert.deepEqual(clickView.playedCalls, [], '不重播台词');
+    assert.equal(clickView.needsFullScreenBlock(), true);
+    assert.deepEqual(clickView.playedCalls, [1], '从断点拍 index=1 接着播');
+
+    const closedClickView = createView();
+    closedClickView.groups.set('D02', [{}, {}, {}]);
+    closedClickView.render({ ...clickStep, dialogProgress: { index: 2, dialogClosed: true } });
+    assert.equal(closedClickView.dialogClosed, true, '已显式收起的纯对话 click 步不重播台词');
+    assert.equal(closedClickView.needsFullScreenBlock(), true, '整屏点击区仍在');
+    assert.equal(closedClickView.idleArmedCount, 1, '已收起的 click 步同样武装 8s 自动推进兜底，不卡黑屏');
+    assert.deepEqual(closedClickView.playedCalls, []);
 });

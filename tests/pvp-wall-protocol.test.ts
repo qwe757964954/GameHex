@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type * as PvpWallService from '../assets/script/app/battle/PvpWallService';
-import { NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';
+import { isUInt32, NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';
 import type { IGameRequestOptions } from '../assets/script/app/net/RequestGuard';
 import type { RequestMsg } from '../assets/script/framework/net/RequestMsg';
 import { ProtoCoder } from '../assets/script/framework/net/ProtoCoder';
@@ -26,7 +26,7 @@ function harness(send: (request: WallRequest) => Promise<boolean>) {
         modules: {
             '/RequestMsg': requestModule.exports,
             '/GameNet': { GameNet: { instance: transport } },
-            '/RequestGuard': { NetRequestStatus },
+            '/RequestGuard': { isUInt32, NetRequestStatus },
         },
     });
     assert.deepEqual(loaded.unresolved, []);
@@ -103,4 +103,59 @@ test('非法入参、离线、取消和无效响应不会成为成功结果', as
     assert.equal(await service.selectWallSkin(2, caller), null);
     sent = false;
     assert.equal(await service.upgradeWall(caller), null);
+});
+
+test('CmdPvpWallInfoListReqMsg 经过真实 GameNet 白名单保留重试，写接口禁止重试', async () => {
+    const requestModule = loadTsModule('assets/script/framework/net/RequestMsg.ts', {
+        modules: { '/ScriptObject': { ScriptObject: class {} } },
+    });
+    const networkRequestModule = loadTsModule('assets/script/framework/net/NetworkRequest.ts', {
+        modules: {
+            '/ScriptObject': { ScriptObject: class {} },
+            '/FW': { FW: { ignoreShowloadingNet: [] } },
+            '/NetResult': { NetFailureReason: {} },
+        },
+        globals: { console, Date, window: {} },
+    });
+    const gameNetModule = loadTsModule('assets/script/app/net/GameNet.ts', {
+        modules: {
+            '/NetworkRequest': networkRequestModule.exports,
+            '/NetSocket': { NetSocket: { msgEventProxy: { addCallerCleanup: () => () => {} } } },
+            '/ScriptObject': { ScriptObject: class { log() {} error(...args: unknown[]) { throw new Error(args.map(String).join(' ')); } } },
+            '/FW': { FW: { ignoreShowloadingNet: [] } },
+            '/RequestGuard': { sendGameRequest },
+        },
+        globals: { console, Date, window: {} },
+    });
+    const net = new (gameNetModule.exports as { GameNet: new () => any }).GameNet();
+    const queued: Array<{ messageName: string; allowRetry: boolean; cancel(): void }> = [];
+    Object.assign(net, {
+        _netSocket: {
+            isSocketConnected: true,
+            addNetworkRequest(req: { messageName: string; allowRetry: boolean; cancel(): void }) {
+                queued.push(req);
+                return true;
+            },
+        },
+        _protoMgr: { getMessageId: () => 1, encode: () => new Uint8Array() },
+    });
+    const loaded = loadTsModule<typeof PvpWallService>('assets/script/app/battle/PvpWallService.ts', {
+        modules: {
+            '/RequestMsg': requestModule.exports,
+            '/GameNet': { GameNet: { instance: net } },
+            '/RequestGuard': { isUInt32, NetRequestStatus },
+        },
+    });
+    const caller = {};
+    const readPending = loaded.exports.fetchWallInfo(caller);
+    assert.equal(queued[0].messageName, 'CmdPvpWallInfoListReqMsg');
+    assert.equal(queued[0].allowRetry, true, '城墙读接口应在 GameNet 白名单内保留重试');
+    queued[0].cancel();
+    assert.equal(await readPending, null);
+
+    const writePending = loaded.exports.upgradeWall(caller);
+    assert.equal(queued[1].messageName, 'CmdPvpWallUpLevelReqMsg');
+    assert.equal(queued[1].allowRetry, false, '城墙写接口必须禁止重试');
+    queued[1].cancel();
+    assert.equal(await writePending, null);
 });

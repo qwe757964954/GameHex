@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, Component, Label, Node, Sprite, UITransform, Widget, type SpriteFrame } from 'cc';
+import { _decorator, Button, Color, Component, Label, Node, Sprite, sys, UITransform, view, Widget, type SpriteFrame } from 'cc';
 import { type IBigMapViewState, BigMapMode } from '../application/BigMapViewState';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
 import { EventMgr } from '../../../framework/event/EventMgr';
@@ -10,12 +10,14 @@ import { type IBigMapPlotCardContent, BigMapPlotCard } from './BigMapPlotCard';
 import { BigMapTopHud } from './BigMapTopHud';
 import { buildBigMapQueueText } from './BigMapTopHudTypes';
 import { Toast } from '../../common/Toast';
+import { MAIN_HUD_TOP_LAYOUT, resolveMainHudTop } from '../../common/HudTopLayout';
 
 const { ccclass, property } = _decorator;
 
-const BASE_REFERENCE_HEIGHT = 1610;
 
 const BASE_MAP_OFFSET_Y = 68;
+/** 确认按钮相对落点跟随时再下移 15px，避免压住目标格建筑。 */
+const PLACE_CONFIRM_DROP_Y = -15;
 const RALLY_DRAWER_COLLAPSED_WIDTH = 146;
 const RALLY_DRAWER_EXPANDED_WIDTH = 328;
 const RALLY_DRAWER_HEIGHT = 124;
@@ -114,6 +116,18 @@ export class BigMapPageLayout extends Component {
     private dockVisible = false;
     private dockVisibilityListener: ((visible: boolean) => void) | null = null;
 
+    /**
+     * 主界面底栏在城池（大地图）模式或基地建造面板展开时收起；
+     * 大地图顶栏（玩家卡 + 资源栏）保持展示，仅基地建造面板展开时收起，切回基地即恢复。
+     */
+    private syncChrome(mode: BigMapMode, dockActive: boolean): void {
+        const dockHidden = mode === BigMapMode.World || dockActive;
+        this.topHud.node.active = !dockActive;
+        if (this.dockVisible === dockHidden) return;
+        this.dockVisible = dockHidden;
+        this.dockVisibilityListener?.(dockHidden);
+    }
+
     setDockVisibilityListener(listener: ((visible: boolean) => void) | null): void {
         this.dockVisibilityListener = listener;
         listener?.(this.dockVisible);
@@ -130,7 +144,6 @@ export class BigMapPageLayout extends Component {
     private mode: BigMapMode = BigMapMode.Base;
     private art: IBigMapArt | null = null;
     protected onLoad(): void {
-        this.harvestButton.node.on(Button.EventType.CLICK, this.onHarvestClick, this);
         this.buildMenuButton.node.on(Button.EventType.CLICK, this.onBuildMenuClick, this);
         this.exploreButton.node.on(Button.EventType.CLICK, this.onExploreClick, this);
 
@@ -164,10 +177,12 @@ export class BigMapPageLayout extends Component {
 
         this.node.getComponent(Widget)?.updateAlignment();
         this.baseView.node.getComponent(Widget)?.updateAlignment();
-        const pageHeight = this.node.getComponent(UITransform).height;
+        const page = this.node.getComponent(UITransform);
+        const pageHeight = page?.height ?? 0;
+        const pageWidth = page?.width ?? 0;
         const dockHeight = this.designDock.getComponent(UITransform).height;
         this.designDock.setPosition(0, (dockHeight - pageHeight) / 2, 0);
-        this.topHud.node.setPosition(0, (pageHeight - BASE_REFERENCE_HEIGHT) / 2, 0);
+        this.alignTopHud(pageWidth, pageHeight);
         this.dockBlankCatcher?.node.getComponent(Widget)?.updateAlignment();
 
         const cardWidget = this.plotCard.node.getComponent(Widget);
@@ -175,6 +190,25 @@ export class BigMapPageLayout extends Component {
         cardWidget.updateAlignment();
 
         this.placeConfirmButton.node.active = false;
+    }
+
+    /**
+     * 基地 / 大地图的玩家卡与资源栏要和冒险页 TopHud 同一纵向位置：
+     * 用与 `MainHudLayout` 相同的安全区 / 长屏顶边距算出顶栏上沿，再反推 TopHud 容器位置。
+     * HudTopBar 是 TopHud 的嵌套实例，玩家卡与 ResBar 同在根下，跟随整体同步上移。
+     */
+    private alignTopHud(pageWidth: number, pageHeight: number): void {
+        if (pageWidth <= 0 || pageHeight <= 0) return;
+        const visible = view.getVisibleSize();
+        const safeArea = sys.getSafeAreaRect(false);
+        const safeTop = visible.height > 0
+            ? Math.max(0, visible.height - safeArea.y - safeArea.height) * pageHeight / visible.height
+            : 0;
+        const topInset = resolveMainHudTop(pageWidth, pageHeight, safeTop, MAIN_HUD_TOP_LAYOUT);
+        const hudNode = this.topHud.node.getChildByName('HudTopBar');
+        const hudHeight = hudNode?.getComponent(UITransform)?.height ?? 0;
+        const hudLocalY = hudNode?.position.y ?? 0;
+        this.topHud.node.setPosition(0, pageHeight / 2 - topInset - hudLocalY - hudHeight / 2, 0);
     }
 
     mountWorld(node: Node): void {
@@ -247,14 +281,13 @@ export class BigMapPageLayout extends Component {
     private syncPlaceConfirmPosition(): void {
         const point = this.baseView.confirmPointInParent();
         if (!point) return;
-        this.placeConfirmButton.node.setPosition(point.x, point.y, 0);
+        this.placeConfirmButton.node.setPosition(point.x, point.y + PLACE_CONFIRM_DROP_Y, 0);
     }
 
     private sendIntent(intent: BigMapIntentEvent): void {
         if (!this.inputEnabled) return;
         EventMgr.instance.emit(BigMapUiEvent.Intent, this.eventScope ? { intent, scope: this.eventScope } : { intent });
     }
-    private onHarvestClick(): void { this.sendIntent({ kind: BigMapIntent.HarvestAll }); }
     private onPlaceConfirmClick(): void { this.sendIntent({ kind: BigMapIntent.PlaceConfirm }); }
     private onBuildMenuClick(): void {
 
@@ -327,13 +360,13 @@ export class BigMapPageLayout extends Component {
 
     private onDesignCardClick(button: Button): void {
         const card = this.dockCards[this.designCardButtons.indexOf(button)];
-        if (card) {
-            if (card.intent.kind === BigMapIntent.Build) {
-                this.isDockOpen = false;
-                if (this.latestState) this.applyDockVisibility(this.latestState);
-            }
-            this.sendIntent(card.intent);
+        // 未解锁 / 禁用卡在列表里就拦截：不关面板、不派发意图、不给任何反馈。
+        if (!card || !card.enabled || card.lockedReason) return;
+        if (card.intent.kind === BigMapIntent.Build) {
+            this.isDockOpen = false;
+            if (this.latestState) this.applyDockVisibility(this.latestState);
         }
+        this.sendIntent(card.intent);
     }
 
     private onExploreClick(): void { this.sendIntent({ kind: BigMapIntent.SearchMonster }); }
@@ -448,14 +481,14 @@ export class BigMapPageLayout extends Component {
         const base = mode === BigMapMode.Base;
         this.baseView.node.active = base;
 
-        this.topHud.node.active = true;
         const currentData = data ?? this.latestState;
         this.syncDock(base && (this.isDockOpen || (currentData?.ui.buildMenuVisible ?? false)), mode);
         this.exploreButton.node.active = !base;
 
         this.buildEntryButton.node.active = base;
 
-        this.harvestButton.node.active = !base;
+        // 大地图/城池界面不再显示一键收取入口（用户口径：删除该按钮，不在大地图显示）。
+        this.harvestButton.node.active = false;
         this.rallyEntryBar.active = !base;
         if (base && (this.rallyExpanded || this.rallyDrawerStartedAt >= 0 || this.rallyExpandedContent.active)) {
             this.resetRallyDrawer();
@@ -467,9 +500,7 @@ export class BigMapPageLayout extends Component {
         this.designDock.active = active;
         if (this.dockBlankCatcher) this.dockBlankCatcher.node.active = active;
         this.modeNode.active = mode !== BigMapMode.Base || !active;
-        if (this.dockVisible === active) return;
-        this.dockVisible = active;
-        this.dockVisibilityListener?.(active);
+        this.syncChrome(mode, active);
     }
 
     update(dt: number): void {
@@ -544,14 +575,22 @@ export class BigMapPageLayout extends Component {
             timer.node.active = card.seconds > 0;
             this.designCardTimerIcons[index].active = timer.node.active;
             const button = this.designCardButtons[index];
-            button.node.active = !card.lockedReason;
+            const lockedCard = !!card.lockedReason;
+            // 未解锁建筑在列表内不显示建造按钮，改为灰底解锁条件文本，点击不派发意图。
+            button.node.active = !lockedCard;
             button.interactable = this.inputEnabled && card.enabled;
             const buttonSprite = button.node.getComponent(Sprite);
             buttonSprite.spriteFrame = this.dockButtonFrames[Number(this.isUpgradeTab)];
             buttonSprite.color = button.interactable ? Color.WHITE : BIGMAP_DOCK_COLORS.lockedArt;
-            this.designCardActions[index].string = card.lockedReason ?? (this.isUpgradeTab
+            const parent = button.node.parent;
+            const lockPlate = parent ? parent.getChildByName('LockPlate') : null;
+            if (lockPlate) lockPlate.active = lockedCard;
+            const action = this.designCardActions[index];
+            action.string = card.lockedReason ?? (this.isUpgradeTab
                 ? BIGMAP_PRESENTATION_TEXT.upgrade : BIGMAP_PRESENTATION_TEXT.build);
-            this.setDockCardArt(index + 1, card.buildingId, !!card.lockedReason);
+            action.fontSize = lockedCard ? 16 : 24;
+            action.lineHeight = lockedCard ? 22 : 26;
+            this.setDockCardArt(index + 1, card.buildingId, lockedCard);
         }
     }
 

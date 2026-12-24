@@ -1,4 +1,5 @@
 import { _decorator, CCInteger, Component, Layout, type SpriteFrame, UITransform, Widget } from 'cc';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { CacheMgr } from '../cache/CacheMgr';
 import { readRoleRow } from '../main/MainRoleRow';
@@ -7,7 +8,7 @@ import { buildResBarSlots, buildRoleResBarSlots, formatResBarAmountText, type Re
 import { ITEM_TABLE, OPEN_TABLE, ROLE_PROPERTY_TABLE } from '../../core/config/TableNames';
 import {
     IItemRefRow, IOpenRefRow, IResPropertyRow, RES_BAR_MAX_SLOTS,
-    parseResKeys, resIconArt, resolveResBarCells, ResBarCell,
+    parseResKeys, resIconArt, resolveResBarCells, ResBarCell, ResBarEvent, type IResBarShortageEvent,
 } from './ResTypes';
 
 const { ccclass, property } = _decorator;
@@ -18,6 +19,14 @@ export interface IResBarEntry {
     readonly iconArt?: string;
     readonly iconFrame?: SpriteFrame | null;
     readonly showPlus?: boolean;
+    /** 上限（体力 `当前/上限` 用；缺省 0） */
+    readonly cap?: number;
+    /** 已知时的显示文本；缺省用 formatResBarAmountText 生成 */
+    readonly valueText?: string;
+    /** false = 数值未知：只显示 valueText，不播增减反馈 */
+    readonly amountKnown?: boolean;
+    /** 滚动/收尾文本口径（如大地图 K 缩写）；缺省走 formatResBarAmountText */
+    readonly formatAmount?: (amount: number, cap: number) => string;
 }
 
 interface IResolvedConfig {
@@ -42,6 +51,12 @@ export class ResBar extends Component {
 
     @property({ type: MainResBarSlot, tooltip: 'Res2：第 3 格（keys 不足 3 个时整格隐藏）' })
     slot2: MainResBarSlot = null!;
+
+    @property({ type: MainResBarSlot, tooltip: 'Res3：第 4 格（大地图基地 4 格 / 世界 5 格网格；不足时整格隐藏）' })
+    slot3: MainResBarSlot | null = null;
+
+    @property({ type: MainResBarSlot, tooltip: 'Res4：第 5 格（大地图世界模式金币格；不足时整格隐藏）' })
+    slot4: MainResBarSlot | null = null;
 
     @property({ type: CCInteger, tooltip: 'openRefId：open.json 的 refId（如天赋页 18）；0 = 用 resKeys' })
     openRefId = 0;
@@ -70,26 +85,43 @@ export class ResBar extends Component {
     };
 
     onLoad(): void {
+        EventMgr.instance.on(ResBarEvent.Shortage, this.onShortage, this);
         if (this.itemMode) return;
         CacheMgr.instance.setEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
         void this.reload();
     }
 
     onDestroy(): void {
+        EventMgr.instance.off(ResBarEvent.Shortage, this.onShortage, this);
         if (this.itemMode) return;
         CacheMgr.instance.removeEventUpdate('CmdRole', this, this.onRoleCacheUpdate);
     }
 
+    private onShortage(event: IResBarShortageEvent): void {
+        const key = event?.key ?? '';
+        if (!key || !this.node.activeInHierarchy) return;
+        for (const slot of [this.slot0, this.slot1, this.slot2]) {
+            if (!slot || slot.resourceKey !== key) continue;
+            slot.playShortageFeedback();
+            if (slot.isFeedbackPlaying) this.feedbackActive = true;
+        }
+    }
+
     renderEntries(entries: readonly IResBarEntry[]): void {
         const limited = entries.slice(0, RES_BAR_MAX_SLOTS);
-        const slots: ResBarSlot[] = limited.map((entry) => ({
-            key: entry.key,
-            amount: entry.amount,
-            cap: 0,
-            valueText: formatResBarAmountText(entry.key, entry.amount),
-            iconArt: entry.iconArt ?? '',
-            showPlus: entry.showPlus ?? true,
-        }));
+        const slots: ResBarSlot[] = limited.map((entry) => {
+            const cap = entry.cap ?? 0;
+            return {
+                key: entry.key,
+                amount: entry.amount,
+                cap,
+                valueText: entry.valueText ?? formatResBarAmountText(entry.key, entry.amount, cap),
+                iconArt: entry.iconArt ?? '',
+                showPlus: entry.showPlus ?? true,
+                amountKnown: entry.amountKnown,
+                formatAmount: entry.formatAmount,
+            };
+        });
         const frames = limited.map((entry) => entry.iconFrame);
         this.lastSignature = '';
         this.renderSlots(slots, frames);
@@ -127,6 +159,8 @@ export class ResBar extends Component {
         if (this.slot0) busy = this.slot0.step(dt) || busy;
         if (this.slot1) busy = this.slot1.step(dt) || busy;
         if (this.slot2) busy = this.slot2.step(dt) || busy;
+        if (this.slot3) busy = this.slot3.step(dt) || busy;
+        if (this.slot4) busy = this.slot4.step(dt) || busy;
         this.feedbackActive = busy;
     }
 
@@ -147,6 +181,8 @@ export class ResBar extends Component {
         this.renderSlot(this.slot0, slots[0] ?? null, iconFrames?.[0]);
         this.renderSlot(this.slot1, slots[1] ?? null, iconFrames?.[1]);
         this.renderSlot(this.slot2, slots[2] ?? null, iconFrames?.[2]);
+        this.renderSlot(this.slot3, slots[3] ?? null, iconFrames?.[3]);
+        this.renderSlot(this.slot4, slots[4] ?? null, iconFrames?.[4]);
         if (this.slotsLayout.enabled) {
             this.barTransform.height = this.slotsLayout.cellSize.height;
             this.slotsLayout.updateLayout();

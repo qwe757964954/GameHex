@@ -6,6 +6,9 @@ import { friendRepository } from '../friend/FriendRepository';
 import { chatRepository } from '../chat/ChatRepository';
 import { mailRepository } from '../mail/MailRepository';
 import { limitTimeActRepository } from '../limitTimeAct/LimitTimeActRepository';
+import { BattleResultService } from '../battle/BattleResultService';
+import { clearLastBattleStart } from '../battle/BattleStartService';
+import { clearLastPvpInfo } from '../battle/PvpInfoService';
 import { resetGameViewClickSession } from '../main/GameViewClickService';
 import { newTreasureRepository } from '../main/NewTreasureSession';
 
@@ -31,6 +34,9 @@ export class ProcedureLogin extends ProcedureBase {
         limitTimeActRepository.reset();
         resetGuideSessionSync();
         resetGameViewClickSession();
+        clearLastPvpInfo();
+        clearLastBattleStart();
+        BattleResultService.reset();
         this.composition.mount();
     }
     onPreloadCancelled(): void { this.disposeComposition(); }

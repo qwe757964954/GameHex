@@ -1,12 +1,11 @@
-import { _decorator, Button, Label, Node, SpriteFrame, UITransform } from 'cc';
+import { _decorator, Button, Label, Node, UITransform } from 'cc';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { loadArt } from '../card/CardLineupIcons';
 import { PanelHeader } from '../common/PanelHeader';
+import { RewardItemView } from '../common/RewardItemView';
 import { toIdString, NetRequestStatus } from '../net/RequestGuard';
-import { mailRewardIconRef, mailStampVisible } from './MailArt';
-import { MailRewardSlot } from './MailRewardSlot';
+import { mailStampVisible } from './MailArt';
 import { IMailRepository, mailRepository } from './MailRepository';
 import {
     detailButtonText,
@@ -25,11 +24,6 @@ import {
 import { formatText, MAIL_TEXTS } from './MailTexts';
 
 const { ccclass, property } = _decorator;
-
-interface IMailRewardArt {
-    readonly icon: SpriteFrame | null;
-    readonly amount: number;
-}
 
 @ccclass('MailDetailPage')
 export class MailDetailPage extends PopupBase {
@@ -77,7 +71,6 @@ export class MailDetailPage extends PopupBase {
     private repo: IMailRepository = mailRepository;
     private detail: IMailDetail | null = null;
     private busy = false;
-    private rewardFrames: readonly IMailRewardArt[] = [];
 
     setRepository(repository: IMailRepository): void {
         this.repo = repository;
@@ -121,24 +114,7 @@ export class MailDetailPage extends PopupBase {
         const snapshot = await this.repo.load(this);
         if (!this.isValid) return;
 
-        await this.loadRewardArt(detail, snapshot.items, snapshot.resources);
-        if (!this.isValid) return;
-
         this.present(detail, snapshot.config.validDays, snapshot.now);
-    }
-
-    private async loadRewardArt(
-        detail: IMailDetail,
-        items: Parameters<typeof mailRewardIconRef>[1],
-        resources: Parameters<typeof mailRewardIconRef>[2],
-    ): Promise<void> {
-        const out = await Promise.all(detail.rewards.map(async (reward) => {
-            const ref = mailRewardIconRef(reward.resId, items, resources);
-            if (!ref) console.warn(`[Mail] 奖励图标解析不出：resId=${reward.resId}`);
-            const icon = ref ? await loadArt(ref.name, ref.root) : null;
-            return { icon, amount: reward.number } as IMailRewardArt;
-        }));
-        this.rewardFrames = out;
     }
 
     private present(detail: IMailDetail, validDays: number, nowMs: number): void {
@@ -159,18 +135,18 @@ export class MailDetailPage extends PopupBase {
         if (!hasReward) return;
 
         if (count > MAIL_REWARD_SLOT_COUNT) {
-            console.warn(`[Mail] 奖励 ${count} 项，超过预摆的 ${MAIL_REWARD_SLOT_COUNT} 格（横向可拖，不截断）`);
+            console.warn(`[Mail] 奖励 ${count} 项，超过 ${MAIL_REWARD_SLOT_COUNT} 格（横向可拖，不截断）`);
         }
 
         this.rewardList.refreshList(count);
     }
 
     private renderRewardSlot(node: Node, index: number): void {
-        const frames = this.rewardFrames[index];
-        if (!frames) return;
-        const slot = node.getComponent(MailRewardSlot);
+        const reward = this.detail?.rewards[index];
+        if (!reward) return;
+        const slot = node.getComponent(RewardItemView);
         if (!slot) return;
-        slot.render(frames.icon, frames.amount);
+        slot.render({ resId: reward.resId, amount: reward.number, quality: reward.quality });
     }
 
     private applyContentHeight(hasReward: boolean): void {

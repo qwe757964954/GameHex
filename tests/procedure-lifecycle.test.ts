@@ -51,6 +51,9 @@ function createHarness(options: { failPreloadAt?: number } = {}) {
     }
 
     const noop = () => {};
+    let pvpInfoClears = 0;
+    let battleStartClears = 0;
+    let battleResultResets = 0;
     const context = {
         exports: {} as { ProcedureLogin: new () => any },
         Error,
@@ -65,6 +68,9 @@ function createHarness(options: { failPreloadAt?: number } = {}) {
             if (name.endsWith('/LimitTimeActRepository')) return { limitTimeActRepository: { reset: noop } };
             if (name.endsWith('/GameViewClickService')) return { resetGameViewClickSession: noop };
             if (name.endsWith('/NewTreasureSession')) return { newTreasureRepository: { resetSession: noop } };
+            if (name.endsWith('/PvpInfoService')) return { clearLastPvpInfo: () => { pvpInfoClears += 1; } };
+            if (name.endsWith('/BattleStartService')) return { clearLastBattleStart: () => { battleStartClears += 1; } };
+            if (name.endsWith('/BattleResultService')) return { BattleResultService: { reset: () => { battleResultResets += 1; } } };
             throw new Error(`unexpected dependency: ${name}`);
         },
     };
@@ -78,6 +84,9 @@ function createHarness(options: { failPreloadAt?: number } = {}) {
         procedure: new context.exports.ProcedureLogin(),
         instances,
         get scopeReleases() { return scopeReleases; },
+        get pvpInfoClears() { return pvpInfoClears; },
+        get battleStartClears() { return battleStartClears; },
+        get battleResultResets() { return battleResultResets; },
     };
 }
 
@@ -110,6 +119,9 @@ test('登录流程重复预加载先释放旧组合，失败取消后再预加�
     assert.equal(h.instances[2].preloadCount, 1);
     h.procedure.onEnter();
     assert.equal(h.instances[2].mounted, 1);
+    assert.equal(h.pvpInfoClears, 1);
+    assert.equal(h.battleStartClears, 1);
+    assert.equal(h.battleResultResets, 1);
     h.procedure.onDestroy();
     assert.equal(h.instances[2].disposed, 1);
     assert.equal(h.scopeReleases, 1);

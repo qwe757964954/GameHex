@@ -44,10 +44,16 @@ import {
     type ITerritoryHeroFlightEntry,
     type ITerritoryHeroFlightPoint,
 } from './TerritoryHeroFlight';
+import {
+    territoryHeroFlightCountOf,
+    territoryHeroFlightDistance,
+    territoryHeroFlightSecondsAtSpeed,
+    territoryHeroFlightTotalSeconds,
+} from './TerritoryHeroReward';
 import { TerritoryChestView, type ITerritoryChestIconEntry } from './TerritoryChestView';
 import { TerritoryTapFeedback } from './TerritoryTapFeedback';
 import { TerritoryStageRewardView, type ITerritoryStageRewardDeparture } from './TerritoryStageRewardView';
-import type { ITerritoryStageRewardCell } from '../model/TerritoryStageReward';
+import type { ITerritoryStageBuildingCell, ITerritoryStageRewardCell } from '../model/TerritoryStageReward';
 import type { TERRITORY_CHEST_TIER } from '../model/TerritoryChestTier';
 // 巡逻宝箱胜利结算的读条数据（比例 / 档位 / 文案 / 颜色在 model 里算，视图只转发给 `TerritoryChestView`）。
 import type {
@@ -72,6 +78,14 @@ import {
     territoryMapWheelZoom,
     territoryMapZoomPinnedOffset,
 } from '../model/TerritoryMapZoom';
+import {
+    clampTerritoryCameraOffset,
+    isTerritoryCellInSafeViewport,
+    isTerritoryOffsetWithinBounds,
+    territoryExploredOffsetBounds,
+    territoryMapPositionOfOffset,
+    type ITerritoryCameraOffsetBounds,
+} from '../model/TerritoryCameraBounds';
 import { type TerritoryMapConfig, type TerritorySite, isTerritoryChestSite, TERRITORY_SITE_TYPE } from '../model/TerritoryMapConfig';
 import {
     TERRITORY_BATTLE_WALL_ART_DENSITY,
@@ -158,6 +172,7 @@ import type { ITerritoryMapArt } from './TerritoryMapArt';
 import {
     bossGuardOf,
     buildScaleOf,
+    stageBuildingStationRenderOf,
     stationRenderOf,
     territoryPatrolChestPreview,
 } from './TerritoryStationPresentation';
@@ -165,20 +180,6 @@ import {
 import { territoryLatestPassedStageLevelId } from '../model/TerritoryLevelBubble';
 
 const { ccclass, property } = _decorator;
-
-/**
- * 初始点位（`startCellId`）的气泡文案 —— 「章节」。
- *
- * 初始点位也要有气泡提示，提示词固定为「章节」。
- * （同日二次：原文案「章节选择」四字改成「章节」两字 —— 四字在 88 宽气泡里太挤，
- * 两字留白更接近美术稿；宽度预算见下条注释。）
- * 它与站点编号共用同一套气泡（`MAP_MARKER_BUBBLE_*`）：底图、字号、字距、抬升全都不另起一套，
- * 否则同一张图上会出现两种粗细 / 两种间距的角标。
- *
- * 文案**不许**带空格或换行：气泡宽 88、字 17 号，`章节` 两字正好 34 宽（余量 54），
- * 塞空格会白白吃掉字距预算；四字（68）虽然也装得下，但两边只剩 10px 显得顶格。
- */
-export const TERRITORY_START_BUBBLE_TEXT = '章节';
 
 /** 女主被笼子关着的格子（第 1 章野怪片区预告格 267）。 */
 export const TERRITORY_RESCUE_CAGE_CELL_ID = 267;
@@ -269,6 +270,8 @@ const CHEST_SPAWN_SHAKE_DELAY_SECONDS = 0.22;
 
 /** 起始格装饰模型（第 1 章 367 篮球少年 68030）整体略放大一档，别按原 prefabSize 显得偏小。 */
 const TERRITORY_START_MODEL_SCALE = 1.15;
+/** 让路压下的首通奖励飞行队列上限（防引导长时间占用时无限堆积）。 */
+const TERRITORY_STAGE_REWARD_DEFERRED_MAX = 16;
 
 /**
  * 空集合常量：`stationRenderOf` 的 `mutedCells` 缺省值。
@@ -402,6 +405,12 @@ export interface ITerritoryMapRenderInput {
     readonly stageByCell: ReadonlyMap<number, TerritoryCampaignStage>;
     /** 关卡空格上的首通奖励展示位（`firstPassRewardShow`）；缺省 / 空 = 不展示。 */
     readonly stageRewards?: readonly ITerritoryStageRewardCell[];
+    /**
+     * 关卡空格上的装饰建筑展示位（`firstPassBuildingShow`）；缺省 / 空 = 没有展示建筑。
+     *
+     * 每格一个建筑 id：无奖励光圈、通过后保留、点击弹装饰气泡（不派发选关意图）。
+     */
+    readonly stageBuildings?: readonly ITerritoryStageBuildingCell[];
     readonly randomResourceOpenableCells: readonly number[];
     readonly pendingRandomResourceCells: readonly number[];
     readonly pendingFixedResourceCells: readonly number[];
@@ -437,6 +446,13 @@ export interface ITerritoryMapRenderInput {
      * 「通过的动画只有首次通关章节播放，切换章节后获取到通过状态也不用播放」。
      */
     readonly chapterClearPending: boolean;
+    /**
+     * 低优先级纯表现让路标记：引导对话 / 弹窗正占屏 ⇒ 关卡首通奖励飞行**不起播**。
+     *
+     * 奖励已在服务端领取，飞行只是与绿色地块生成同帧的前端动画；优先级低于引导类对话与弹窗，
+     * 被占用时直接让路（不排队、不延迟、不阻塞任何引导 / 弹窗流程）。
+     */
+    readonly rewardFlightBlocked?: boolean;
     /**
      * 左上角玩家卡的**玩家本人头像**（未通关 PVP 的气泡用它代替旧英雄头像）。
      *
@@ -507,6 +523,8 @@ export class TerritoryMapView extends Component {
     private characterEmoteView: TerritoryCharacterEmoteView | null = null;
     /** 关卡空格首通奖励展示（光圈序列帧 + 图标）：独立层插在 GridLayer 之上、站点图标之下。 */
     private stageRewardView: TerritoryStageRewardView | null = null;
+    /** 被引导对话 / 弹窗让路压下的首通奖励飞行（等占屏解除后补播；换章 / 销毁清空）。 */
+    private readonly deferredStageRewardFlights: ITerritoryStageRewardDeparture[] = [];
     /**
      * 待起播的「从宝箱里跳出来」（格号）。
      *
@@ -1073,13 +1091,11 @@ export class TerritoryMapView extends Component {
      * 但滚动容器是页面 prefab 上的一个独立节点 —— 视图不该反向依赖页面结构。
      */
     scrollLock: ((locked: boolean) => void) | null = null;
-    /**
-     * 滚动偏移的写入口（页面注入，第 126 批）：相机缩放要「钉住锚点」，只有内容层缩放不够 ——
-     * 还得把内容层重新摆到算好的偏移上，而滚动容器是页面 prefab 上的独立节点，
-     * 视图不该反向依赖它（同 {@link scrollLock} 的理由）。
-     *
-     * 参数是 `ScrollView` 左上角口径的偏移（向右 / 向下为正），页面直接 `scrollToOffset`。
-     */
+    /** 停止滚动容器自动滚动 / 惯性的端口（页面注入）：推镜采集基准前先停滚，防基准漂移。 */
+    scrollStop: (() => void) | null = null;
+    /** 推镜归位后的通知端口（页面注入）：供页面同步 ScrollView 边界并校验探索范围。 */
+    cameraRestored: (() => void) | null = null;
+    /** 滚动偏移的写入口（页面注入，第 126 批） */
     scrollOffset: ((offset: Readonly<{ x: number; y: number }>) => void) | null = null;
     /**
      * 当前相机倍率（1 = 设计尺寸，区间见 `model/TerritoryMapZoom`）。
@@ -1099,8 +1115,21 @@ export class TerritoryMapView extends Component {
     private contentBaseSize: { width: number; height: number } | null = null;
     /** 地图内容层推镜控制器（开箱 / 散场 / 推镜 / 战斗过场共用基准与还原）。 */
     private readonly cameraRig = new TerritoryCameraRig();
+    private deferredPaddingOffset: {
+        readonly fromBottom: number;
+        readonly fromTop: number;
+        readonly offset: Readonly<{ x: number; y: number }>;
+    } | null = null;
     private get chestCameraActive(): boolean {
         return this.cameraRig.isActive;
+    }
+    /** 推镜控制器是否正在接管内容层位置与缩放（页面据此避让自动移镜）。 */
+    get isCameraRigActive(): boolean {
+        return this.cameraRig.isActive;
+    }
+    /** 地图是否存在任何镜头动画 / 转场占用（开箱 / 散场 / 推镜 / 预告过场 / 战斗过场 / 切章）。 */
+    get isCameraBusy(): boolean {
+        return this.cameraBusyLocked || this.chapterClearPlaying || this.chapterSwitchActive;
     }
     /**
      * 「首次解锁 ⇒ 自动进战斗」的镜头推进过场（`null` = 没在播）。
@@ -1211,7 +1240,10 @@ export class TerritoryMapView extends Component {
         this.seaWaves.dispose();
         // 地图比页面先销毁，覆盖层却挂在地图节点之外。由持有者在这里收尾。
         this.scrollLock = null;
+        this.scrollStop = null;
+        this.cameraRestored = null;
         this.scrollOffset = null;
+        this.deferredPaddingOffset = null;
         this.heroRewardLandedHandler = null;
         this.disposeRewardFxLayer();
         this.monsterPatrolView?.clear();
@@ -1222,6 +1254,7 @@ export class TerritoryMapView extends Component {
         this.clearRescueCage();
         this.characterEmoteView?.clear();
         this.stageRewardView?.clear();
+        this.deferredStageRewardFlights.length = 0;
         this.rescueHeroPops.clear();
         this.rescueBubbleView?.clear();
         this.conditionBubbleView?.clear();
@@ -1347,12 +1380,28 @@ export class TerritoryMapView extends Component {
     ): void {
         const input = this.lastRenderInput;
         if (!input?.layout || !input.map) return;
+        const rigBusy = this.chestCameraActive || this.battleIntroActive || this.chapterSwitchActive;
+        if (rigBusy && !this.deferredPaddingOffset && this.viewportWidth > 0 && this.viewportHeight > 0) {
+            const basePos = this.cameraRig.basePosition ?? this.node?.position;
+            const prevSize = this.contentTransform?.contentSize;
+            if (basePos && prevSize) {
+                this.deferredPaddingOffset = {
+                    fromBottom,
+                    fromTop,
+                    offset: territoryMapScrollOffsetOf(
+                        basePos,
+                        prevSize,
+                        { width: this.viewportWidth, height: this.viewportHeight },
+                    ),
+                };
+            }
+        }
         this.syncContentSize(input.layout, input.map.rows, input.map.columns);
         if (this.mapBackground?.node?.isValid) this.syncBackground(input);
         if (!previousOffset || !this.scrollOffset) return;
         if (this.chestCameraActive || this.battleIntroActive || this.chapterSwitchActive) return;
         if (this.viewportWidth <= 0 || this.viewportHeight <= 0) return;
-        const offset = territoryMapOffsetForPaddingChange({
+        const offset = this.clampOffsetToExplored(territoryMapOffsetForPaddingChange({
             layout: input.layout,
             viewport: { width: this.viewportWidth, height: this.viewportHeight },
             offset: previousOffset,
@@ -1361,7 +1410,7 @@ export class TerritoryMapView extends Component {
             toPaddingBottom: this.contentPaddingBottom,
             toPaddingTop: this.contentPaddingTop,
             zoom: this.mapZoom,
-        });
+        }));
         this.scrollOffset(offset);
     }
 
@@ -1457,6 +1506,25 @@ export class TerritoryMapView extends Component {
         // `HEX_GRID_CONTENT_LIFT` = 锚点与"人眼看到的台面中心"的差（见 `cellCenter`）。
         return hexTransform.convertToWorldSpaceAR(
             new Vec3(0, HEX_GRID_CONTENT_LIFT, 0), new Vec3());
+    }
+
+    /** 取指定格子当前展示的站点/地块小图标，供通过地块飞向章节入口使用；缺图标时回退已通关格面帧。 */
+    cellCollectIconFrame(cellId: number): SpriteFrame | null {
+        // 关卡空格展示建筑通过后仍保留在格上：不能拿它飞向章节入口（同一建筑会同时留在原地与终点），
+        // 沿用无站点图标时的已通关格面帧。
+        const input = this.lastRenderInput;
+        const stageBuildings = input?.stageBuildings;
+        if (stageBuildings) {
+            for (let i = 0; i < stageBuildings.length; i += 1) {
+                if (stageBuildings[i].cellId === cellId) return input?.art.tileCleared ?? null;
+            }
+        }
+        const station = this.stationViews.get(cellId);
+        const stationFrame = station?.isValid && station.iconSprite?.enabled !== false
+            ? station.iconSprite?.spriteFrame ?? null
+            : null;
+        if (stationFrame) return stationFrame;
+        return input?.art.tileCleared ?? null;
     }
 
     private cellPointInOverlay(cellId: number): Vec3 | null {
@@ -1614,6 +1682,20 @@ export class TerritoryMapView extends Component {
             (id, host) => this.cellPointInNode(id, host),
             (host) => this.acquireHeroFlight(host),
         );
+    }
+
+    /**
+     * 这一批图标从格心飞向角色 icon 的总时长（秒）：按 320px/s 直线距离算单枚时长 + 错峰。
+     * 起点 / 终点取不到时回退默认时长（不阻断性能预算计算）。
+     */
+    heroRewardFlightTotalSeconds(cellId: number, entryCount: number): number {
+        const count = territoryHeroFlightCountOf(entryCount);
+        const target = this.rewardFx.target;
+        if (!target) return territoryHeroFlightTotalSeconds(count);
+        const origin = this.cellPointInNode(cellId, this.rewardFxLayer());
+        if (!origin) return territoryHeroFlightTotalSeconds(count);
+        const seconds = territoryHeroFlightSecondsAtSpeed(territoryHeroFlightDistance(origin, target));
+        return territoryHeroFlightTotalSeconds(count, seconds);
     }
 
     /**
@@ -2247,6 +2329,7 @@ export class TerritoryMapView extends Component {
     }
 
     private captureChestCamera(origin: Vec3): void {
+        this.scrollStop?.();
         this.cameraRig.capture(this.node, this.overlayTransform, origin);
     }
 
@@ -2256,6 +2339,23 @@ export class TerritoryMapView extends Component {
 
     private restoreChestCamera(): void {
         this.cameraRig.restore(this.node);
+        const deferred = this.deferredPaddingOffset;
+        this.deferredPaddingOffset = null;
+        if (deferred && this.lastRenderInput?.layout && this.scrollOffset
+            && this.viewportWidth > 0 && this.viewportHeight > 0) {
+            const offset = this.clampOffsetToExplored(territoryMapOffsetForPaddingChange({
+                layout: this.lastRenderInput.layout,
+                viewport: { width: this.viewportWidth, height: this.viewportHeight },
+                offset: deferred.offset,
+                fromPaddingBottom: deferred.fromBottom,
+                fromPaddingTop: deferred.fromTop,
+                toPaddingBottom: this.contentPaddingBottom,
+                toPaddingTop: this.contentPaddingTop,
+                zoom: this.mapZoom,
+            }));
+            this.scrollOffset(offset);
+        }
+        this.cameraRestored?.();
     }
 
     /**
@@ -2998,6 +3098,19 @@ export class TerritoryMapView extends Component {
             // 关卡未解锁（含待激活未付银币）⇒ 图标 50%；激活 / 已占领后 100%（与 `isCellOpened` 同源）。
             (cellId) => !this.isCellOpened(cellId, input),
         );
+        // 引导对话 / 弹窗优先级更高：占屏时这一拍先让路（纯表现，奖励已领取），
+        // 记下离场图标的帧，等占屏解除后由页面补播同一段飞行（见 `playDeferredStageRewardFlights`）。
+        if (input.rewardFlightBlocked === true) {
+            for (let index = 0; index < departed.length; index += 1) {
+                const entry = departed[index];
+                if (!entry.frame) continue;
+                if (this.deferredStageRewardFlights.length >= TERRITORY_STAGE_REWARD_DEFERRED_MAX) {
+                    this.deferredStageRewardFlights.shift();
+                }
+                this.deferredStageRewardFlights.push(entry);
+            }
+            return;
+        }
         for (let index = 0; index < departed.length; index += 1) this.playStageRewardFlight(departed[index]);
     }
 
@@ -3005,6 +3118,21 @@ export class TerritoryMapView extends Component {
     private playStageRewardFlight(entry: ITerritoryStageRewardDeparture): void {
         if (!entry.frame) return;
         this.playHeroRewardFlight(entry.cellId, [{ frame: entry.frame }]);
+    }
+
+    /** 是否有被引导 / 弹窗让路压下的首通奖励飞行待补播。 */
+    hasDeferredStageRewardFlights(): boolean {
+        return this.deferredStageRewardFlights.length > 0;
+    }
+
+    /**
+     * 占屏解除后补播被让路压下的首通奖励飞行（仍走同一条 `playHeroRewardFlight` 链路）。
+     * 纯表现：不重复发奖；补播失败（缺终点 / 缺图）直接丢弃。
+     */
+    playDeferredStageRewardFlights(): void {
+        if (this.deferredStageRewardFlights.length === 0) return;
+        const pending = this.deferredStageRewardFlights.splice(0, this.deferredStageRewardFlights.length);
+        for (let index = 0; index < pending.length; index += 1) this.playStageRewardFlight(pending[index]);
     }
 
     private cellModelTop(cellId: number): number | null {
@@ -3194,16 +3322,74 @@ export class TerritoryMapView extends Component {
         this.mapZoom = next;
         this.writeZoomTransform();
         if (!base) return true;
-        const offset = territoryMapZoomPinnedOffset({
+        const offset = this.clampOffsetToExplored(territoryMapZoomPinnedOffset({
             content: base,
             viewport: { width: this.viewportWidth, height: this.viewportHeight },
             offset: from,
             anchor: anchor ?? { x: 0, y: 0 },
             fromZoom: current,
             toZoom: next,
-        });
+        }));
         this.scrollOffset?.(offset);
         return true;
+    }
+
+    /** 当前已探索区域允许的相机滚动边界；章节已通关或未就绪时退全图 / null。 */
+    exploredOffsetBounds(): ITerritoryCameraOffsetBounds | null {
+        const input = this.lastRenderInput;
+        if (!input?.layout || !input.map) return null;
+        if (this.viewportWidth <= 0 || this.viewportHeight <= 0) return null;
+        return territoryExploredOffsetBounds({
+            layout: input.layout,
+            revealedCells: input.revealedCells,
+            fallbackCellId: input.map.startCellId,
+            chapterCleared: input.chapterCleared,
+            viewport: { width: this.viewportWidth, height: this.viewportHeight },
+            paddingBottom: this.contentPaddingBottom,
+            paddingTop: this.contentPaddingTop,
+            zoom: this.mapZoom,
+        });
+    }
+
+    clampOffsetToExplored(offset: Readonly<{ x: number; y: number }>): { readonly x: number; readonly y: number } {
+        const bounds = this.exploredOffsetBounds();
+        if (!bounds) return { x: offset.x, y: offset.y };
+        return clampTerritoryCameraOffset(offset, bounds);
+    }
+
+    /** 直接把内容层节点位置夹回已探索边界（供 ScrollView 滚动过程贴墙限位，不中断拖拽）。 */
+    clampNodePositionToExplored(): boolean {
+        if (this.chestCameraActive || this.battleIntroActive || this.chapterSwitchActive) return false;
+        const node = this.node;
+        const size = this.contentTransform?.contentSize;
+        if (!node?.isValid || !size) return false;
+        const bounds = this.exploredOffsetBounds();
+        if (!bounds) return false;
+        const current = this.readScrollOffset();
+        if (isTerritoryOffsetWithinBounds(current, bounds)) return false;
+        const clamped = clampTerritoryCameraOffset(current, bounds);
+        const pos = territoryMapPositionOfOffset(
+            clamped,
+            size,
+            { width: this.viewportWidth, height: this.viewportHeight },
+        );
+        node.setPosition(pos.x, pos.y, node.position.z);
+        return true;
+    }
+
+    /** 目标格当前是否已经位于安全视口内（自动移镜前检查，已在视野内则只抖不拉）。 */
+    isCellInSafeViewport(cellId: number): boolean {
+        const input = this.lastRenderInput;
+        if (!input?.layout || this.viewportWidth <= 0 || this.viewportHeight <= 0) return false;
+        return isTerritoryCellInSafeViewport({
+            layout: input.layout,
+            cellId,
+            offset: this.readScrollOffset(),
+            viewport: { width: this.viewportWidth, height: this.viewportHeight },
+            paddingBottom: this.contentPaddingBottom,
+            paddingTop: this.contentPaddingTop,
+            zoom: this.mapZoom,
+        });
     }
 
     /** 回到设计尺寸（进页面 / 换章那一拍）。 */
@@ -3567,6 +3753,7 @@ export class TerritoryMapView extends Component {
         this.clearRescueCage();
         this.characterEmoteView?.clear();
         this.stageRewardView?.clear();
+        this.deferredStageRewardFlights.length = 0;
         this.rescueHeroPops.clear();
         this.rescueBubbleView?.clear();
         this.conditionBubbleView?.clear();
@@ -4531,6 +4718,8 @@ export class TerritoryMapView extends Component {
         const openableCells = this.resolveOpenableCells(input.randomResourceOpenableCells);
         const pendingCells = this.resolvePendingCells(input.pendingRandomResourceCells);
         const hasPending = pendingCells.size > 0;
+        const stageBuildingsByCell = new Map<number, number>();
+        for (const cell of input.stageBuildings ?? []) stageBuildingsByCell.set(cell.cellId, cell.buildingId);
         // 首轮只做快照、不播任何「刚生成」的动效（见 `syncChestSpawnView`）。
         const firstPass = !this.stationsReady || input.isInitialCellSync;
         if (input.isInitialCellSync) this.lockVanishedCells.clear();
@@ -4539,9 +4728,6 @@ export class TerritoryMapView extends Component {
             const view = this.ensureStartView();
             const startCenter = this.cellCenter(startPoint);
             view.setMapPosition(startCenter.x, startCenter.y, 0);
-            // 章节入口开没开（open 表 refId=712，激活 1-9 才放开）。没开 ⇒ 气泡整颗不画，
-            // 建筑与气泡的点击也一起关掉（`interactive` 同时管两处，见 `TerritoryStationView`）。
-            const chapterEntryVisible = input.chapterEntryVisible !== false;
             view.render({
                 site: null,
                 // 起始格装饰模型（第 1 章 367 篮球少年）：模型取得到就替掉原来的基地帧，别两套叠着画。
@@ -4551,19 +4737,7 @@ export class TerritoryMapView extends Component {
                 caption: '',
                 tint: TERRITORY_COLORS.owned,
                 badge: '',
-                // 需求 章节建筑**连同它的气泡**就是「章节选择」的打开按钮。
-                // `interactive: true` 会同时放开两处：站点根上的 `cc.Button`、以及
-                // `renderLevelBubble` 给气泡节点挂的那颗 Button（`visible && content.interactive`）
-                // ⇒ 点建筑、点「章节」气泡都能进弹窗（「包括气泡部分」）。
-                chapterEntry: true,
-                interactive: chapterEntryVisible && input.pendingRandomResourceCells.length === 0,
-                // 初始点位也要有气泡，提示这里是「章节」入口。
-                // 底图走 `levelBubbleFrame`（已通关那张蓝 `frame_03`，未通关才是红）——
-                // 初始点从开局就属于玩家，不该跟"待挑战"的格子长得不一样。
-                // 未到 1-9 时文案给空串：`renderLevelBubble` 判 `text !== '' || pvpBadge` 才显形，
-                // 空串 ⇒ 气泡整颗收起（只藏 Label 会留下一块空胶囊底图）。
-                levelBubble: chapterEntryVisible ? TERRITORY_START_BUBBLE_TEXT : '',
-                levelBubbleFrame: input.art.levelBubbleFrame ?? null,
+                interactive: false,
             });
         }
         const seen = this.stationSeen;
@@ -4590,7 +4764,12 @@ export class TerritoryMapView extends Component {
             view.setMapPosition(center.x, center.y, 0);
             // 建筑体量倍率（表「模型大小」）在这里统一补：stationRenderOf 有 5 个 return 分支，
             // 逐个加字段容易漏；包一层只动一个点，且 site 本来就在手边。
-            const base = stationRenderOf(site, input, chestHintCell, mutedCells, latestPassedStageLevelId);
+            // 关卡空格展示建筑（`firstPassBuildingShow`）：不走 muted 空内容，按装饰建筑口径渲染，
+            // 且与此格是否通过无关（通过后保留；奖励展示位已在 `stageRewards` 里剔除并消失）。
+            const stageBuildingId = stageBuildingsByCell.get(site.cellId);
+            const base = stageBuildingId !== undefined
+                ? stageBuildingStationRenderOf(site, stageBuildingId, input, !hasPending)
+                : stationRenderOf(site, input, chestHintCell, mutedCells, latestPassedStageLevelId);
             const performing = this.chestPlayingCell === site.cellId;
             // 上锁的格把「银币图标 + 数量」整条摘掉（`isCondition = false` ⇒ 视图把
             // `captionSprite` 与 `captionLabel` 两个节点都关掉，见 `TerritoryStationView.render`）。
@@ -4602,7 +4781,7 @@ export class TerritoryMapView extends Component {
             // 之前顶端只到半身，气泡压在 BOSS 身上）。
             // 这一格以外的站点恒 0 ⇒ 视图走原来的「按建筑帧估高」，一个字节都不变。
             const bossTop = this.bossGuardView?.topOf(site.cellId) ?? 0;
-            const content = {
+            const content = stageBuildingId !== undefined ? base : {
                 ...base,
                 interactive: base.interactive && !hasPending,
                 iconScale: base.iconScale ?? buildScaleOf(site, input.art),
@@ -5232,15 +5411,12 @@ export class TerritoryMapView extends Component {
         return target;
     }
 
-    /** 由当前地图审核站点或章节入口的点击，再派发对应意图。 */
+    /** 由当前地图审核站点点击，再派发对应意图。 */
     private readonly onStationClick = (event: { readonly target: TerritoryStationTarget | null }): void => {
         // 表演期间的输入锁：直接吞掉（连点会再发一次解锁/领取请求，且动画位置会被刷新打断）。
         if (this.inputLocked) return;
         const target = event.target;
-        if (target === null) {
-            EventMgr.instance.emit(TerritoryUiEvent.ChapterSelect);
-            return;
-        }
+        if (target === null) return;
         // 「关卡归属格」（同关卡节点里没建筑的静置兄弟格）按节点承载格处理，与点击本体地块
         // 走同一条锁摇 / 前置宝箱跳 / 意图链路：它们自己不挂 UI，真实前置与锁都在承载格上。
         const site = this.resolveTapSite(target);
@@ -5296,8 +5472,7 @@ export class TerritoryMapView extends Component {
         node.setParent(this.stationHitLayer);
         node.name = 'Start';
         const view = node.getComponent(TerritoryStationView);
-        // 起始格也要可点（章节入口，）⇒ 走默认的 `clickable = true`。
-        view.initialize(this.getStationLayers());
+        view.initialize(this.getStationLayers(), false);
         this.startView = view;
         return view;
     }

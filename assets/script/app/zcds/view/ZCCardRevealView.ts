@@ -24,7 +24,7 @@ export class ZCCardRevealView extends Component {
 
     private static readonly CARD_NAME_COLOR = ZC_EFFECT_COLORS.cardRevealName;
 
-    @property({ type: Sprite, group: '节点引用', tooltip: 'Frame：品级卡框（按品级换图）。设计稿 103x126，底部有一条 27px 深色横条承载卡名' })
+    @property({ type: Sprite, group: '节点引用', tooltip: 'Frame：品级卡框（按品级换图）。蓝湖「小小卡牌」103×126，底部有一条 27px 深色横条承载卡名' })
     frameSprite: Sprite | null = null;
 
     @property({ type: Sprite, group: '节点引用', tooltip: 'Icon：卡面。**角色卡牌图**（卡表 headIcon → icons/cardHead/**，与卡牌阵容同一张）；取不到才回退建筑图' })
@@ -39,19 +39,19 @@ export class ZCCardRevealView extends Component {
     @property({ type: SpriteFrame, group: '建筑图', tooltip: '金矿：mine' })
     mineFrame: SpriteFrame | null = null;
 
-    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '绿品级（普通）：common_img_pzk_03' })
+    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '绿品级（普通）：cardRevealKp_04' })
     greenFrame: SpriteFrame | null = null;
 
-    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '蓝品级（稀有）：common_img_pzk_04' })
+    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '蓝品级（稀有）：cardRevealKp_05' })
     blueFrame: SpriteFrame | null = null;
 
-    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '紫品级（史诗）：common_img_pzk_02' })
+    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '紫品级（史诗）：cardRevealKp_02' })
     purpleFrame: SpriteFrame | null = null;
 
-    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '金品级（传说）：common_img_pzk_01' })
+    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '金品级（传说）：cardRevealKp_03' })
     goldFrame: SpriteFrame | null = null;
 
-    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '资源点专用（灰蓝，设计稿 kp_01）：common_img_pzk_05。优先于品级色 —— 金矿这类「不是卡牌」的地块用它' })
+    @property({ type: SpriteFrame, group: '品级卡框', tooltip: '资源点专用（灰，设计稿 kp_01）：cardRevealKp_01。优先于品级色 —— 金矿这类「不是卡牌」的地块用它' })
     resourceFrame: SpriteFrame | null = null;
 
     @property({ type: SpriteFrame, group: '运气评语切图', tooltip: '绿品级 问号地块：小有收获！' })

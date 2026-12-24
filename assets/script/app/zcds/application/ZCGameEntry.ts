@@ -34,6 +34,7 @@ export interface IZCGameEntry {
     readonly rallyBattle?: boolean;
 
     readonly battleType?: number | null;
+    readonly itemBattleType?: number;
 }
 
 export enum ZCGameEntryMode {
@@ -53,6 +54,7 @@ export interface ZCGameEntryParams {
     rallyBattle?: boolean;
 
     battleType?: number;
+    itemBattleType?: number;
     opponent?: MatchPlayerData;
 
     pve?: {

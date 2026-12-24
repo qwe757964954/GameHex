@@ -1,62 +1,64 @@
 import { RequestPvpInfo } from '../generated/requestMsg/RequestPvpMsg';
 import { GameNet } from '../net/GameNet';
-import { withTimeout, NetRequestStatus } from '../net/RequestGuard';
+import { NetRequestStatus } from '../net/RequestGuard';
 import { type ZCPvpInfo, normalizePvpInfo } from './PvpInfoModel';
 
-/**
- * PVP 玩法信息（`CmdPvpInfoReqMsg`）网络层（数据模型与校验见 `PvpInfoModel`）。
- * 匹配页我方段位/积分走这条；永远兑现、不 reject，拿不到返回 `null`，调用方保留本地值。
- */
-
-/** PVP 信息请求硬超时（毫秒）。 */
 const PVP_INFO_TIMEOUT_MS = 10000;
 
-/** 最近一次成功响应（`null` = 从没成功过）。 */
 let lastResult: ZCPvpInfo | null = null;
+let sessionVersion = 0;
 
-/** 在途请求（并发合并成一次）。 */
-let pendingRequest: Promise<ZCPvpInfo | null> | null = null;
+const pendingByCaller = new Map<object | undefined, Promise<ZCPvpInfo | null>>();
+const activeCancels = new Set<() => void>();
 
-/** 拉取本机 PVP 玩法信息；返回 `null` 表示没拿到，调用方保留本地值。 */
 export function fetchPvpInfo(caller?: object): Promise<ZCPvpInfo | null> {
-    if (!pendingRequest) {
-        pendingRequest = requestPvpInfo(caller).finally(() => {
-            pendingRequest = null;
-        });
-    }
-    return pendingRequest;
+    const existing = pendingByCaller.get(caller);
+    if (existing) return existing;
+    const version = sessionVersion;
+    const task = sendPvpInfo(caller, version).finally(() => {
+        if (pendingByCaller.get(caller) === task) pendingByCaller.delete(caller);
+    });
+    pendingByCaller.set(caller, task);
+    return task;
 }
 
-/** 读取最近一次成功响应（`null` = 从没成功过）。 */
 export function getLastPvpInfo(): ZCPvpInfo | null {
     return lastResult;
 }
 
-/** 清掉缓存（每次进匹配流程重新拉）。 */
 export function clearLastPvpInfo(): void {
+    sessionVersion += 1;
     lastResult = null;
+    pendingByCaller.clear();
+    const cancels = Array.from(activeCancels);
+    activeCancels.clear();
+    for (const cancel of cancels) cancel();
 }
 
-async function requestPvpInfo(caller?: object): Promise<ZCPvpInfo | null> {
-
-    return withTimeout(sendPvpInfo(caller), PVP_INFO_TIMEOUT_MS, () => {
-        console.warn(`[PvpInfoService] PVP 信息 ${PVP_INFO_TIMEOUT_MS}ms 无响应，段位信息暂空`);
-        return lastResult;
-    });
-}
-
-async function sendPvpInfo(caller?: object): Promise<ZCPvpInfo | null> {
+async function sendPvpInfo(caller: object | undefined, version: number): Promise<ZCPvpInfo | null> {
     let response: CmdPvpInfoRspMsg | null = null;
+    const request = GameNet.sendRequest(() => new RequestPvpInfo(
+        {},
+        caller,
+        (rsp) => { response = rsp; },
+    ), { timeoutMs: PVP_INFO_TIMEOUT_MS, tag: 'PvpInfoService' });
+    const cancel = request.cancel;
+    if (cancel) activeCancels.add(cancel);
     try {
-        const status = await GameNet.sendRequest(() => new RequestPvpInfo(
-            {},
-            caller,
-            (rsp) => { response = rsp; },
-        ), { timeoutMs: PVP_INFO_TIMEOUT_MS, tag: 'PvpInfoService' });
-        if (status !== NetRequestStatus.Ok || !response) return lastResult;
+        const status = await request;
+        if (version !== sessionVersion) return null;
+        if (status !== NetRequestStatus.Ok || !response) {
+            if (status !== NetRequestStatus.Offline) {
+                console.warn(`[PvpInfoService] PVP 信息请求未确认 (${status})，保留缓存`);
+            }
+            return lastResult;
+        }
     } catch (error) {
+        if (version !== sessionVersion) return null;
         console.warn('[PvpInfoService] PVP 信息请求失败', error);
         return lastResult;
+    } finally {
+        if (cancel) activeCancels.delete(cancel);
     }
     const info = normalizePvpInfo(response);
     if (info) lastResult = info;

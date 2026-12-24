@@ -141,7 +141,7 @@ export class RDFriend extends RDFriendVar {
 
 abstract class RDLeagueVar extends RdAsyncClientVar {
     protected GetWatchCacheNames(): readonly string[] {
-        return ['CmdRoleUnion', 'CmdTask', 'CmdUnionActivity'];
+        return ['CmdRoleUnion', 'CmdTask', 'CmdUnionActivity', 'CmdRole'];
     }
 
     protected async loadSnapshot(): Promise<boolean> {

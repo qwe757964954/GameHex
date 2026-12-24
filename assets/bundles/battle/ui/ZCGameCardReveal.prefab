@@ -179,7 +179,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "626e8e6e-7f70-4bd5-8727-523f142fe391@f9941",
+      "__uuid__": "afeb081e-5e0f-4366-8ab1-df0f143cfac5@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -724,23 +724,23 @@
       "__expectedType__": "cc.SpriteFrame"
     },
     "greenFrame": {
-      "__uuid__": "626e8e6e-7f70-4bd5-8727-523f142fe391@f9941",
+      "__uuid__": "afeb081e-5e0f-4366-8ab1-df0f143cfac5@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "blueFrame": {
-      "__uuid__": "513c7624-fa09-4186-9ab9-21e33c70cd26@f9941",
+      "__uuid__": "824cfad3-6127-4334-956b-553e580a0042@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "purpleFrame": {
-      "__uuid__": "f1bb28fa-ac4c-4bd1-a297-48f16c455e77@f9941",
+      "__uuid__": "c5ec3faa-79df-4754-8dcc-67658c5db3f0@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "goldFrame": {
-      "__uuid__": "0f3d4145-0e38-4010-9a5a-b72eb2ad483b@f9941",
+      "__uuid__": "19cbc61b-0816-49c7-aff0-b529efea5e97@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "resourceFrame": {
-      "__uuid__": "7c125611-8892-42f9-a2cf-6919ab459238@f9941",
+      "__uuid__": "6af0e299-b0f2-42b2-829e-3130a3942cba@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "luckTextGreenFrame": {

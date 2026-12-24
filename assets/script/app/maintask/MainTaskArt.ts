@@ -7,17 +7,19 @@ export const MT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     panelWindow: 'common/ui/panel/bg',
     titleWood: 'common/ui/panel/title',
     btnClose: 'common/ui/close/btn_close_red',
-    detailFrame: 'maintask/mt_detail_frame',
-    btnGo: 'maintask/mt_detail_btn',
+    detailFrame: 'common/ui/panel/chip_cream',
+    btnGo: 'common/ui/button/btn_cancel_blue',
 
     entryBg: 'maintask/mt_entry_tab',
-    entryIcon: 'maintask/mt_entry_icon',
+    entryIcon: 'main/hud/hud_task_icon',
     chest: 'maintask/mt_chest',
 });
 
 export const MT_ART_SLICED: ReadonlySet<string> = new Set<string>([
     'valueBg',
     'panelWindow',
+    'detailFrame',
+    'btnGo',
 ]);
 
 export const MT_ART_TILED: ReadonlySet<string> = new Set<string>([]);

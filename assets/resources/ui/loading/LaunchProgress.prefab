@@ -277,7 +277,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -464,
+      "y": -526,
       "z": 0
     },
     "_lrot": {
@@ -656,7 +656,7 @@
       "__uuid__": "40fce6f7-bcf8-4557-bef2-13a462f624e9@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -666,7 +666,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""
@@ -753,7 +753,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 572,
-      "height": 30
+      "height": 31
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -794,7 +794,7 @@
     "_actualFontSize": 22,
     "_fontSize": 22,
     "_fontFamily": "Microsoft YaHei",
-    "_lineHeight": 30,
+    "_lineHeight": 31,
     "_overflow": 2,
     "_enableWrapText": true,
     "_font": null,

@@ -198,6 +198,7 @@ test('RallyTeamPopup prefab 具备完整 UI 结构、资源与脚本绑定', () 
         'targetCoordLabel', 'targetStateReadyLabel', 'targetStateWaitingLabel',
     ]) assertLabelProp(table, script, prop);
     for (const prop of ['targetCoordTag', 'targetStateReadyTag', 'targetStateWaitingTag']) assertNodeProp(table, script, prop);
+    assertSpriteProp(table, script, 'targetPortrait');
     for (const prop of ['closeButton', 'startButton', 'autoJoinButton', 'inviteButton']) assertButtonProp(table, script, prop);
     assertArrayProp(table, script, 'memberRows', 4, (ref) => assert.ok(nodeAt(table, ref)));
     assertArrayProp(table, script, 'memberAvatarSprites', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
@@ -241,7 +242,7 @@ test('AutoJoinPopup prefab 具备设置/运行双态所需控件绑定', () => {
     ]) assertLabelProp(table, script, prop);
     for (const prop of ['closeButton', 'lineupButton', 'runningLineupButton', 'startButton', 'stopButton']) assertButtonProp(table, script, prop);
     for (const prop of ['countDecreaseButton', 'countIncreaseButton']) assertButtonProp(table, script, prop, false);
-    for (const prop of ['settingsRoot', 'runningRoot', 'sliderTrack', 'sliderHandle']) assertNodeProp(table, script, prop);
+    for (const prop of ['settingsRoot', 'settingsTray', 'settingsCard', 'lineupCard', 'runningRoot', 'sliderTrack', 'sliderHandle']) assertNodeProp(table, script, prop);
     assert.equal(nodeAt(table, script.settingsRoot)?._active, true, '设置态默认展示');
     assert.equal(nodeAt(table, script.runningRoot)?._active, false, '运行态默认收起');
     assertSpriteProp(table, script, 'sliderFill');
@@ -251,10 +252,10 @@ test('AutoJoinPopup prefab 具备设置/运行双态所需控件绑定', () => {
     assertArrayProp(table, script, 'typeNameLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assertArrayProp(table, script, 'typeCostLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assertArrayProp(table, script, 'typeCostIcons', 4, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'queueRows', 2, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'queueNameLabels', 2, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'queueDescLabels', 2, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'queueCountLabels', 2, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'queueRows', 4, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'queueNameLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'queueDescLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'queueCountLabels', 4, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assertFrameProp(table, script, 'checkboxUncheckedFrame');
     assertFrameProp(table, script, 'checkboxCheckedFrame');
 });
@@ -278,6 +279,8 @@ test('RallyInvitePopup prefab 具备好友列表行、滚动区域与邀请按�
     assertArrayProp(table, script, 'rowDetailLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assertArrayProp(table, script, 'rowInviteCaptions', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assertArrayProp(table, script, 'listRows', 15, (ref) => assert.ok(nodeAt(table, ref)));
+    const scroll = compAt(table, script.listScroll, 'cc.ScrollView');
+    assert.ok(scroll && compAt(table, scroll._verticalScrollBar, 'cc.ScrollBar'), '邀请列表绑定纵向滚动条');
     assertArrayProp(table, script, 'inviteButtons', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
     assertScrollList(table, script, 15, 'RallyInvitePopup');
     const firstCaption = compAt(table, script.rowInviteCaptions[0], 'cc.Label');
@@ -320,12 +323,12 @@ test('BigMapMonsterPopup prefab 具备精英野怪详情结构、奖励槽位与
     for (const prop of ['closeButton', 'rallyButton']) assertButtonProp(table, script, prop);
     for (const prop of ['portraitCard', 'coordTag']) assertNodeProp(table, script, prop);
     assertSpriteProp(table, script, 'portraitSprite');
-    assertArrayProp(table, script, 'firstKillSlots', 3, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'firstKillIcons', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
-    assertArrayProp(table, script, 'firstKillCountLabels', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'normalSlots', 3, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'normalIcons', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
-    assertArrayProp(table, script, 'normalCountLabels', 3, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'firstKillSlots', 5, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'firstKillIcons', 5, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'firstKillCountLabels', 5, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
+    assertArrayProp(table, script, 'normalSlots', 5, (ref) => assert.ok(nodeAt(table, ref)));
+    assertArrayProp(table, script, 'normalIcons', 5, (ref) => assert.ok(compAt(table, ref, 'cc.Sprite')));
+    assertArrayProp(table, script, 'normalCountLabels', 5, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
     assert.equal(compAt(table, script.titleLabel, 'cc.Label')?._string, '精英野怪');
     assert.equal(compAt(table, script.rallyLabel, 'cc.Label')?._string, '发起集结');
 });

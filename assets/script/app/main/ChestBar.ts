@@ -31,13 +31,13 @@ export class ChestBar extends Component {
     @property({ type: SpriteFrame, tooltip: '卡底·空槽（list_04）' })
     cardEmpty: SpriteFrame = null;
 
-    @property({ type: SpriteFrame, tooltip: '按钮·金色「解锁」（btn_01）' })
+    @property({ type: SpriteFrame, tooltip: '按钮·金色「解锁」（公共九宫按钮 btn_primary_yellow）' })
     btnGold: SpriteFrame = null;
 
-    @property({ type: SpriteFrame, tooltip: '按钮·蓝色「开始战斗」（btn_02）' })
+    @property({ type: SpriteFrame, tooltip: '按钮·蓝色「开始战斗」（公共九宫按钮 btn_cancel_blue）' })
     btnBlue: SpriteFrame = null;
 
-    @property({ type: SpriteFrame, tooltip: '按钮·绿色「-30分钟 / 开启」（btn_03）' })
+    @property({ type: SpriteFrame, tooltip: '按钮·绿色「-30分钟 / 开启」（公共九宫按钮 btn_secondary_green）' })
     btnGreen: SpriteFrame = null;
 
     private slots: ChestSlotView[] = [];

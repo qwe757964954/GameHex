@@ -7,7 +7,7 @@
 {"resId":7,"key":"gold","type":6,"name":"银币","quality":3,"isbig":1,"describe":"游戏的通用货币，可用于装备、技能等升级","showType":1,"icon":"图标_铜币","unenoughTips":"银币不足","access":[22,23,24],"useJump":8},
 {"resId":8,"key":"washStone","type":6,"name":"洗炼石","quality":5,"describe":"消耗一定数量的洗练石可以刷新金色及以上品质的宝石属性","showType":1,"icon":"图标_洗炼石","unenoughTips":"洗炼石不足","access":[22,23,24],"useJump":8},
 {"resId":9,"key":"end","type":6,"name":"体力","quality":3,"describe":"挑战关卡需要消耗5点体力，体力每10分钟恢复1点","showType":1,"icon":"图标_体力","unenoughTips":"体力不足","access":[22,23,24],"useJump":8},
-{"resId":10,"key":"coin","type":6,"name":"钻石","quality":5,"isbig":1,"describe":"充值获得的货币，价值连城！","showType":1,"icon":"图标_幻灵玉","unenoughTips":"钻石不足","access":[22,23,24],"useJump":8},
+{"resId":10,"key":"coin","type":6,"name":"钻石","quality":5,"isbig":1,"describe":"充值获得的货币，价值连城！","showType":1,"icon":"图标_钻石","unenoughTips":"钻石不足","access":[22,23,24],"useJump":8},
 {"resId":11,"key":"unionCoin","type":6,"name":"联盟银币","quality":5,"describe":"联盟银币","showType":1,"icon":"图标_联盟银币","unenoughTips":"联盟银币不足","access":[22,23,24],"useJump":8},
 {"resId":12,"key":"unionGold","type":6,"name":"联盟金币","quality":6,"describe":"联盟金币","showType":1,"icon":"图标_联盟金币","unenoughTips":"联盟金币不足","access":[22,23,24],"useJump":8},
 {"resId":13,"key":"unionContri","type":6,"name":"联盟贡献","quality":4,"describe":"用于联盟升级","showType":1,"icon":"图标_联盟贡献","unenoughTips":"联盟贡献不足","access":[22,23,24],"useJump":8},

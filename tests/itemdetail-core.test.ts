@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
 import {
     BASE_CARD_ITEM_IDS,
@@ -30,16 +30,11 @@ import {
 } from '../assets/script/app/itemdetail/ItemDetailTable';
 import type { IViewTypeRow } from '../assets/script/app/itemdetail/ItemDetailTable';
 import {
-    ID_ART_DIR,
-    ID_ART_NAMES,
-    ID_ART_SLICED,
-    ID_ART_TILED,
-    ID_TITLE_KEYS,
     QUALITY_FRAME_ART_DIR,
     qualityFrameArtPath,
-    titleArtPathOf,
 } from '../assets/script/app/itemdetail/ItemDetailArt';
-import { assetExists, assetPath } from './helpers/asset-paths';
+import { QUALITY_FRAME_LEVELS } from '../assets/script/app/common/QualityFrameArt';
+import { assetPath } from './helpers/asset-paths';
 
 // ============================================================
 // A. 品质 / 档位
@@ -66,16 +61,18 @@ test('A2 qualityTitleStepOf：1..7 → gray..caise，第 8 档回灰', () => {
     assert.equal(qualityTitleStepOf(0), 'gray');
 });
 
-test('A3 qualityFrameStepOf / Suffix：8 档、两位补零', () => {
-    assert.equal(QUALITY_FRAME_COUNT, 8);
+test('A3 qualityFrameStepOf / Suffix：7 档、两位补零', () => {
+    assert.equal(QUALITY_FRAME_COUNT, 7);
+    assert.equal(QUALITY_FRAME_COUNT, QUALITY_FRAME_LEVELS, '与 QualityFrameArt 的 7 档保持一致');
     assert.equal(qualityFrameStepOf(1), 1);
-    assert.equal(qualityFrameStepOf(8), 8);
-    assert.equal(qualityFrameStepOf(9), 8);
+    assert.equal(qualityFrameStepOf(7), 7);
+    assert.equal(qualityFrameStepOf(8), 7);
+    assert.equal(qualityFrameStepOf(9), 7);
     assert.equal(qualityFrameStepOf(0), 1);
     assert.equal(qualityFrameStepOf(Number.NaN), 1);
     assert.equal(qualityFrameSuffixOf(1), '01');
     assert.equal(qualityFrameSuffixOf(7), '07');
-    assert.equal(qualityFrameSuffixOf(8), '08');
+    assert.equal(qualityFrameSuffixOf(8), '07');
 });
 
 test('A4 卡牌道具底框抬一档并封顶金框', () => {
@@ -172,46 +169,14 @@ test('B4 parseViewTypeRows 剔除 resId ≤ 0 / 非对象', () => {
 // C. 美术表
 // ============================================================
 
-test('C1 每张图 .png / .png.meta 都在盘上', () => {
-    for (const [key, rel] of Object.entries(ID_ART_NAMES)) {
-        assert.ok(existsSync(assetPath(`image/${rel}.png`)), `缺图 ${key} → ${rel}.png`);
-        assert.ok(existsSync(assetPath(`image/${rel}.png.meta`)), `缺 meta ${key} → ${rel}.png.meta`);
-    }
-});
-
-test('C2 SLICED 名单与 .meta border 双向一致', () => {
-    const borderOf = (rel: string): { t: number; b: number; l: number; r: number } => {
-        const meta = JSON.parse(readFileSync(assetPath(`image/${rel}.png.meta`), 'utf8')) as {
-            subMetas: Record<string, { userData: Record<string, number> }>;
-        };
-        const data = meta.subMetas.f9941.userData;
-        return {
-            t: Number(data.borderTop ?? 0),
-            b: Number(data.borderBottom ?? 0),
-            l: Number(data.borderLeft ?? 0),
-            r: Number(data.borderRight ?? 0),
-        };
-    };
-    for (const [key, rel] of Object.entries(ID_ART_NAMES)) {
-        const b = borderOf(rel);
-        const hasBorder = b.t + b.b + b.l + b.r > 0;
-        assert.equal(ID_ART_SLICED.has(key), hasBorder, `${key} (${rel}) SLICED 名单与 border 不一致`);
-    }
-    for (const key of ID_ART_SLICED) assert.ok(key in ID_ART_NAMES, `ID_ART_SLICED 引用了不存在的 key ${key}`);
-});
-
-test('C3 缎带 key ↔ steps 1:1；品质框 8 档齐全', () => {
-    assert.equal(ID_TITLE_KEYS.length, TITLE_ART_STEPS.length);
-    for (let i = 0; i < TITLE_ART_STEPS.length; i += 1) {
-        assert.equal(titleArtPathOf(TITLE_ART_STEPS[i]), ID_ART_NAMES[ID_TITLE_KEYS[i]]);
-    }
-    assert.equal(titleArtPathOf('不存在'), ID_ART_NAMES.titleGray);
-    assert.equal(ID_ART_DIR, 'itemdetail');
-    assert.equal(QUALITY_FRAME_ART_DIR, 'common');
-    assert.equal(ID_ART_TILED.size, 0);
-
+test('C1 品质框 7 档齐全（统一复用 frame/common_img_pzk_0N）', () => {
+    assert.equal(QUALITY_FRAME_ART_DIR, 'frame');
     for (let quality = 1; quality <= QUALITY_FRAME_COUNT; quality += 1) {
         const rel = qualityFrameArtPath(qualityFrameSuffixOf(quality));
         assert.ok(existsSync(assetPath(`image/${rel}.png`)), `缺品质框图 ${rel}.png`);
     }
+    assert.equal(qualityFrameArtPath('01'), 'frame/common_img_pzk_05', '普通灰白复用 pzk_05');
+    assert.equal(qualityFrameArtPath('04'), 'frame/common_img_pzk_02', '史诗紫复用 pzk_02');
+    assert.equal(qualityFrameArtPath('07'), 'frame/common_img_pzk_07', '第 7 档彩复用 pzk_07');
+    assert.equal(qualityFrameArtPath('08'), 'frame/common_img_pzk_07', '越界档位回落到第 7 档，不再有 common/cu_quality_08');
 });

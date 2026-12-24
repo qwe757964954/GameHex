@@ -43,6 +43,20 @@ export class MainTabController<T> extends ControllerBase {
         this.listen(MainTabEvent.Select, this.onSelect);
     }
 
+    suspendForBattle(discardPages: boolean): void {
+        EventMgr.instance.offTarget(this);
+        if (!discardPages) return;
+        this.pageScope?.dispose();
+        this.territoryScope?.dispose();
+        this.pageScope = null;
+        this.territoryScope = null;
+        this.model.commit(-1);
+    }
+
+    resumeAfterBattle(): void {
+        this.start();
+    }
+
     applyFeatureLocks(locks: ReadonlyMap<number, FeatureLockState>): void {
         if (this.isDisposed) return;
         this.model.setFeatureLocks(locks);
@@ -157,6 +171,10 @@ export class MainTabController<T> extends ControllerBase {
     worldClosed(): void {
         if (this.isDisposed || !this.snapshot.worldVisible) return;
         this.model.showWorld(false);
+        if (this.snapshot.currentTab === -1) {
+            void this.switchTab(MainTab.Territory);
+            return;
+        }
         this.emitOutput({ kind: MainTabOutput.RenderNav, tab: this.snapshot.currentTab });
         if (this.snapshot.loadingTab === -1) this.options.warmup.settled();
     }

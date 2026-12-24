@@ -6,16 +6,8 @@ import ts from 'typescript';
 import { getGuidePortraitAsset, getGuidePortraitSide } from '../assets/script/app/guide/model/GuideDialogConfig';
 import { fitGuidePortrait } from '../assets/script/app/guide/model/GuidePresentation';
 
-// 执行真实显隐与实例化方法，保留父节点失活会隐藏骨骼子节点的引擎语义。
-const source = ts.createSourceFile('GuideDialogView.ts', readFileSync(
-    'assets/script/app/guide/ui/GuideDialogView.ts', 'utf8'), ts.ScriptTarget.Latest, true);
-const view = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'GuideDialogView') as ts.ClassDeclaration;
-// 第 25 条起 `placePortrait` 把横竖公式拆成了 `portraitFoot` / `portraitDropX`（避让判据复用它们），
-// 一起搬进沙箱，否则 `applyPortrait` 里那次摆放会打空。
-const methods = view.members.filter(node => ts.isMethodDeclaration(node)
-    && ['applyPortrait', 'hidePortrait', 'ensureNpc', 'fitNpc', 'setNodeSize', 'placePortrait',
-        'placeSpeakerName', 'portraitFoot', 'portraitDropX', 'dialogTopY', 'portraitBoxWidth']
-        .includes(node.name.getText(source)));
+// 执行真实 GuidePortraitPresenter（隔离引擎依赖），保留父节点失活会隐藏骨骼子节点的语义。
+const presenterSource = readFileSync('assets/script/app/guide/ui/GuidePortraitPresenter.ts', 'utf8');
 
 class PortraitNode {
     active = true;
@@ -43,12 +35,8 @@ class PortraitNode {
 }
 
 function fixture() {
-    const exports: { PortraitView?: new () => {
-        applyPortrait(speaker: string): void;
-        hidePortrait(): void;
-    } } = {};
+    const exports: Record<string, any> = {};
     let instances = 0;
-    // 2026-12-22：所有真实说话人都改为静图；骨骼路径保留能力，用合成说话人「骨骼陪练」继续覆盖。
     const SYNTHETIC = {
         骨骼陪练: { kind: 'prefab', asset: 'skel/豌豆射手/豌豆射手', side: -1 },
     } as const;
@@ -58,51 +46,82 @@ function fixture() {
     const sideOf = (speaker: string) => (Object.prototype.hasOwnProperty.call(SYNTHETIC, speaker)
         ? SYNTHETIC[speaker as keyof typeof SYNTHETIC].side
         : getGuidePortraitSide(speaker));
-    runInNewContext(ts.transpileModule(`exports.PortraitView = class { ${methods.map(node => node.getText(source)).join('\n')} };`, {
+    runInNewContext(ts.transpileModule(presenterSource, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-    }).outputText, { exports, console, getGuidePortraitAsset: portraitOf, getGuidePortraitSide: sideOf,
-        PORTRAIT_DIALOG_GAP: 48,
-        fitGuidePortrait, PORTRAIT_MAX_WIDTH_RATIO: 0.4, PORTRAIT_BOX_WIDTH_RATIO: 149 / 720, PORTRAIT_SINK_RATIO: 0.25, PORTRAIT_SIDE_INSET: 0, PORTRAIT_DEFAULT_SIDE: -1,
-        GUIDE_PORTRAIT_SPINE_NODE_NAME: 'spine',
-        UITransform: class {}, Sprite: { SizeMode: { CUSTOM: 0 } },
-        instantiate: () => {
-            instances++;
-            const node = new PortraitNode();
-            node.transform.width = 942;
-            node.transform.height = 769;
-            // 真实骨骼：`skel/豌豆射手` 的根节点 + 固定子节点 spine（绑定框 654×916）。
-            const visual = new PortraitNode();
-            visual.name = 'spine';
-            visual.transform.width = 654;
-            visual.transform.height = 916;
-            visual.transform.anchorY = 0.028;
-            node.addChild(visual);
-            return node;
+    }).outputText, {
+        exports,
+        console,
+        require: (path: string) => {
+            if (path === 'cc') {
+                return {
+                    UITransform: class {},
+                    Sprite: { SizeMode: { CUSTOM: 0 } },
+                    instantiate: () => {
+                        instances++;
+                        const node = new PortraitNode();
+                        node.transform.width = 942;
+                        node.transform.height = 769;
+                        const visual = new PortraitNode();
+                        visual.name = 'spine';
+                        visual.transform.width = 654;
+                        visual.transform.height = 916;
+                        visual.transform.anchorY = 0.028;
+                        node.addChild(visual);
+                        return node;
+                    },
+                };
+            }
+            if (path.endsWith('GuideDialogConfig')) {
+                return { getGuidePortraitAsset: portraitOf, getGuidePortraitSide: sideOf };
+            }
+            if (path.endsWith('GuidePresentation')) {
+                return { fitGuidePortrait, PORTRAIT_BOX_WIDTH_RATIO: 149 / 720 };
+            }
+            throw new Error(`Unexpected import: ${path}`);
         },
     });
     const node = new PortraitNode();
     const sprite = { node, enabled: true, spriteFrame: null, sizeMode: 0 };
-    // 名字底板 / 名字文本（`DialogBox/NamePlate` / `NameLab`）：prefab 里两个节点同坐标。
     const plateNode = new PortraitNode();
     plateNode.setPosition(-220, 75);
     const labelNode = new PortraitNode();
     labelNode.setPosition(-220, 75);
     const frames = new Map<string, object>([
-        ['image/guide/guide_heroine', { originalSize: { width: 413, height: 917 } }],
-        ['image/guide/guide_hero', { originalSize: { width: 434, height: 882 } }],
-        ['image/guide/guide_basketball', { originalSize: { width: 792, height: 1192 } }],
+        ['image/guide/guide_heroine', { originalSize: { width: 189, height: 419 } }],
+        ['image/guide/guide_hero', { originalSize: { width: 206, height: 419 } }],
+        ['image/guide/guide_basketball', { originalSize: { width: 149, height: 224 } }],
         ['skel/豌豆射手/豌豆射手', { name: '豌豆射手' }],
     ]);
-    const host = Object.assign(new exports.PortraitView(), {
-        portraitNode: node, portraitSprite: sprite, portraitTransform: node.transform, frames, npcNode: null as PortraitNode | null,
-        currentMaskType: 'full', focusKey: '', portraitHeight: 700,
-        portraitSide: -1 as 1 | -1, portraitHomeSide: -1 as 1 | -1,
-        portraitShown: false, portraitSuppressed: false,
-        hostTransform: { width: 720, height: 1560 }, dialogWidget: { bottom: 168 }, dialogTransform: { width: 660, height: 184 },
+    const nodes = {
+        portraitNode: node,
+        portraitSprite: sprite,
+        portraitTransform: node.transform,
+        hostTransform: { width: 720, height: 1560 },
+        dialogWidget: { bottom: 168 },
+        dialogTransform: { width: 660, height: 184 },
         namePlateTransform: { width: 200, height: 54, anchorY: 0.5, node: plateNode },
         nameLabelNode: labelNode,
-        namePlateHomeX: 220, namePlateHomeY: 75, nameLabelHomeX: 220, nameLabelHomeY: 75,
-    });
+        portraitHeight: 700,
+    };
+    const presenter = new exports.GuidePortraitPresenter(nodes) as Record<string, any>;
+    presenter.captureNameHomePositions();
+    const host = {
+        get portraitDisplayWidth(): number { return presenter.portraitDisplayWidth; },
+        get portraitDisplayHeight(): number { return presenter.portraitDisplayHeight; },
+        get portraitHomeSide(): 1 | -1 { return presenter.portraitHomeSide; },
+        get portraitSide(): 1 | -1 { return presenter.portraitSide; },
+        set portraitSide(value: 1 | -1) { presenter.side = value; },
+        get npcNode(): PortraitNode | null { return presenter.spineNode; },
+        get portraitHeight(): number { return nodes.portraitHeight; },
+        set portraitHeight(value: number) { nodes.portraitHeight = value; },
+        hostTransform: nodes.hostTransform,
+        dialogWidget: nodes.dialogWidget,
+        currentMaskType: 'full',
+        focusKey: '',
+        applyPortrait: (speaker: string) => presenter.applyPortrait(speaker, frames),
+        hidePortrait: () => presenter.hidePortrait(),
+        placePortrait: () => presenter.placePortrait(),
+    };
     return { host, node, sprite, frames, plate: plateNode, label: labelNode, instances: () => instances };
 }
 
@@ -115,8 +134,8 @@ test('男女主半身像放大 1.8 倍且图片中心（腰部）对齐对话框
             const dialogTop = -height / 2 + bottom + 184;
             // 男女主：半身像统一 1.8 倍，腰线（图片纵向中心）压在对话框上边沿。
             for (const [speaker, side, rawW, rawH] of [
-                ['埃莉斯', -1, 413, 917],
-                ['冒险家', 1, 434, 882],
+                ['埃莉斯', -1, 189, 419],
+                ['冒险家', 1, 206, 419],
             ] as const) {
                 f.host.applyPortrait(speaker);
                 const base = fitGuidePortrait(rawW, rawH, 720 * (149 / 720), 700);
@@ -201,7 +220,7 @@ test('hole 步也站着（挡不挡孔交给避让判据），缺资源仍不留
 test('骨骼与静图来回切时按当前宿主宽度重算实际节点尺寸', () => {
     const f = fixture();
     const bone = fitGuidePortrait(654, 916, 720 * (149 / 720), 700);
-    const stillBase = fitGuidePortrait(413, 917, 720 * (149 / 720), 700);
+    const stillBase = fitGuidePortrait(189, 419, 720 * (149 / 720), 700);
     const still = { width: stillBase.width * 1.8, height: stillBase.height * 1.8 };
     f.host.applyPortrait('骨骼陪练');
     assert.ok(Math.abs(f.host.npcNode.scale * 916 - bone.height) < 1e-9);

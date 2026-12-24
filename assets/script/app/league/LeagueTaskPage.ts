@@ -3,14 +3,15 @@ import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompleti
 
 import { _decorator, Button, Label, Node, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
+import { RewardItemView } from '../common/RewardItemView';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { LEAGUE_ART_ROOT } from '../ArtPaths';
-import { leagueTaskBoxArt } from './LeagueArt';
+import { leagueTaskBoxArt, leagueTaskSlotFramePath } from './LeagueArt';
 import { LeagueTaskBox } from './LeagueTaskBox';
-import { LeagueTaskRow } from './LeagueTaskRow';
+import { LeagueTaskRow, LEAGUE_TASK_REWARD_COUNT_PREFIX } from './LeagueTaskRow';
 import { settleLeagueWrite } from './LeagueWriteFlow';
 import {
     leagueRepository,
@@ -19,8 +20,6 @@ import {
     type ILeagueTaskSnapshot,
     type LeagueRequestResult,
 } from './LeagueRepository';
-import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
-import { LeagueRewardSlot } from './LeagueRewardSlot';
 import { requestMainJump } from '../main/MainJump';
 import { playLeagueAd } from './LeagueAd';
 import { LeagueTaskBoxState, type ILeagueTaskBoxView, type ILeagueTaskRowView } from './LeagueTable';
@@ -28,7 +27,8 @@ import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
-const TASK_PROGRESS_FULL_WIDTH = 441;
+/** 顶部里程碑进度满宽（轨道 480 − 左右各 4 内边距）。 */
+const TASK_PROGRESS_FULL_WIDTH = 472;
 
 const TASK_BOX_REWARD_GAP = 105;
 
@@ -44,16 +44,16 @@ export class LeagueTaskPage extends PopupBase {
     @property({ type: VirtualScrollView, tooltip: 'TaskListView：任务列表（虚拟列表 + Mask）' })
     taskList: VirtualScrollView = null!;
 
-    @property({ type: Sprite, tooltip: 'TaskProgress/ProgressFill：顶部进度填充' })
+    @property({ type: Sprite, tooltip: 'MilestonePanel/MilestoneTrack/MilestoneFill：顶部里程碑进度填充' })
     progressFill: Sprite = null!;
 
-    @property({ type: Label, tooltip: 'TaskProgress/ProgressLabel：顶部进度文案（老端恒置空）' })
-    progressLabel: Label = null!;
-
-    @property({ type: Label, tooltip: 'lab_count：已领奖任务数' })
+    @property({ type: Label, tooltip: 'MilestonePanel/Badge/CountLabel：已领奖任务数' })
     countLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'lab_jump：看广告跳过次数（广告未接入 ⇒ 整行隐藏）' })
+    @property({ type: Node, tooltip: 'AdNotice：看广告跳过次数的整行胶囊（广告未接入 ⇒ 整行隐藏）' })
+    adNotice: Node = null!;
+
+    @property({ type: Label, tooltip: 'AdNotice/AdLabel：看广告跳过次数文案' })
     adLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'Box1：第 1 个宝箱（FGUI `box_3`，里程碑取自表）' })
@@ -65,18 +65,16 @@ export class LeagueTaskPage extends PopupBase {
     @property({ type: Node, tooltip: 'Box3：第 3 个宝箱（FGUI `box_8`）' })
     box3: Node = null;
 
-    @property({ type: Node, tooltip: 'reward：宝箱奖励浮框（默认隐藏）' })
+    @property({ type: Node, tooltip: 'Reward：宝箱奖励浮框（默认隐藏）' })
     rewardNode: Node = null!;
 
-    @property({ type: LeagueRewardSlot, tooltip: 'reward/com_goods：浮框里的奖励格' })
-    rewardSlot: LeagueRewardSlot = null!;
+    @property({ type: Node, tooltip: 'Reward/RewardItem：浮框里的公共 RewardItem.prefab 实例' })
+    rewardItem: Node = null!;
 
-    @property({ type: Node, tooltip: 'reward/clickNode：点任意处关掉浮框' })
+    @property({ type: Node, tooltip: 'Reward/ClickClose：点任意处关掉浮框' })
     rewardClose: Node = null!;
 
     private rows: ILeagueTaskRowView[] = [];
-
-    private art: ILeagueRewardArt | null = null;
 
     private boxFrames: ReadonlyMap<string, SpriteFrame | null> = new Map();
 
@@ -131,37 +129,23 @@ export class LeagueTaskPage extends PopupBase {
         if (!this.alive || revision !== this.revision) return;
 
         const rows = snapshot.rows.slice();
-        const art = await this.loadArtFrames(snapshot);
-        if (!this.alive || revision !== this.revision) return;
-
         const boxFrames = await this.loadBoxFrames();
         if (!this.alive || revision !== this.revision) return;
 
         this.snapshot = snapshot;
         this.rows = rows;
-        this.art = art;
         this.boxFrames = boxFrames;
         this.present();
     }
 
-    private async loadArtFrames(snapshot: ILeagueTaskSnapshot): Promise<ILeagueRewardArt> {
-        const resIds = new Set<number>();
-        for (const row of snapshot.rows) {
-            for (const reward of row.rewards) if (reward) resIds.add(reward.resId);
-        }
-        for (const box of snapshot.boxes) {
-            const reward = box.rewards[0];
-            if (reward) resIds.add(reward.resId);
-        }
-        return loadLeagueRewardArt(resIds, snapshot.items, snapshot.resources);
-    }
-
     private async loadBoxFrames(): Promise<ReadonlyMap<string, SpriteFrame | null>> {
-        const states = [LeagueTaskBoxState.Locked, LeagueTaskBoxState.CanReward, LeagueTaskBoxState.Rewarded] as const;
-        const entries = await Promise.all(states.map(async (state) => {
-            const art = leagueTaskBoxArt(state);
-            return [state, await loadArt(art, LEAGUE_ART_ROOT)] as const;
-        }));
+        const entries: [string, SpriteFrame | null][] = [];
+        for (let tier = 0; tier < TASK_BOX_SLOTS; tier += 1) {
+            for (const state of [LeagueTaskBoxState.CanReward, LeagueTaskBoxState.Rewarded] as const) {
+                const art = leagueTaskBoxArt(state, tier);
+                entries.push([art, await loadArt(art, LEAGUE_ART_ROOT)]);
+            }
+        }
         return new Map(entries);
     }
 
@@ -188,14 +172,20 @@ export class LeagueTaskPage extends PopupBase {
         }
         node.active = true;
         const snapshot = this.snapshot;
-        row.render(view, this.art, snapshot ? snapshot.showAd : false);
+        row.render(view, snapshot ? snapshot.showAd : false, (resId) => this.slotFramePathOf(resId));
         row.onGet = (current) => void this.claim(current);
         row.onGo = (current) => this.jump(current);
         row.onAdv = (current) => void this.watchAd(current);
     }
 
+    /** 奖励格品质框：与商店共用 `alliance_shop_slot_frame_*`（1 浅紫蓝 / 3 蓝 / 4 紫 / 5 金）。 */
+    private slotFramePathOf(resId: number): string | undefined {
+        const snapshot = this.snapshot;
+        const info = snapshot ? snapshot.items.get(resId) ?? snapshot.resources.get(resId) ?? null : null;
+        return info ? leagueTaskSlotFramePath(info.quality) : undefined;
+    }
+
     private applyProgress(value: number, max: number): void {
-        this.progressLabel.string = '';
         const uit = this.progressFill.node.getComponent(UITransform);
         const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
         uit.setContentSize(Math.max(TASK_PROGRESS_FULL_WIDTH * ratio, 1), uit.contentSize.height);
@@ -203,7 +193,7 @@ export class LeagueTaskPage extends PopupBase {
 
     private applyAdLabel(snapshot: ILeagueTaskSnapshot): void {
         const available = snapshot.adAvailable;
-        this.adLabel.node.active = available;
+        this.adNotice.active = available;
         if (!available) return;
         this.adLabel.string = fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, snapshot.adRest, snapshot.adLimit);
     }
@@ -219,7 +209,7 @@ export class LeagueTaskPage extends PopupBase {
                 node.active = false;
                 continue;
             }
-            box.render(view, this.boxFrames.get(view.state) ?? null);
+            box.render(view, this.boxFrames.get(leagueTaskBoxArt(view.state, i)) ?? null);
         }
         if (snapshot.boxes.length > TASK_BOX_SLOTS) {
             console.warn(`[LeagueTask] taskUnionProgress 有 ${snapshot.boxes.length} 行，面板只显示前 ${TASK_BOX_SLOTS} 个`);
@@ -272,9 +262,17 @@ export class LeagueTaskPage extends PopupBase {
             const p = box.position;
             this.rewardNode.setPosition(new Vec3(p.x, p.y + TASK_BOX_REWARD_GAP, p.z));
         }
-        const frames = this.art ? this.art.framesOf(reward.resId) : { frame: null, icon: null };
-        this.rewardSlot.node.active = true;
-        this.rewardSlot.render(frames.frame, frames.icon, reward.number, true);
+        const item = this.rewardItem ? this.rewardItem.getComponent(RewardItemView) : null;
+        this.rewardItem.active = true;
+        if (item) {
+            const amount = Number.isFinite(reward.number) ? Math.trunc(reward.number) : 0;
+            item.render({
+                resId: reward.resId,
+                amount,
+                amountText: amount > 0 ? `${LEAGUE_TASK_REWARD_COUNT_PREFIX}${amount}` : '',
+                framePath: this.slotFramePathOf(reward.resId),
+            });
+        }
         this.rewardNode.active = true;
     }
 

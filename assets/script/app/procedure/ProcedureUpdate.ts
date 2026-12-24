@@ -226,7 +226,7 @@ export class ProcedureUpdate extends ProcedureBase {
         const percent = progress.percent ?? progress.percentByFile ?? 0;
         const files = progress.totalFiles ? `（${progress.downloadedFiles ?? 0}/${progress.totalFiles} 文件）` : '';
         const bytes = formatBytes(progress.downloadedBytes, progress.totalBytes);
-        this.setStatus(`正在下载资源更新 ${Math.round(percent)}%${files}${bytes}`);
+        this.setStatus(`正在下载资源更新${Math.round(percent)}%${files}${bytes}`);
         this.launchUI?.setProgress((percent / 100) * LAUNCH_UPDATE_WEIGHT);
     }
 

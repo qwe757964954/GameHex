@@ -3055,7 +3055,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "34749ccd-f624-4b0c-bc0d-3f9c617af574@f9941",
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -3068,7 +3068,7 @@
     },
     "_fillStart": 0,
     "_fillRange": 0,
-    "_isTrimmedMode": true,
+    "_isTrimmedMode": false,
     "_useGrayscale": false,
     "_atlas": null,
     "_id": ""

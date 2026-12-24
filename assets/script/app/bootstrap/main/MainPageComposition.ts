@@ -7,7 +7,13 @@ import { FW } from '../../../framework/FW';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import type { IPopupOpenParams } from '../../../framework/ui/PopupDef';
 import { AdventureEvent } from '../../adventure/application/AdventureEvents';
+import {
+    featureUrlForItemBattleType,
+    itemBattleTypeForFeatureUrl,
+    type ItemBattleType,
+} from '../../adventure/model/ItemBattleModel';
 import { AdventurePage } from '../../adventure/view/AdventurePage';
+import { ItemBattlePage, type IItemBattleOpenParams } from '../../adventure/view/ItemBattlePage';
 import { FundController } from '../../fund/FundController';
 import { planFeatureLockRefresh } from '../../main/FeatureLockRefresh';
 import { StaminaHarvestPage } from '../../adventure/view/StaminaHarvestPage';
@@ -37,7 +43,8 @@ import {
     type EntranceVisibleRow,
 } from '../../main/MainEntranceVisible';
 import { ZCEntranceConditionType } from '../../generated/refGen/ZCConfigEnums';
-import { featureLevelStageLookup, featurePlayerState, queryChapterEntryVisibleSync, queryFeatureLocksSync, queryFeatureLockSync } from '../../main/MainFeatureAccess';
+import { featureLevelStageLookup, featurePlayerState, queryChapterEntryVisibleSync, queryFeatureLocksSync, queryFeatureLockSync, queryFundEntryVisibleSync } from '../../main/MainFeatureAccess';
+import { isFundEntryVisible } from '../../main/FundEntryGate';
 import { findOpenRowByUrl, formatStageLevelTip, resolveFeatureLock, type FeatureLockState, type FeatureOpenRow } from '../../main/FeatureUnlock';
 import { ADVENTURE_CARD_FEATURE_URLS, FEATURE_LOCKED_TIP, FEATURE_URL, ROLE_NAV_FEATURE_URL } from '../../main/MainFeatureKeys';
 import { MainPage } from '../../main/MainPage';
@@ -72,6 +79,7 @@ import { storeAction } from '../../store/StoreActions';
 import { StoreController } from '../../store/StoreController';
 import { StoreEvent, type StoreOutputEvent, StoreOutput } from '../../store/StoreEvents';
 import { StorePage } from '../../store/StorePage';
+import type { ITerritoryMapCamera } from '../../territory/model/TerritoryMapZoom';
 import { TerritoryEntry } from '../../territory/application/TerritoryEntry';
 import { TerritoryViewEvent, TerritoryCellEvent } from '../../territory/application/TerritoryEvents';
 import { TowerPage } from '../../tower/TowerPage';
@@ -88,7 +96,10 @@ export class MainPageComposition extends ControllerBase {
     private lockRefreshAt = 0;
     /** 节流窗口内已排过一次尾部补拍（合并多次 `Render` 用）。 */
     private lockRefreshPending = false;
+    /** open 表缓存未热时只补读一次配置（成长基金入口）。 */
+    private fundEntryRefreshPending = false;
     private territoryView: MainTerritoryMap | null = null;
+    private territoryEntry: TerritoryEntry | null = null;
     private chestController: MainChestController | null = null;
     private mainPageView: MainPage | null = null;
     private cardController: CardLineupController | null = null;
@@ -124,6 +135,25 @@ export class MainPageComposition extends ControllerBase {
         this.chestController?.suspend();
         this.mainPageView?.suspendForTabSwitch();
         this.territoryView?.suspendForTabSwitch();
+    }
+
+    suspendForBattle(): boolean {
+        if (!this.territoryEntry?.suspendForBattle()) return false;
+        this.suspendTerritory();
+        return true;
+    }
+
+    resumeAfterBattle(chapterId?: number, cellId?: number, camera?: ITerritoryMapCamera): void {
+        this.territoryView?.resumeFromBattle(chapterId, cellId, camera);
+        this.chestController?.resume();
+        this.mainPageView?.resumeFromTabSwitch();
+        this.territoryEntry?.resumeAfterBattle();
+        this.refreshTerritoryChapterEntry();
+    }
+
+    /** 组合层注入「引导对话是否占屏」查询（低优先级奖励飞行据此让路）。 */
+    setGuideDialogActiveProvider(provider: (() => boolean) | null): void {
+        this.territoryView?.setGuideDialogActiveProvider(provider);
     }
 
     /** 切回领地页时恢复显示：同步刷新缓存数据与开放闸门，不重发列表/地图请求。 */
@@ -168,6 +198,7 @@ export class MainPageComposition extends ControllerBase {
         if (main) {
             this.registerController(new FundController(this.context));
             main.initialize(this.resources);
+            this.refreshFundEntryVisible();
             this.chestController = new MainChestController(this.context, main);
             this.registerController(this.chestController);
             main.setDropFxHost(this.requestOwner?.hudTerritoryRefs?.rewardFxRoot ?? null);
@@ -245,13 +276,31 @@ export class MainPageComposition extends ControllerBase {
             FW.showTip(lock.tip || FEATURE_LOCKED_TIP);
             return;
         }
-        if (feature === FEATURE_URL.Stamina) this.openPopup(StaminaHarvestPage);
-        else if (feature === FEATURE_URL.Ranked) this.openPopup(RankMatchPage);
-        else FW.showTip(MAIN_JUMP_TEXTS.unavailable);
+        if (feature === FEATURE_URL.Stamina) {
+            this.openPopup(StaminaHarvestPage);
+            return;
+        }
+        if (feature === FEATURE_URL.Ranked) {
+            this.openPopup(RankMatchPage);
+            return;
+        }
+        const itemBattleType = itemBattleTypeForFeatureUrl(feature);
+        if (itemBattleType !== null) {
+            this.openPopup(ItemBattlePage, { userData: { type: itemBattleType } satisfies IItemBattleOpenParams });
+            return;
+        }
+        FW.showTip(MAIN_JUMP_TEXTS.unavailable);
     }
 
     reopenRankMatch(): void {
         if (this.root.getComponent(AdventurePage)) this.onAdventureEntry(FEATURE_URL.Ranked);
+    }
+
+    reopenItemBattle(type: ItemBattleType): void {
+        const featureUrl = featureUrlForItemBattleType(type);
+        if (featureUrl && this.root.getComponent(AdventurePage)) {
+            this.onAdventureEntry(featureUrl);
+        }
     }
 
     private registerController(controller: { start(): void; dispose(): void }): void {
@@ -344,11 +393,45 @@ export class MainPageComposition extends ControllerBase {
      * 让页面保持上一份值 —— 别把"表没读到"当成"未解锁"把入口藏了。
      */
     private refreshTerritoryChapterEntry(): void {
+        this.refreshFundEntryVisible();
         const territory = this.territoryView;
         if (!territory) return;
         const visible = queryChapterEntryVisibleSync();
         if (visible === null) return;
         territory.setChapterEntryVisible(visible);
+        this.mainPageView?.setChapterEntryVisible(visible);
+    }
+
+    /**
+     * 成长基金入口显示闸（open 表 refId=714：通过第 1 章格子 252 才出现）。
+     *
+     * 与章节入口同口径：同步判、表没热不推（保持上一份值 / prefab 默认），
+     * 另补一次异步读表避免首屏表冷时漏判。
+     */
+    private refreshFundEntryVisible(): void {
+        const visible = queryFundEntryVisibleSync();
+        if (visible !== null) {
+            this.mainPageView?.setFundEntryVisible(visible);
+            return;
+        }
+        void this.refreshFundEntryVisibleFromConfig();
+    }
+
+    private async refreshFundEntryVisibleFromConfig(): Promise<void> {
+        const main = this.mainPageView;
+        if (!main || this.fundEntryRefreshPending) return;
+        this.fundEntryRefreshPending = true;
+        let rows: readonly FeatureOpenRow[] | null = null;
+        try {
+            rows = (await this.context.configs.getTable<FeatureOpenRow>(OPEN_TABLE)) ?? null;
+        } catch (error) {
+            console.warn('[MainPageComposition] 读 open 表失败，成长基金入口显隐不更新', error);
+            return;
+        } finally {
+            this.fundEntryRefreshPending = false;
+        }
+        if (this.isDisposed || this.mainPageView !== main || !rows) return;
+        main.setFundEntryVisible(isFundEntryVisible(rows, featurePlayerState()));
     }
 
     /**
@@ -402,6 +485,7 @@ export class MainPageComposition extends ControllerBase {
         this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
         this.listen(TerritoryViewEvent.Render, this.onTerritoryRenderForLocks);
         const entry = this.createTerritoryEntry(territory);
+        this.territoryEntry = entry;
         this.registerController(entry);
         territory.initialize(entry.resources, entry.saveOwner);
         // 起始格「章节」气泡：没激活 1-9 之前不出现、也点不开章节弹窗（open 表 refId=712）。
@@ -762,6 +846,7 @@ export class MainPageComposition extends ControllerBase {
         this.chestController = null;
         this.mainPageView = null;
         this.territoryView = null;
+        this.territoryEntry = null;
         super.dispose();
     }
 }

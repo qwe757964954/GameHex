@@ -1,9 +1,22 @@
 import { GuideRequireAction } from './GuideStepConfig';
 
-export function guideHintMotion(startedAt: number, now: number): { hintScale: number; handLift: number; ringAlpha: number } {
+export interface IGuideHintMotion {
+    hintScale: number;
+    handLift: number;
+    ringAlpha: number;
+}
+
+export function sampleGuideHintMotion(startedAt: number, now: number, out: IGuideHintMotion): IGuideHintMotion {
     const seconds = Math.max(0, now - startedAt) / 1000;
     const wave = (1 - Math.cos(seconds * Math.PI * 2 / 1.2)) / 2;
-    return { hintScale: 1 + 0.025 * wave, handLift: 7 * wave, ringAlpha: 0.55 + 0.45 * wave };
+    out.hintScale = 1 + 0.025 * wave;
+    out.handLift = 7 * wave;
+    out.ringAlpha = 0.55 + 0.45 * wave;
+    return out;
+}
+
+export function guideHintMotion(startedAt: number, now: number): { hintScale: number; handLift: number; ringAlpha: number } {
+    return sampleGuideHintMotion(startedAt, now, { hintScale: 1, handLift: 0, ringAlpha: 0.55 });
 }
 
 export const PINCH_HINT_PHASE_SECONDS = 2;
@@ -12,21 +25,26 @@ const PINCH_GAP_NEAR = 34;
 const PINCH_GAP_FAR = 96;
 
 export interface IGuidePinchMotion {
-    readonly gap: number;
-    readonly zoomIn: boolean;
-    readonly alpha: number;
+    gap: number;
+    zoomIn: boolean;
+    alpha: number;
 }
 
-export function pinchHintMotion(startedAt: number, now: number): IGuidePinchMotion {
+export function samplePinchHintMotion(startedAt: number, now: number, out: IGuidePinchMotion): IGuidePinchMotion {
     const seconds = Math.max(0, now - startedAt) / 1000;
     const phaseTime = seconds % (PINCH_HINT_PHASE_SECONDS * 2);
     const local = (phaseTime % PINCH_HINT_PHASE_SECONDS) / PINCH_HINT_PHASE_SECONDS;
     const zoomIn = phaseTime < PINCH_HINT_PHASE_SECONDS;
     const eased = (1 - Math.cos(local * Math.PI)) / 2;
     const span = PINCH_GAP_FAR - PINCH_GAP_NEAR;
-    const gap = zoomIn ? PINCH_GAP_NEAR + span * eased : PINCH_GAP_FAR - span * eased;
-    const edge = Math.min(local, 1 - local) / 0.12;
-    return { gap, zoomIn, alpha: 0.35 + 0.65 * Math.min(1, edge) };
+    out.gap = zoomIn ? PINCH_GAP_NEAR + span * eased : PINCH_GAP_FAR - span * eased;
+    out.zoomIn = zoomIn;
+    out.alpha = 0.35 + 0.65 * Math.min(1, Math.min(local, 1 - local) / 0.12);
+    return out;
+}
+
+export function pinchHintMotion(startedAt: number, now: number): IGuidePinchMotion {
+    return samplePinchHintMotion(startedAt, now, { gap: PINCH_GAP_NEAR, zoomIn: true, alpha: 0.35 });
 }
 
 export interface IGuideFocusRect {

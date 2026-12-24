@@ -30,8 +30,16 @@ import {
 import { isTerritoryRescueBubbleOnlyRule, type ITerritoryChestRescueRule } from '../model/TerritoryChestRescueConfig';
 import { buildTerritoryBonusCards, type ITerritoryBonusCard } from '../model/TerritoryBonusCard';
 import { buildTerritoryOpenedProgress, type ITerritoryOpenedProgress } from '../model/TerritoryOpenedProgress';
+import {
+    buildTerritoryChapterCollectProgress,
+    type IChapterCollectProgressState,
+} from '../model/TerritoryChapterCollectProgress';
 import { territoryMainRoadCells } from '../model/TerritoryMainRoad';
-import { territoryStageRewardCells, type ITerritoryStageRewardCell } from '../model/TerritoryStageReward';
+import {
+    territoryStageDisplayCells,
+    type ITerritoryStageBuildingCell,
+    type ITerritoryStageRewardCell,
+} from '../model/TerritoryStageReward';
 import type { ITerritoryViewState } from './TerritoryModel';
 
 const EMPTY_STAGE_BY_CELL: ReadonlyMap<number, TerritoryCampaignStage> = new Map();
@@ -39,7 +47,7 @@ const EMPTY_STAGE_BY_CELL: ReadonlyMap<number, TerritoryCampaignStage> = new Map
 export type ITerritoryProgressView = Pick<TerritoryProgress,
     'isCellUnlocked' | 'isOwned' | 'isAreaPassed' | 'isDisabled' | 'explorationAt' | 'checkUnlock'
     | 'prerequisiteBlockers'
-    | 'isPrerequisitePending'>;
+    | 'isPrerequisitePending'> & { readonly serverPassedCellCount?: number };
 export enum TERRITORY_STATION_STATE {
     Owned = 'owned',
     Exploring = 'exploring',
@@ -238,6 +246,7 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
     /** 起始格装饰模型（第一章 367 → 篮球少年 68030）；其他章节 / 老夹具为空。 */
     readonly startModel?: ITerritoryStartModel | null;
     readonly openedProgress: ITerritoryOpenedProgress;
+    readonly collectProgress: IChapterCollectProgressState;
     readonly progress: ITerritoryProgressView | null;
     readonly stationStates: ReadonlyMap<number, ITerritoryStationState>;
     /**
@@ -246,6 +255,13 @@ export interface ITerritoryRenderState extends Omit<ITerritoryViewState, 'progre
      * 来自 `levelFirstPassReward.firstPassRewardShow`；可选 —— 老夹具 / 未配展示列的关卡为空。
      */
     readonly stageRewards?: readonly ITerritoryStageRewardCell[];
+    /**
+     * 关卡空格上的装饰建筑展示位（`levelFirstPassReward.firstPassBuildingShow`）。
+     *
+     * 按格号升序占该关前 N 个空格，每格 1 个；无奖励光圈、通过后保留、点击弹说明气泡。
+     * 可选 —— 老夹具 / 未配展示建筑列的关卡为空。
+     */
+    readonly stageBuildings?: readonly ITerritoryStageBuildingCell[];
 }
 
 function sameStationState(prev: ITerritoryStationState | undefined, next: ITerritoryStationState | undefined): boolean {
@@ -360,10 +376,25 @@ export function buildTerritoryViewState(
             checkUnlock: (id: number, power: number) => snapshot.checkUnlock(id, power),
             prerequisiteBlockers: (id: number) => snapshot.prerequisiteBlockers(id),
             isPrerequisitePending: (id: number) => snapshot.isPrerequisitePending(id),
+            serverPassedCellCount: snapshot.serverPassedCellCount,
         });
     }
     const patrolPassedCells: ReadonlySet<number> = state.map && progress
         ? territoryPatrolPassedCells(state.map.sites, progress) : new Set<number>();
+    const openedProgress = buildTerritoryOpenedProgress(state.map, progress);
+    const stageDisplay = state.map
+        ? territoryStageDisplayCells(state.map.sites, state.stageByCell ?? EMPTY_STAGE_BY_CELL)
+        : null;
+    const chapterCollect = state.chapterCollect ?? null;
+    const collectProgress = buildTerritoryChapterCollectProgress({
+        chapterId: state.chapterId,
+        chapterTitle: chapterCollect?.chapterTitle,
+        chapterName: chapterCollect?.chapterName || state.map?.name,
+        totalCells: openedProgress.total,
+        passedCells: source?.passedCellCount ?? 0,
+        configs: chapterCollect?.chapterCollectReward,
+        claimedIndexes: state.chapterCollectClaimedIndexes,
+    });
     const renderState: ITerritoryRenderState = Object.freeze({
         ...state,
         isInitialCellSync,
@@ -404,10 +435,10 @@ export function buildTerritoryViewState(
         bubbleAlternation: bubbleAlternationOfRules(state.chestRescueRules),
         bonusCards: buildTerritoryBonusCards(state.previewRules, state.previewCells, patrolPassedCells),
         startModel: territoryStartModelOf(state.map),
-        stageRewards: state.map
-            ? territoryStageRewardCells(state.map.sites, state.stageByCell ?? EMPTY_STAGE_BY_CELL)
-            : [],
-        openedProgress: buildTerritoryOpenedProgress(state.map, progress),
+        stageRewards: stageDisplay?.rewards ?? [],
+        stageBuildings: stageDisplay?.buildings ?? [],
+        openedProgress,
+        collectProgress,
         stationStates: buildTerritoryStationStates({ ...state, progress }),
     });
     const dirtyCells = previous && !isInitialCellSync

@@ -80,13 +80,42 @@ export function territoryMapOffsetForPoint(
     options?: Readonly<{ lift?: number; paddingBottom?: number; paddingTop?: number; zoom?: number }>,
 ): ITerritoryMapPoint {
     if (!point) return { x: 0, y: 0 };
+    return territoryMapOffsetForPointAt(layout, point, viewport, {
+        x: 0,
+        y: options?.lift ?? TERRITORY_MAP_VIEW_LIFT,
+    }, options);
+}
 
-    const lift = options?.lift ?? TERRITORY_MAP_VIEW_LIFT;
+/**
+ * 把某一格摆到视口局部坐标 `target`（`x` 向右 / `y` 向上，原点 = 视口中心）时的滚动偏移。
+ * 越界时与 {@link territoryMapOffsetForCell} 一样夹到 `[0, 内容尺寸 - 视口]`。
+ */
+export function territoryMapOffsetForCellAt(
+    layout: ITerritoryMapLayout,
+    cellId: number,
+    viewport: Readonly<{ width: number; height: number }>,
+    target: Readonly<{ x: number; y: number }>,
+    options?: Readonly<{ paddingBottom?: number; paddingTop?: number; zoom?: number }>,
+): ITerritoryMapPoint {
+    return territoryMapOffsetForPointAt(layout, layout.points.get(cellId), viewport, target, options);
+}
+
+export function territoryMapOffsetForPointAt(
+    layout: ITerritoryMapLayout,
+    point: Readonly<{ x: number; y: number }> | undefined | null,
+    viewport: Readonly<{ width: number; height: number }>,
+    target: Readonly<{ x: number; y: number }>,
+    options?: Readonly<{ paddingBottom?: number; paddingTop?: number; zoom?: number }>,
+): ITerritoryMapPoint {
+    if (!point) return { x: 0, y: 0 };
+
     const paddingBottom = options?.paddingBottom ?? TERRITORY_MAP_CONTENT_PADDING;
     const paddingTop = options?.paddingTop ?? TERRITORY_MAP_CONTENT_PADDING_TOP;
     const zoom = Number.isFinite(options?.zoom) && (options?.zoom as number) > 0 ? options?.zoom as number : 1;
     const width = Number.isFinite(viewport.width) ? Math.max(0, viewport.width) : 0;
     const height = Number.isFinite(viewport.height) ? Math.max(0, viewport.height) : 0;
+    const targetX = Number.isFinite(target?.x) ? target.x : 0;
+    const targetY = Number.isFinite(target?.y) ? target.y : 0;
     const content = territoryMapContentSize(layout, paddingBottom, paddingTop);
     const contentWidth = content.width * zoom;
     const contentHeight = content.height * zoom;
@@ -94,8 +123,8 @@ export function territoryMapOffsetForPoint(
     const maxY = Math.max(0, contentHeight - height);
     const shift = territoryMapContentShiftY(paddingBottom, paddingTop) * zoom;
     return {
-        x: Math.min(maxX, Math.max(0, point.x * zoom + contentWidth / 2 - width / 2)),
-        y: Math.min(maxY, Math.max(0, contentHeight / 2 - shift - height / 2 - point.y * zoom + lift)),
+        x: Math.min(maxX, Math.max(0, point.x * zoom + contentWidth / 2 - width / 2 - targetX)),
+        y: Math.min(maxY, Math.max(0, contentHeight / 2 - shift - height / 2 - point.y * zoom + targetY)),
     };
 }
 

@@ -18,7 +18,6 @@ export const STORE_ART = {
     slot: 'store_botanical_slot',
     btnGold: 'store_botanical_btn_gold',
     btnCream: 'store_botanical_btn_cream',
-    cardGold: 'store_botanical_card_gold',
     oldCardBlue: 'store_botanical_card_blue',
     video: 'store_botanical_video',
     help: 'store_botanical_help',

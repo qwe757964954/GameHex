@@ -48,7 +48,8 @@ const BIGMAP_CAMP_MOVE_STATUS_TEXT: Readonly<Record<BigMapCampMoveStatus, string
     [BigMapCampMoveStatus.Failed]: '迁城失败，请重试',
 });
 
-export function formatBigMapCampMoveMessage(status: BigMapCampMoveStatus): string {
+export function formatBigMapCampMoveMessage(status: BigMapCampMoveStatus, campName = ''): string {
+    if (status === BigMapCampMoveStatus.Ok && campName) return `你已经迁到【${campName}】`;
     return BIGMAP_CAMP_MOVE_STATUS_TEXT[status];
 }
 

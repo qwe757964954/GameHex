@@ -16,6 +16,10 @@ export class TerritoryCameraRig {
         return this.active;
     }
 
+    get basePosition(): Readonly<Vec3> | null {
+        return this.active && this.base ? this.base.basePos : null;
+    }
+
     capture(layer: Node, overlayTransform: UITransform | null, origin: Vec3): void {
         if (!overlayTransform || !overlayTransform.isValid || !layer?.isValid) {
             this.base = null;

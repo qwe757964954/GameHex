@@ -16,7 +16,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { GUIDE_BATTLE_SETTLED_CONDS } from '../assets/script/app/guide/application/GuideEvents';
 
 const read = (path: string): string => readFileSync(path, 'utf8');
@@ -135,9 +135,9 @@ test('焦点光圈：坐标必须由地图侧提供（View 不得 import 地图�
     assert.match(bubble, /getLevelBubbleNode\(cellId: number\)/, '地图视图要能按格号取气泡节点');
     const station = readFileSync('assets/script/app/territory/view/TerritoryStationView.ts', 'utf8');
     assert.match(station, /getLevelBubbleNode\(\): Node \| null/, '站点视图要暴露气泡节点');
-    const composition = readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8');
-    assert.match(composition, /extra: this\.territoryView\?\.getGuideFocusExtraNodes\(key\)/,
-        '组合层必须把气泡一起交给视图（只查不传等于没做）');
+    const resolver = readFileSync('assets/script/app/bootstrap/guide/GuideFocusResolver.ts', 'utf8');
+    assert.match(resolver, /extra: context\.territoryView\?\.getGuideFocusExtraNodes\(key\)/,
+        '焦点解析器必须把气泡一起交给视图（只查不传等于没做）');
 });
 
 test('离开对局：战斗步一次性了结，顺序必须等于 guideStep 表序（跳过战斗也要接到 5-1）', () => {
@@ -174,9 +174,10 @@ test('回到主页面：引导要等领地页首帧（第 23 条）', () => {
     assert.match(src, /private onTerritoryPresented\(\): void \{\s*this\.markMapPresented\(\);/,
         '必须认领地页首帧的 presented 事件（那是 state.ready && map && progress 都到位的时刻）');
     assert.match(src, /private markMapPresented\(\): void/, 'presented 与兜底计时要走同一个幂等入口');
-    // 兜底：章节数据永远拉不下来时不能把整条引导钉死（与 MainTabHost 首屏兜底同一个思路）。
-    assert.match(src, /territoryView\?\.scheduleOnce\(\(\) => this\.markMapPresented\(\), MAP_PRESENTED_FALLBACK_SECONDS\)/,
-        '兜底计时丢了 = 一次网络失败就让引导永不出现');
+    assert.match(src, /territoryView\?\.scheduleOnce\(this\.onMapPresentedFallback, MAP_PRESENTED_FALLBACK_SECONDS\)/,
+        '兜底计时丢了 = 一次网络失败就让引导永不出现；具名回调确保切页/销毁可 unschedule');
+    assert.match(src, /territoryView\?\.unschedule\?\.\(this\.onMapPresentedFallback\)/,
+        '切页或销毁必须撤销已注册的兜底计时');
     // 信号源必须还在（别把 MainTerritoryMap 的 presented 移除 / 改成每帧都发）。
     const map = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
     assert.match(map, /firstReadyNotified[\s\S]{0,160}emit\(TerritoryViewEvent\.Presented/,
@@ -184,12 +185,11 @@ test('回到主页面：引导要等领地页首帧（第 23 条）', () => {
 });
 
 test('hole 步：立绘挡住焦点孔就必须让开（650×940 会把焦点地块整个罩住）', () => {
-    const src = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
-    // 第 25 条：判据从「maskType 一刀切」换成「几何相交」（见下一条用例），但**结论不能丢** ——
-    // 挡住那一刻必须真的把立绘收起来，否则玩家点不到焦点地块。
-    assert.match(src, /private applyPortraitPlacement\(side: 1 \| -1, suppress: boolean\): void \{[\s\S]{0,400}?this\.portraitNode\.active = !suppress/,
+    const viewSrc = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
+    const presenterSrc = readFileSync('assets/script/app/guide/ui/GuidePortraitPresenter.ts', 'utf8');
+    assert.match(presenterSrc, /private applyPortraitPlacement\(side: 1 \| -1, suppress: boolean\): void \{[\s\S]{0,400}?this\.nodes\.portraitNode\.active = !suppress/,
         '挡孔时要把立绘收起来（骨骼挂在宿主下，关宿主一起走）');
-    assert.match(src, /this\.currentMaskType = state\.maskType/, 'render 必须先记下当前 maskType');
+    assert.match(viewSrc, /this\.currentMaskType = state\.maskType/, 'render 必须先记下当前 maskType');
 });
 
 test('手指提示：FocusHand 使用固定的透明白手套 Sprite，不能回退为系统 emoji', () => {
@@ -365,23 +365,21 @@ test('焦点晚到会重试：底栏 / 地块节点晚几帧出现时，不靠�
 });
 
 test('立绘不按 maskType 一刀切：hole 步先换边、两侧都挡才收（2026-11-18 第 25 条）', () => {
-    const src = read('assets/script/app/guide/ui/GuideDialogView.ts');
-    // 旧口径：`applyPortrait` 开头 `if (currentMaskType === 'hole') hidePortrait()` ——
-    // 5-3（升级按钮，孔在右下）的立绘在对话框上方靠右，根本不重叠，却整段没了形象。
-    assert.doesNotMatch(src, /if \(this\.currentMaskType === 'hole'\) \{\s*\n\s*this\.hidePortrait\(\);/,
+    const viewSrc = read('assets/script/app/guide/ui/GuideDialogView.ts');
+    const presenterSrc = read('assets/script/app/guide/ui/GuidePortraitPresenter.ts');
+    assert.doesNotMatch(presenterSrc, /if \(this\.currentMaskType === 'hole'\) \{\s*\n\s*this\.hidePortrait\(\);/,
         '立绘不许再按 maskType 一刀切藏掉');
-    assert.match(src, /private syncPortraitSuppression\(focusVisible: boolean, halfWidth: number, halfHeight: number\): void \{/,
+    assert.match(presenterSrc, /syncPortraitSuppression\(/,
         '避让判据要有独立入口（每帧被 placeFocusRing 调）');
-    // 三级让位：说话人固有侧（艾莉丝/豌豆游侠左、冒险家右）站得下 → 换另一侧 → 两侧都挡才收。
-    assert.match(src, /const homeSide = this\.portraitHomeSide;/,
+    assert.match(presenterSrc, /const homeSide = this\.homeSide;/,
         '默认侧取说话人固有侧（冒险家右、其它左），不许写死左');
-    assert.match(src, /const otherSide: 1 \| -1 = homeSide === 1 \? -1 : 1;/,
+    assert.match(presenterSrc, /const otherSide: 1 \| -1 = homeSide === 1 \? -1 : 1;/,
         '换边的那一侧由固有侧推出来，不许再写死右 → 左');
-    assert.match(src, /if \(!this\.portraitHitsFocus\(halfWidth, halfHeight, homeSide\)\) \{\s*\n\s*this\.applyPortraitPlacement\(homeSide, false\);\s*\n\s*\} else if \(!this\.portraitHitsFocus\(halfWidth, halfHeight, otherSide\)\) \{\s*\n\s*this\.applyPortraitPlacement\(otherSide, false\);\s*\n\s*\} else this\.applyPortraitPlacement\(this\.portraitSide, true\);/,
+    assert.match(presenterSrc, /if \(!this\.portraitHitsFocus\(focusX, focusY, halfWidth, halfHeight, homeSide\)\) \{[\s\S]{0,200}?else if \(!this\.portraitHitsFocus\(focusX, focusY, halfWidth, halfHeight, otherSide\)\) \{/,
         '三级让位：固有侧 → 另一侧 → 才收');
-    assert.match(src, /this\.syncPortraitSuppression\(visible, focusHalfWidth, focusHalfHeight\);/,
+    assert.match(viewSrc, /this\.portraitPresenter\?\.syncPortraitSuppression\(/,
         '`placeFocusRing` 末尾必须调它（孔和立绘都是那一帧刚算出来的）');
-    assert.match(src, /if \(side === this\.portraitSide && suppress === this\.portraitSuppressed\) return;/,
+    assert.match(presenterSrc, /if \(side === this\.side && suppress === this\.suppressed\) return;/,
         '值没变不写节点（逐帧调用）');
 });
 
@@ -411,7 +409,7 @@ test('解锁分裂菇 + 更换阵容引导（11-1~11-5 / D21~D25）：332 通关
     // 第一段（11-1）：分裂菇卡由 `CardLineupCard` 运行时锚点单孔高亮（`CardList/Card_68014`）。
     assert.match(read('assets/script/app/card/CardLineupCard.ts'),
         /this\.guideAnchor\.setFocus\(`CardList\/Card_\$\{card\.id\}`\);/);
-    assert.match(read('assets/script/app/bootstrap/guide/GuideComposition.ts'),
+    assert.match(read('assets/script/app/bootstrap/guide/GuideFocusResolver.ts'),
         /const alsoCard = anchor\.alsoKey \? \/\^CardList\\\/Card_\(\\d\+\)\$\/\.exec\(anchor\.alsoKey\) : null;[\s\S]{0,160}?revealGuideCard\(alsoCard\[1\]\)/,
         '第二个孔是虚拟卡库里的卡时也要先滚进视口（`alsoKey` 口径仍保留给多孔面板）');
 
@@ -457,12 +455,11 @@ test('解锁分裂菇 + 更换阵容引导（11-1~11-5 / D21~D25）：332 通关
         '详情页内焦点（解锁 / 返回）都按「同一张卡」的详情弹窗匹配');
     assert.match(composition, /const requiredCard = \/\^\(\?:cardLevelUp\|cardDetailBackTapped\):\(\\d\+\)\$\/\.exec\(state\.completeCond\)\?\.\[1\];/,
         '卡 id 从完成判据后缀取（cardLevelUp / cardDetailBackTapped）');
-    assert.match(composition, /if \(\(key\.startsWith\('CardList\/'\) \|\| key\.startsWith\('CardDetail\/'\)\) && !this\.popupManager\.get\(CardUpgradePage\)\) \{/,
+    const resolver = read('assets/script/app/bootstrap/guide/GuideFocusResolver.ts');
+    assert.match(resolver, /if \(\(key\.startsWith\('CardList\/'\) \|\| key\.startsWith\('CardDetail\/'\)\) && !context\.popupManager\.get\(CardUpgradePage\)\) \{/,
         '详情页不在前台时 CardList / CardDetail 焦点都要退回可点的目标');
-
-    // 跨页：人在领地图时焦点退回底栏「英雄」页签（Main/CardEntry），切页后再命中锚点。
-    assert.match(composition,
-        /if \(key === LINEUP_GUIDE_FOCUS && \(!this\.root\?\.isValid \|\| !this\.root\.getComponent\(CardLineupPage\)\)\) \{\s*\n\s*return 'Main\/CardEntry';/,
+    assert.match(resolver,
+        /if \(key === LINEUP_GUIDE_FOCUS && \(!context\.root\?\.isValid \|\| !context\.root\.getComponent\(CardLineupPage\)\)\) \{\r?\n\s*return 'Main\/CardEntry';/,
         '阵容页不在前台时焦点要退回底栏英雄入口');
 });
 
@@ -521,4 +518,22 @@ test('10005 首领战前 / 战后引导（12-1 / 13-1、D26 / D27）：配置常
         'Controller 必须订阅引导输出才能接续');
     assert.match(controller, /requestGuideEventStep\(BOSS_10005_PRE_DIALOG\);/);
     assert.doesNotMatch(controller, /requestGuideEventStep\('D26'\)/, '脚本常量不许写死台词组 id');
+});
+
+test('地图提示条与姓名牌背景复用公共黄色按钮，guide_tab 旧图已清理', () => {
+    const d = JSON.parse(read('assets/bundles/main-pages/ui/Guide/GuideDialog.prefab'));
+    const node = (name: string) => d.find((o: any) => o?.__type__ === 'cc.Node' && o._name === name);
+    const comps = (n: { _components: { __id__: number }[] }) => n._components.map(c => d[c.__id__]);
+    const yellowMeta = JSON.parse(read('assets/resources/image/common/ui/button/btn_primary_yellow.png.meta'));
+    const frame = yellowMeta.subMetas.f9941.uuid;
+    const mapBg = d[node('MapHint')._children.find((c: { __id__: number }) => d[c.__id__]._name === 'Bg').__id__];
+    for (const [n, label] of [[mapBg, 'MapHint/Bg'], [node('NamePlate'), 'NamePlate']] as const) {
+        const sprite = comps(n).find((c: any) => c.__type__ === 'cc.Sprite');
+        assert.ok(sprite, `${label} 缺少 Sprite`);
+        assert.equal(sprite._spriteFrame?.__uuid__, frame, `${label} 必须复用公共 btn_primary_yellow`);
+        assert.equal(sprite._type, 1, `${label} 必须是 Sliced`);
+        assert.equal(sprite._sizeMode, 0, `${label} 必须保持 CUSTOM 尺寸`);
+        assert.equal(sprite._isTrimmedMode, false, `${label} 必须 _isTrimmedMode=false`);
+    }
+    assert.equal(existsSync('assets/bundles/main-pages/image/guide/guide_tab.png'), false, '旧 guide_tab 切图已清理');
 });

@@ -26,6 +26,8 @@ export interface IRewardItemData {
     readonly amount: number;
     readonly quality?: number;
     readonly iconPath?: string;
+    /** 品质框覆写（bundle 内相对路径，如 `image/league/xxx`）；不传按 `resId` 品质自动解析。 */
+    readonly framePath?: string;
     readonly ratePercent?: number;
     readonly rateText?: string;
     readonly amountText?: string;
@@ -69,6 +71,7 @@ export class RewardItemView extends Component {
     private currentResId = 0;
     private currentQuality = 0;
     private currentIconPath = '';
+    private currentFramePath = '';
     private rateOverflowBackup: Overflow | null = null;
     private currentIsGem = false;
     private amountSuffix: IAmountSuffixState | null = null;
@@ -117,6 +120,7 @@ export class RewardItemView extends Component {
         this.currentResId = data.resId;
         this.currentQuality = Number(data.quality) > 0 ? Math.floor(Number(data.quality)) : 0;
         this.currentIconPath = data.iconPath ?? '';
+        this.currentFramePath = (data.framePath ?? '').trim();
         this.currentIsGem = isRewardItemGemSync(data.resId, this.currentQuality);
         this.node.active = true;
 
@@ -243,18 +247,19 @@ export class RewardItemView extends Component {
     private async applyFrames(resId: number): Promise<void> {
         const qualityOverride = this.currentQuality;
         const iconOverride = this.currentIconPath;
+        const frameOverride = this.currentFramePath;
         const art = await resolveRewardItemArt(resId, qualityOverride, iconOverride);
         if (!this.isValid || this.resourceScope.disposed
             || this.currentResId !== resId || this.currentQuality !== qualityOverride
-            || this.currentIconPath !== iconOverride) return;
+            || this.currentIconPath !== iconOverride || this.currentFramePath !== frameOverride) return;
         this.currentIsGem = art.isGem;
         const [qualityFrame, iconFrame] = await Promise.all([
-            this.loadFrame(art.framePath),
+            this.loadFrame(frameOverride || art.framePath),
             this.loadFrame(art.iconPath),
         ]);
         if (!this.isValid || this.resourceScope.disposed
             || this.currentResId !== resId || this.currentQuality !== qualityOverride
-            || this.currentIconPath !== iconOverride) return;
+            || this.currentIconPath !== iconOverride || this.currentFramePath !== frameOverride) return;
         this.frame.spriteFrame = qualityFrame;
         this.icon.spriteFrame = iconFrame;
         this.icon.node.active = iconFrame !== null;

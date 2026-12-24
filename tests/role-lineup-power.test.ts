@@ -40,6 +40,7 @@ function loadRepository(
     missingConfig = false,
     parts: unknown[] = [],
     gemCmds: unknown[] = [],
+    equipFixture?: { rows: unknown[]; items: unknown[]; parts: unknown[] },
 ) {
     const counter = { powerCalls: 0 };
     const warnings: string[] = [];
@@ -51,6 +52,7 @@ function loadRepository(
                     instance: {
                         getRefAllAsync: async (table: string) => {
                             if (table === 'head') return [{ resId: 70001 }];
+                            if (table === 'equip') return equipFixture?.rows ?? [];
                             if (gemCmds.length > 0) {
                                 if (table === 'gem') return [{ resId: 1000000, desc: '攻击宝石', gemType: 1, equipId: 0 }];
                                 if (table === 'gemAttribute') return [{ id: 4001, type: 1, quality: 4, skillId: 0, modifyDesc: '攻击+10' }];
@@ -68,8 +70,9 @@ function loadRepository(
                         getTlCmdGem: () => gemCmds.length > 0
                             ? gemCmds
                             : missingConfig ? [{ id: 1002001, resId: 1000000, attribute: 2001, num: 1 }] : [],
-                        getTlCmdEquipItem: () => missingConfig ? [{ resId: 401001 }, { resId: 401001 }] : [],
-                        getTlCmdEquipPart: () => parts,
+                        getTlCmdEquipItem: () => equipFixture?.items
+                            ?? (missingConfig ? [{ resId: 401001 }, { resId: 401001 }] : []),
+                        getTlCmdEquipPart: () => equipFixture?.parts ?? parts,
                         getTlCmdEquipPage: () => [],
                         getTlCmdRole: () => [],
                     },
@@ -165,4 +168,25 @@ test('宝石背包隐藏已装备（镶嵌中）的宝石：只列未镶嵌宝�
     assert.equal((gems[0] as { count: number }).count, 3, '未镶嵌宝石照常展示');
     assert.equal(repository.findGem('1004002')?.equipped, true, '已镶嵌宝石仍可被弹窗/镶嵌链路查到');
     assert.deepEqual(repository.bagEntries(2), [], '装备背包不受宝石隐藏影响');
+});
+
+test('装备背包隐藏已穿戴（装备中）的装备，findBagEntry 仍可查到已穿戴装备', async () => {
+    const worn = { uniqueId: 11, resId: 401111, baseId: 401111, rank: 1, curQuality: 1, baseQuality: 1, costNum: 0 };
+    const free = { uniqueId: 12, resId: 401112, baseId: 401112, rank: 1, curQuality: 1, baseQuality: 1, costNum: 0 };
+    const { repository } = loadRepository(0, null, false, [], [], {
+        rows: [
+            { resId: 401111, name: '头盔', icon: 'icon1', quality: 2, equipType: 1 },
+            { resId: 401112, name: '胸甲', icon: 'icon2', quality: 3, equipType: 2 },
+        ],
+        items: [free],
+        parts: [{ equipId: 1, equip: worn }],
+    });
+    await repository.load();
+
+    const entries = repository.bagEntries(2).map(entry => entry as { uniqueId?: string; equipped: boolean });
+    assert.deepEqual(entries.map(entry => entry.uniqueId), ['12'], '已穿戴装备不进入装备背包列表');
+    assert.equal(entries[0].equipped, false);
+    const found = repository.findBagEntry('equip', '11') as { uniqueId?: string; equipped: boolean } | null;
+    assert.equal(found?.uniqueId, '11', '已穿戴装备仍可被详情/锻造链路查到');
+    assert.equal(found?.equipped, true);
 });

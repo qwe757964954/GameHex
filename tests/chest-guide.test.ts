@@ -135,9 +135,10 @@ test('点「解锁」那颗就上报 chestUnlockTapped（详情弹窗由玩家�
 // ---------------------------------------------------------------------------
 
 test('宝箱 icon 的焦点由 `hudRefs.chestEntry` 提供（不按节点名满树找）', () => {
-    const guide = stripped(GUIDE);
-    assert.match(guide, /if \(key === CHEST_GUIDE_FOCUS\.entry\) \{[\s\S]{0,200}?this\.hudRefs\?\.chestEntry/);
-    assert.match(guide, /readonly chestEntry: Node \| null;/);
+    const resolver = stripped(readFileSync('assets/script/app/bootstrap/guide/GuideFocusResolver.ts', 'utf8'));
+    const hudGate = stripped(readFileSync('assets/script/app/bootstrap/guide/GuideHudGate.ts', 'utf8'));
+    assert.match(resolver, /if \(key === CHEST_GUIDE_FOCUS\.entry\) \{[\s\S]{0,200}?context\.hudRefs\?\.chestEntry/);
+    assert.match(hudGate, /readonly chestEntry: Node \| null;/);
     const composition = readFileSync('assets/script/app/bootstrap/main/MainPageComposition.ts', 'utf8');
     assert.match(composition, /chestEntry: main\.chestToggle/, '组合层要把入口 icon 注入进来');
 });
@@ -179,9 +180,9 @@ test('宝箱栏展开事件在引导侧消费，且只认 9-1 正在等它', () 
 });
 
 test('9-2 指宝箱栏时保留底栏：ChestBar 不在 HUD 里，收掉会让底栏凭空少一块', () => {
-    const guide = stripped(GUIDE);
-    assert.match(guide, /const keepChestEntryHost = state\.focusNode === CHEST_GUIDE_FOCUS\.unlock;/);
-    assert.match(guide, /if \(keepChestEntryHost && node === bottomHud\) return false;/,
+    const hudGate = stripped(readFileSync('assets/script/app/bootstrap/guide/GuideHudGate.ts', 'utf8'));
+    assert.match(hudGate, /const keepChestEntryHost = state\.focusNode === CHEST_GUIDE_FOCUS\.unlock;/);
+    assert.match(hudGate, /if \(keepChestEntryHost && node === bottomHud\) return false;/,
         'BottomHud 要留在屏幕上（宝箱 icon 与四颗数量格在那里）');
 });
 

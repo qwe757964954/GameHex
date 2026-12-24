@@ -14,10 +14,10 @@ import { reportGuideComplete, reportBattleGuideSettled } from '../assets/script/
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { CardLineupEvent } from '../assets/script/app/card/CardLineupEvents';
 import type { IGuideViewState } from '../assets/script/app/guide/application/GuideController';
-import { GuideEvent, GuideDebugEvent, type GuideOutput } from '../assets/script/app/guide/application/GuideEvents';
+import { GuideEvent, GuideDebugEvent, GuideUpdateResult, type GuideOutput } from '../assets/script/app/guide/application/GuideEvents';
 import type { IGuideGateway } from '../assets/script/app/guide/application/GuideGateway';
 import { GuideSyncOutbox } from '../assets/script/app/guide/model/GuideSyncOutbox';
-import { parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
+import { parseGuideSteps, resolveGuideMainChain } from '../assets/script/app/guide/model/GuideStepConfig';
 import type { GuideStep } from '../assets/script/app/guide/model/GuideStepConfig';
 import {
     createMemoryGuideStorage,
@@ -34,6 +34,7 @@ const STEPS: GuideStep[] = parseGuideSteps(RAW.v.map((row) => {
     RAW.k.forEach((key, index) => { out[key] = row[index]; });
     return out;
 }));
+const MAIN_STEPS: readonly GuideStep[] = resolveGuideMainChain(STEPS);
 
 /** Controller 不碰 resources，空 context 足够；类型上照 IControllerContext 收。 */
 const CONTEXT = {} as IControllerContext;
@@ -83,7 +84,7 @@ test('章节战斗从进入、当前抽卡展示结束到结算返回，按实�
     const { controller } = makeController('battle-focus-flow');
     try {
         controller.start();
-        for (const step of STEPS) {
+        for (const step of MAIN_STEPS) {
             if (step.stepId === '4-2') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
@@ -114,7 +115,7 @@ test('战斗提前退出（跳过战斗）也要把战斗步了结：卡在 4-5 
     try {
         controller.start();
         // 推进到 4-5 = 抽卡演出还没播完，玩家一秒就「跳过战斗」进结算。
-        for (const step of STEPS) {
+        for (const step of MAIN_STEPS) {
             if (step.stepId === '4-5') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
@@ -132,7 +133,7 @@ test('战斗提前退出（跳过战斗）也要把战斗步了结：卡在 4-5 
 
 test('离开对局的战斗步了结：停在 4-2 / 4-4（缩放/规则教学）也能到 5-1，已过 5-1 则是 no-op', () => {
     const pushTo = (controller: GuideController, stopAt: string) => {
-        for (const step of STEPS) {
+        for (const step of MAIN_STEPS) {
             if (step.stepId === stopAt) return;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
@@ -929,7 +930,7 @@ test('GuideOutput.render 仅在真实完成步骤时携带 completedStepId，sta
     try {
         controller.start();
         assert.equal(emitted.at(-1)?.completedStepId, undefined, 'start 不应带 completedStepId');
-        for (const step of STEPS) {
+        for (const step of MAIN_STEPS) {
             if (step.stepId === '8-2') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(controller.notify(name, arg), true);
@@ -1005,7 +1006,7 @@ test('台词断点跨页恢复：切 Tab 重建控制器后，6-1 的 D12 不重
     const first = makeController('dialog-cross-page', { storage });
     try {
         first.controller.start();
-        for (const step of STEPS) {
+        for (const step of MAIN_STEPS) {
             if (step.stepId === '6-1') break;
             const [name, arg] = step.completeCond.split(':');
             assert.equal(first.controller.notify(name, arg), true, `应能推进 ${step.stepId}`);
@@ -1036,5 +1037,38 @@ test('台词断点跨页恢复：切 Tab 重建控制器后，6-1 的 D12 不重
             '新页面拿到的状态要带着断点 —— 视图据此只恢复指引、不重念 D12');
     } finally {
         second.controller.dispose();
+    }
+});
+
+test('本地进度回推按 nextStep 拓扑主链取最后已完成步，不受表内物理行序影响', async () => {
+    const storage = createMemoryGuideStorage();
+    const store = new GuideSaveStore({ roleId: 'push-topo', serverId: 's1' }, storage);
+    store.save({
+        currentStepId: '2-2',
+        completedSteps: ['1-1', '1-2', '2-1'],
+        grantedSteps: [],
+        skipped: false,
+    }, 1000);
+
+    const pushed: string[] = [];
+    const gateway: IGuideGateway = {
+        load: async () => null,
+        update: async (stepId: string) => {
+            pushed.push(stepId);
+            return GuideUpdateResult.Ok;
+        },
+        dispose: () => {},
+    };
+    const { controller } = makeController('push-topo', {
+        storage,
+        steps: [...STEPS].reverse(),
+        gateway,
+    });
+    try {
+        assert.equal(controller.start(), true);
+        await tick();
+        assert.deepEqual(pushed, ['2-1'], '倒序表也必须上报拓扑链上最后一步 2-1，而非物理末行 1-1');
+    } finally {
+        controller.dispose();
     }
 });

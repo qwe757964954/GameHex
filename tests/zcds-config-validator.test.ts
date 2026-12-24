@@ -231,3 +231,33 @@ test('技能表的 id 列必须是数字：字符串化就拦在导表产物上'
         rmSync(directory, { recursive: true, force: true });
     }
 });
+
+test('引导表拓扑校验：允许旁支排在主链尾步前（8-1 在 8-2 前），但断链或旁支接链必拦', () => {
+    const directory = fixture();
+    try {
+        const steps = rows('guideStep');
+        writeFileSync(join(directory, 'guideStep.json'), `${JSON.stringify(steps)}\n`, 'utf8');
+        const valid = validateSkillPipeline(directory);
+        assert.equal(valid.ok, true, valid.errors.join('\n'));
+
+        const broken = steps.map((row) => ({ ...row }));
+        const target = broken.find((row) => row.stepId === '6-1');
+        assert.ok(target);
+        target.nextStep = '9-9';
+        writeFileSync(join(directory, 'guideStep.json'), `${JSON.stringify(broken)}\n`, 'utf8');
+        const invalid = validateSkillPipeline(directory);
+        assert.equal(invalid.ok, false);
+        assert.match(invalid.errors.join('\n'), /指向不存在的步骤：9-9/);
+
+        const badEvent = steps.map((row) => ({ ...row }));
+        const rescue = badEvent.find((row) => row.stepId === '8-1');
+        assert.ok(rescue);
+        rescue.nextStep = '8-2';
+        writeFileSync(join(directory, 'guideStep.json'), `${JSON.stringify(badEvent)}\n`, 'utf8');
+        const invalidEvent = validateSkillPipeline(directory);
+        assert.equal(invalidEvent.ok, false);
+        assert.match(invalidEvent.errors.join('\n'), /旁支步 8-1 的 nextStep 必须是 end/);
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
+});

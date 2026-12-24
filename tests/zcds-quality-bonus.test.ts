@@ -452,11 +452,17 @@ test('接线守卫：两种入口都走 buildLineupQualityBonusView → 同一�
             assert.equal(popup[fillComp.node.__id__]._name, 'ProgressFill');
         }
     }
-    // 新版切图确实被预制体引用（避免换图漏改 prefab）
-    for (const asset of ['qb_panel', 'qb_title_plank', 'qb_desc', 'qb_card', 'qb_lock']) {
-        const assetMeta = JSON.parse(read(`assets/bundles/main-pages/image/card_quality_bonus/${asset}.png.meta`)) as { uuid: string };
+    // 新版切图与公共面板切图确实被预制体引用（避免换图漏改 prefab）
+    for (const metaPath of [
+        'assets/resources/image/common/ui/panel/bg.png.meta',
+        'assets/resources/image/common/ui/panel/title.png.meta',
+        'assets/bundles/main-pages/image/card_quality_bonus/qb_desc.png.meta',
+        'assets/bundles/main-pages/image/card_quality_bonus/qb_card.png.meta',
+        'assets/bundles/main-pages/image/card_quality_bonus/qb_lock.png.meta',
+    ]) {
+        const assetMeta = JSON.parse(read(metaPath)) as { uuid: string };
         assert.ok(read('assets/bundles/main-pages/ui/card/LineupQualityBonus.prefab').includes(`${assetMeta.uuid}@f9941`),
-            `预制体未引用 ${asset}`);
+            `预制体未引用 ${metaPath}`);
     }
     assert.deepEqual(rootComponents.find((c: any) => c.__type__ === cid)!.contentNodes.map((r: any) => popup[r.__id__]._name), ['Panel']);
 });

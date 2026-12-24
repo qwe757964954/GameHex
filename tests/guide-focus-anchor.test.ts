@@ -11,6 +11,7 @@ interface IFocusOptions {
     readonly alsoKey?: string;
     readonly handKey?: string;
     readonly hideHand?: boolean;
+    readonly hideRing?: boolean;
     readonly priority?: number;
 }
 
@@ -19,6 +20,7 @@ interface IAnchor {
     alsoKey: string;
     handKey: string;
     hideHand: boolean;
+    hideRing: boolean;
     readonly shownAt: number;
     node: FakeNode | null;
     setFocus(key: string, options?: IFocusOptions): IAnchor;
@@ -77,8 +79,8 @@ test('GuideFocusAnchor：保留 prefab 序列化字段与静态锚点匹配语�
     const node = new FakeNode();
     const anchor = makeAnchor(node);
     assert.deepEqual(
-        { key: anchor.key, alsoKey: anchor.alsoKey, handKey: anchor.handKey, hideHand: anchor.hideHand },
-        { key: '', alsoKey: '', handKey: '', hideHand: false },
+        { key: anchor.key, alsoKey: anchor.alsoKey, handKey: anchor.handKey, hideHand: anchor.hideHand, hideRing: anchor.hideRing },
+        { key: '', alsoKey: '', handKey: '', hideHand: false, hideRing: false },
         'Inspector 字段名与默认值必须保持与 7 个 prefab 序列化数据兼容',
     );
     assert.equal(anchor.shownAt, 0, '预制体静态锚点不声明时排在运行时锚点之前');
@@ -93,15 +95,16 @@ test('GuideFocusAnchor：保留 prefab 序列化字段与静态锚点匹配语�
 
 test('GuideFocusAnchor：setFocus 统一写入多孔配置并维护声明顺序', () => {
     const anchor = makeAnchor(new FakeNode());
-    anchor.setFocus('Map/Rewards', { alsoKey: 'Map/Upgrade', handKey: 'Map/Upgrade', hideHand: true });
+    anchor.setFocus('Map/Rewards', { alsoKey: 'Map/Upgrade', handKey: 'Map/Upgrade', hideHand: true, hideRing: true });
     assert.equal(anchor.key, 'Map/Rewards');
     assert.equal(anchor.alsoKey, 'Map/Upgrade');
     assert.equal(anchor.handKey, 'Map/Upgrade');
     assert.equal(anchor.hideHand, true);
+    assert.equal(anchor.hideRing, true);
     const order = anchor.shownAt;
     assert.ok(order > 0, '运行时首次声明应获得正序优先级');
 
-    anchor.setFocus('Map/Rewards', { alsoKey: 'Map/Upgrade', handKey: 'Map/Upgrade', hideHand: true });
+    anchor.setFocus('Map/Rewards', { alsoKey: 'Map/Upgrade', handKey: 'Map/Upgrade', hideHand: true, hideRing: true });
     assert.equal(anchor.shownAt, order, '配置未变化时重复 render 不得刷新优先级');
 
     anchor.setFocus('Map/Other');
@@ -109,6 +112,7 @@ test('GuideFocusAnchor：setFocus 统一写入多孔配置并维护声明顺序'
     assert.equal(anchor.alsoKey, '', '未传的可选配置必须复位');
     assert.equal(anchor.handKey, '');
     assert.equal(anchor.hideHand, false);
+    assert.equal(anchor.hideRing, false);
 
     anchor.clearFocus();
     assert.equal(anchor.key, '');
@@ -177,16 +181,17 @@ test('GuideFocusAnchor：业务调用统一走组件接口，不再手写挂载�
         'assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts',
         'assets/script/app/zcds/view/ZCCardRevealView.ts',
         'assets/script/app/bootstrap/guide/GuideComposition.ts',
+        'assets/script/app/bootstrap/guide/GuideFocusResolver.ts',
     ];
     for (const file of callers) {
         const source = read(file);
         assert.doesNotMatch(source, /(?:getComponent|addComponent)\(GuideFocusAnchor\)/,
             `${file} 不应手写 GuideFocusAnchor 的组件查找或补挂`);
         assert.doesNotMatch(source, /\.shownAt\s*=/, `${file} 不应手写 shownAt 优先级`);
-        assert.doesNotMatch(source, /\.(?:alsoKey|handKey|hideHand)\s*=/,
+        assert.doesNotMatch(source, /\.(?:alsoKey|handKey|hideHand|hideRing)\s*=/, 
             `${file} 不应直接改写焦点配置字段`);
     }
-    const composition = read('assets/script/app/bootstrap/guide/GuideComposition.ts');
-    assert.match(composition, /return GuideFocusAnchor\.findIn\(this\.canvas, key\);/,
+    const resolver = read('assets/script/app/bootstrap/guide/GuideFocusResolver.ts');
+    assert.match(resolver, /GuideFocusAnchor\.findIn\(context\.canvas, key\)/,
         '组合层焦点查找应委托给组件自身的查找接口');
 });

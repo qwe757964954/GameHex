@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
+import { readExpandedPrefab } from './helpers/prefab-expand';
 
 const uiRoot = 'assets/bundles/bigmap/ui';
 const path = `${uiRoot}/BigMapPage.prefab`;
@@ -12,7 +13,7 @@ test('大地图预制体的父节点不能重复挂载同一个子节点，否�
         for (const node of entries) {
             if (node.__type__ !== 'cc.Node') continue;
             const seen = new Set<number>();
-            for (const { __id__: id } of node._children) {
+            for (const { __id__: id } of node._children ?? []) {
                 assert.ok(!seen.has(id), `${file} 的 ${node._name} 重复挂载 ${entries[id]._name} (#${id})`);
                 seen.add(id);
             }
@@ -58,19 +59,21 @@ test('基地建筑走贴底卡：不再进居中 InfoPopup，点空地能收起�
 });
 
 test('页面模板引用完整，所有 UI 节点都有尺寸组件，CUSTOM Sprite 禁止裁剪回写', () => {
-    const objects = JSON.parse(readFileSync(path, 'utf8'));
+    const objects = readExpandedPrefab(path);
     const bindings = objects.find((o: object) => 'topHud' in o && 'buildMenuButton' in o);
     assert.ok(bindings);
     for (const [name, ref] of Object.entries(bindings)) {
         if (ref && typeof ref === 'object' && '__id__' in ref) assert.ok(objects[ref.__id__ as number], name);
     }
-    const topHud = objects.find((o: object) => 'resourceValues' in o && 'playerCard' in o) as {
-        resourceValues: { __id__: number }[]; resourceIcons: { __id__: number }[]; playerCard: { __id__: number };
-    } | undefined;
-    assert.ok(topHud, 'TopHud 组件必须持有 5 格资源与玩家卡');
-    assert.equal(topHud.resourceValues.length, 5);
-    assert.equal(topHud.resourceIcons.length, 5);
-    for (const ref of [...topHud.resourceValues, ...topHud.resourceIcons]) assert.ok(objects[ref.__id__]);
+    const topHud = objects.find((o: any) => o && 'hudTopBar' in o && 'queueCard' in o);
+    assert.ok(topHud, 'TopHud 组件必须持有 HudTopBar 公共件（玩家卡 + 资源栏）');
+    const hudTopBar = objects[topHud.hudTopBar.__id__];
+    assert.ok(hudTopBar && 'playerCard' in hudTopBar && 'resBar' in hudTopBar, 'hudTopBar 必须解析到 HudTopBar 组件');
+    const playerCard = objects[hudTopBar.playerCard.__id__];
+    assert.ok(playerCard && 'avatarIcon' in playerCard && 'powerLabel' in playerCard, 'playerCard 必须解析到 MainResBar 组件');
+    const resBar = objects[hudTopBar.resBar.__id__];
+    assert.ok(resBar && 'resKeys' in resBar, 'resBar 必须解析到 ResBar 组件');
+    for (const key of ['slot0', 'slot1', 'slot2', 'slot3', 'slot4']) assert.ok(objects[resBar[key].__id__], key);
     for (const node of objects.filter((o: { __type__: string }) => o.__type__ === 'cc.Node')) {
         assert.equal(node._layer, 33554432, node._name);
         assert.ok(node._components.some((r: { __id__: number }) => objects[r.__id__].__type__ === 'cc.UITransform'), node._name);
@@ -142,6 +145,28 @@ test('建造目录已下线独立弹窗，统一收归底栏 DesignDock：Popup 
     const cards = pageObjects.find((item) => item.__type__ === 'cc.Node' && item._name === 'Cards');
     assert.ok(cards, 'DesignDock 必须包含 Cards 建筑卡容器');
 
+    // 未解锁展示卡（Card0）补置灰按钮底图：锁卡点击无反馈，视觉上仍保留「置灰按钮」。
+    const card0 = pageObjects.find((item) => item.__type__ === 'cc.Node' && item._name === 'Card0') as
+        { _children: { __id__: number }[] } | undefined;
+    assert.ok(card0, 'Cards 必须包含 Card0 未解锁展示卡');
+    const card0Children = card0!._children.map((ref) => pageObjects[ref.__id__] as { _name: string });
+    const lockIndex = card0Children.findIndex((child) => child._name === 'BtnLock');
+    const reasonIndex = card0Children.findIndex((child) => child._name === 'Reason');
+    assert.ok(lockIndex >= 0, 'Card0 必须有置灰按钮底图 BtnLock');
+    assert.ok(lockIndex < reasonIndex, 'BtnLock 必须在 Reason 之下，解锁条件文字盖在按钮上');
+    const lockNode = pageObjects[card0!._children[lockIndex].__id__] as { _components: { __id__: number }[] };
+    const lockSprite = lockNode._components
+        .map((ref) => pageObjects[ref.__id__] as Record<string, any>)
+        .find((item) => item.__type__ === 'cc.Sprite');
+    assert.ok(lockSprite, 'BtnLock 必须挂 Sprite');
+    assert.equal(lockSprite!._spriteFrame.__uuid__, '629dadbf-58fb-4f07-8c9f-16f310898464@f9941',
+        'BtnLock 复用公共九宫绿钮 btn_secondary_green（与建造按钮同源）');
+    assert.equal(lockSprite!._type, 1, '公共九宫按钮必须 SLICED');
+    assert.equal(lockSprite!._sizeMode, 0, '公共九宫按钮必须 CUSTOM');
+    assert.equal(lockSprite!._isTrimmedMode, false, '公共九宫按钮必须关 trim');
+    assert.deepEqual([lockSprite!._color.r, lockSprite!._color.g, lockSprite!._color.b],
+        [112, 116, 126], 'BtnLock 底色必须是置灰态 lockedArt');
+
     const pageSource = readFileSync('assets/script/app/bigmap/view/BigMapPage.ts', 'utf8');
     assert.doesNotMatch(pageSource, /BigMapBuildMenuPopup/, 'BigMapPage.ts 不得再引用 BigMapBuildMenuPopup');
     assert.doesNotMatch(pageSource, /refreshBuildMenu/, 'BigMapPage.ts 不得再有 refreshBuildMenu');
@@ -208,33 +233,36 @@ test('建造队列改由设计稿底栏顶行显示，旧队列条已清理', ()
     assert.ok(topRow, 'DesignDock/TopRow 必须存在');
 });
 
-test('世界与基地共用一套 TopHud：玩家卡 + 5 格资源 + 基地队列，旧 Header 已删除', () => {
-    const objects = JSON.parse(readFileSync(path, 'utf8'));
-    const node = (name: string) => objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === name);
+test('世界与基地共用一套 TopHud：玩家卡 + 资源栏走 HudTopBar 公共件（实例覆写 2 列网格），基地队列保留', () => {
+    const objects = readExpandedPrefab(path);
+    const node = (name: string) => objects.find((item: any) => item?.__type__ === 'cc.Node' && item._name === name);
     const refName = (ref: any): string | null => {
         if (!ref || ref.__id__ == null) return null;
         const item = objects[ref.__id__];
+        if (!item) return null;
         if (item._name) return item._name;
         return item.node ? refName(item.node) : item.__type__;
     };
-    const component = (owner: any, predicate: (item: any) => boolean) => owner._components
+    const component = (owner: any, predicate: (item: any) => boolean) => (owner?._components ?? [])
         .map((ref: any) => objects[ref.__id__]).find(predicate);
+    const resolve = (ref: any): any => (ref && typeof ref === 'object' && ref.__id__ != null && ref.__type__ === undefined
+        ? objects[ref.__id__] : ref);
+    const transformOf = (owner: any) => owner._components.map((ref: any) => objects[ref.__id__])
+        .find((item: any) => item.__type__ === 'cc.UITransform');
+    const childOf = (owner: any, name: string) => owner._children.map((ref: any) => objects[ref.__id__])
+        .find((item: any) => item._name === name);
 
-    assert.ok(node('TopHud'), '页面必须有唯一的 TopHud');
+    const topHudNode = node('TopHud');
+    assert.ok(topHudNode, '页面必须有唯一的 TopHud');
     assert.equal(node('DesignHud'), undefined, '基地旧顶栏名应已并入 TopHud');
     assert.equal(node('Header'), undefined, '世界旧顶栏 Header 必须删除');
     assert.equal(node('ResourceCard'), undefined, '旧 568 宽资源条必须删除');
 
-    const topHud = component(node('TopHud'), (item: any) => 'resourceValues' in item && 'playerCard' in item);
+    const topHud = component(topHudNode, (item: any) => 'hudTopBar' in item && 'queueCard' in item);
     assert.ok(topHud, 'TopHud 节点必须挂 BigMapTopHud');
-    assert.deepEqual(topHud.resourceValues.map(refName), ['GrainValue', 'WoodValue', 'IronValue', 'CoinValue', 'StaminaValue']);
-    assert.deepEqual(topHud.resourceIcons.map(refName), ['GrainIcon', 'WoodIcon', 'IronIcon', 'CoinIcon', 'StaminaIcon']);
-    assert.equal(refName(topHud.playerCard), 'PlayerCard');
     assert.equal(refName(topHud.queueCard), 'QueueCard');
     assert.equal(refName(topHud.buildQueueValue), 'QueueBuildValue');
     assert.equal(refName(topHud.researchQueueValue), 'QueueResearchValue');
-    assert.deepEqual(topHud.coinNodes.map(refName), ['CoinPanel', 'CoinIcon', 'CoinValue']);
-    assert.deepEqual(topHud.plusNodes.map(refName), ['GrainPlus', 'WoodPlus', 'IronPlus', 'StaminaPlus']);
 
     // 队列卡的所有可见内容必须在 QueueCard 子树里：TopHud 在世界模式只关这个节点，
     // 图标 / 标题 / 数值若留在 TopHud 下会继续浮在 SLG 顶栏上。
@@ -245,69 +273,79 @@ test('世界与基地共用一套 TopHud：玩家卡 + 5 格资源 + 基地队�
     }
     assert.equal(queueCard._active, true, 'QueueCard 本体保留，由 BigMapTopHud.render 按模式切换');
 
-    // 世界模式是 5 格 2×3 网格：金币补在第 2 列第 3 行，不能只落右列留空左格。
-    assert.equal(node('CoinPanel')._lpos.x, 110.5, '金币应与粮/铁同列');
-    assert.equal(node('CoinIcon')._lpos.x, 63.5);
-    assert.equal(node('CoinValue')._lpos.x, 118);
+    // 玩家卡 + 资源栏：公共件 HudTopBar 的嵌套实例（页面只通过实例覆写改排版，不再内联一份）
+    const hudTopBar = resolve(topHud.hudTopBar);
+    assert.ok(hudTopBar && 'playerCard' in hudTopBar && 'resBar' in hudTopBar, 'TopHud.hudTopBar 必须解析到 HudTopBar 组件');
+    const hudNode = resolve(hudTopBar.node);
+    assert.equal(hudNode._name, 'HudTopBar');
+    assert.deepEqual([hudNode._lpos.x, hudNode._lpos.y], [0, 584], 'HudTopBar 在 TopHud 内的基准局部位置保持 584，运行时按顶部留白确定 TopHud 容器 y');
+    assert.equal(objects[hudNode._parent.__id__]._name, 'TopHud');
 
-    const player = node('PlayerCard');
-    const bar = component(player, (item: any) => 'avatarIcon' in item && 'powerLabel' in item);
-    assert.ok(bar, 'PlayerCard 必须挂 MainResBar（复用主界面 CmdRole 数据链）');
-    assert.equal(refName(bar.avatarIcon), 'AvatarHead');
-    assert.equal(refName(bar.nameLabel), 'NameLabel');
-    assert.equal(refName(bar.levelLabel), 'LevelLabel');
-    assert.equal(refName(bar.expFill), 'ExpFill');
-    assert.equal(refName(bar.powerLabel), 'PowerLabel');
+    const playerCard = resolve(hudTopBar.playerCard);
+    assert.equal(resolve(playerCard.node)._name, 'PlayerCard');
+    assert.equal(refName(playerCard.avatarIcon) || refName(resolve(playerCard.avatarIcon).node), 'AvatarHead');
+    assert.equal(refName(playerCard.nameLabel) || refName(resolve(playerCard.nameLabel).node), 'NameLabel');
+    assert.equal(refName(playerCard.levelLabel) || refName(resolve(playerCard.levelLabel).node), 'LevelLabel');
+    assert.equal(refName(playerCard.expFill) || refName(resolve(playerCard.expFill).node), 'ExpFill');
+    assert.equal(refName(playerCard.powerLabel) || refName(resolve(playerCard.powerLabel).node), 'PowerLabel');
 
-    for (const valueName of ['GrainValue', 'WoodValue', 'IronValue', 'CoinValue', 'StaminaValue']) {
-        const value = node(valueName);
-        assert.ok(value, `${valueName} 必须存在`);
-        assert.ok(value._children.some((ref: any) => refName(ref) === 'SpendFloat'), `${valueName} 要预置反馈飘字`);
+    const resBar = resolve(hudTopBar.resBar);
+    const resBarNode = resolve(resBar.node);
+    assert.equal(resBarNode._name, 'ResBar');
+    assert.deepEqual([resBarNode._lpos.x, resBarNode._lpos.y], [184, -21.5], '大地图资源栏落位走实例覆写');
+    assert.deepEqual([transformOf(resBarNode)._contentSize.width, transformOf(resBarNode)._contentSize.height], [301, 185]);
+    assert.equal(resBar.itemMode, true, '大地图资源栏走外部快照模式');
+    assert.equal(component(resBarNode, (item: any) => item.__type__ === 'cc.Widget')._enabled, false,
+        '大地图关掉公共件自带 Widget（尺寸由实例覆写）');
+
+    // 世界模式是 5 格 2 列网格：粮 木 / 铁 行动力 / 金币；基地只保留前 4 格（金币格默认隐藏）
+    const slotOf = (index: number) => resolve(resBar[`slot${index}`]);
+    const slotNodeOf = (index: number) => resolve(slotOf(index).node);
+    const expectedSlots = [
+        { active: true, x: -73.5, y: 63.5, frame: '736907cd-9e2a-4f34-b589-1cc0be55c89c@f9941', icon: [39, 48], at: [-47, 3] },
+        { active: true, x: 73.5, y: 66.5, frame: '7f9770fd-2f7e-4860-acda-7bafc1c97671@f9941', icon: [43, 39], at: [-53, 1.5] },
+        { active: true, x: -74.5, y: -1.5, frame: '8f324deb-ed43-4a78-9a53-bf04d53bc468@f9941', icon: [41, 39], at: [-49, 1.5] },
+        { active: true, x: 74.5, y: -1.5, frame: 'ef860d9c-dcb0-46f5-8090-228d1ce19aef@f9941', icon: [32, 40], at: [-52.5, -1] },
+        { active: false, x: -73.5, y: -66.5, frame: 'db512b1d-b61d-4954-b1ee-2dc2da2990a9@f9941', icon: [32, 32], at: [-47, -1] },
+    ];
+    for (const [index, expected] of expectedSlots.entries()) {
+        const slot = slotOf(index);
+        const slotNode = slotNodeOf(index);
+        assert.equal(slotNode._name, `Res${index}`);
+        assert.equal(slotNode._active, expected.active, `Res${index} 默认显隐`);
+        assert.deepEqual([slotNode._lpos.x, slotNode._lpos.y], [expected.x, expected.y], `Res${index} 2 列网格落位`);
+        assert.equal(slot.alwaysShowPlus, false, `Res${index} 大地图不常显加号（基地由 render 的 showPlus 展开）`);
+        assert.equal(slot.playHitOnGain, index < 4, `Res${index} 数值增加弹跳（金币格不播）`);
+        assert.equal(slot.iconOverride?.__uuid__, expected.frame, `Res${index} 图标走 concept/top_* 切图`);
+        const iconNode = resolve(resolve(slot.icon).node);
+        assert.deepEqual([transformOf(iconNode)._contentSize.width, transformOf(iconNode)._contentSize.height], expected.icon,
+            `Res${index} 图标尺寸`);
+        assert.deepEqual([iconNode._lpos.x, iconNode._lpos.y], expected.at, `Res${index} 图标位置`);
+        const valueRef = resolve(slot.valueLabel);
+        const valueNode = valueRef?.node ? resolve(valueRef.node) : valueRef;
+        assert.equal(valueNode._name, 'Value');
+        assert.deepEqual([valueNode._lpos.x, valueNode._lpos.y], [7.5, 0], `Res${index} 读数对齐`);
+        assert.equal(slot.spendFloatPrefab?.__uuid__, '7d1f4a26-3b59-4c8e-a0f2-6b8d3e5c1a73', `Res${index} 绑定扣除飘字模板`);
     }
 
-    for (const name of ['GrainPanel', 'WoodPanel', 'IronPanel', 'StaminaPanel', 'CoinPanel']) assert.ok(node(name), name + ' 必须存在');
-    const iconFrame = (name: string) => component(node(name), (item: any) => item.__type__ === 'cc.Sprite')._spriteFrame.__uuid__;
-    const expectedFrames: Record<string, string> = {
-        GrainIcon: '736907cd-9e2a-4f34-b589-1cc0be55c89c@f9941',
-        WoodIcon: '7f9770fd-2f7e-4860-acda-7bafc1c97671@f9941',
-        IronIcon: '8f324deb-ed43-4a78-9a53-bf04d53bc468@f9941',
-        // 2026-12-18：大地图行动力改蓝闪电 `concept/top_stamina_blue`，与领地资源栏（item 18505 → 黄 `top_stamina`）区分。
-        StaminaIcon: 'ef860d9c-dcb0-46f5-8090-228d1ce19aef@f9941',
-        // 2026-11-26：`concept/sprites/coin.png` 删库，金币改用同目录的 `top_coin`（与 item 表 18504 同源）。
-        CoinIcon: 'db512b1d-b61d-4954-b1ee-2dc2da2990a9@f9941',
-    };
-    for (const [name, uuid] of Object.entries(expectedFrames)) {
-        assert.equal(iconFrame(name), uuid, `${name} 必须用 concept/top_* 设计切图，不能回落到背包道具图标`);
+    // 底条 / 加号 / 读数排版沿用公共件母版（119×32 / 28×29 / 22 号加粗描边）
+    const firstSlotNode = slotNodeOf(0);
+    const bgNode = childOf(firstSlotNode, 'Bg');
+    const bgSprite = component(bgNode, (item: any) => item.__type__ === 'cc.Sprite');
+    assert.equal(bgSprite._spriteFrame.__uuid__, '14bf6f59-1e25-428c-b7be-5c2227e5d5e6@f9941', '底条统一使用 ArenaRoot 底条 hud_coin_bg');
+    assert.deepEqual([transformOf(bgNode)._contentSize.width, transformOf(bgNode)._contentSize.height], [119, 32], '底条统一 119×32');
+    assert.deepEqual([bgSprite._color.r, bgSprite._color.g, bgSprite._color.b, bgSprite._color.a], [255, 255, 255, 255]);
+    const plusNode = childOf(firstSlotNode, 'Plus');
+    const plusSprite = component(plusNode, (item: any) => item.__type__ === 'cc.Sprite');
+    assert.equal(plusSprite._spriteFrame.__uuid__, 'd81867c6-e60b-42af-9766-9a9e28a42933@f9941', '加号统一使用 ArenaRoot 加号切图');
+    assert.deepEqual([transformOf(plusNode)._contentSize.width, transformOf(plusNode)._contentSize.height], [28, 29], '加号必须按 28×29 落位');
+    for (let index = 0; index < 5; index += 1) {
+        const labelNode = childOf(slotNodeOf(index), 'Value');
+        const label = component(labelNode, (item: any) => item.__type__ === 'cc.Label');
+        assert.equal(label._fontSize, 22, `Res${index} 读数统一 22 号字`);
+        assert.equal(label._isBold, true, `Res${index} 读数统一加粗`);
+        assert.equal(label._enableOutline, true, `Res${index} 读数统一黑描边`);
     }
-    for (const name of ['GrainPlus', 'WoodPlus', 'IronPlus', 'StaminaPlus']) {
-        assert.equal(iconFrame(name), 'd81867c6-e60b-42af-9766-9a9e28a42933@f9941', `${name} 统一使用 ArenaRoot 加号切图`);
-        const transform = component(node(name), (item: any) => item.__type__ === 'cc.UITransform');
-        assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [28, 29],
-            `${name} 必须按 28×29 落位`);
-    }
-    for (const name of ['GrainPanel', 'WoodPanel', 'IronPanel', 'StaminaPanel', 'CoinPanel']) {
-        assert.equal(iconFrame(name), '14bf6f59-1e25-428c-b7be-5c2227e5d5e6@f9941', `${name} 统一使用 ArenaRoot 底条 hud_coin_bg`);
-        const transform = component(node(name), (item: any) => item.__type__ === 'cc.UITransform');
-        assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [119, 32], `${name} 统一 119×32`);
-    }
-    for (const name of ['GrainValue', 'WoodValue', 'IronValue', 'StaminaValue', 'CoinValue']) {
-        const label = component(node(name), (item: any) => item.__type__ === 'cc.Label');
-        assert.equal(label._fontSize, 22, `${name} 统一 22 号字`);
-        assert.equal(label._isBold, true, `${name} 统一加粗`);
-        assert.equal(label._enableOutline, true, `${name} 统一黑描边`);
-    }
-    const coinSprite = component(node('CoinPanel'), (item: any) => item.__type__ === 'cc.Sprite');
-    const grainSprite = component(node('GrainPanel'), (item: any) => item.__type__ === 'cc.Sprite');
-    assert.equal(coinSprite._spriteFrame.__uuid__, grainSprite._spriteFrame.__uuid__, '金币底板沿用资源胶囊底图');
-    assert.deepEqual([coinSprite._color.r, coinSprite._color.g, coinSprite._color.b, coinSprite._color.a], [255, 255, 255, 255]);
-    for (const name of ['CoinPanel', 'CoinIcon', 'CoinValue']) {
-        assert.equal(node(name)._active, false, `${name} 在基地设计稿里不显示，世界模式由 render 展开`);
-    }
-    // 基地设计稿只有 4 格，加号是设计的一部分；世界模式由 render 收起加号、展开金币。
-    for (const name of ['GrainPlus', 'WoodPlus', 'IronPlus', 'StaminaPlus']) {
-        assert.equal(node(name)._active, true, name + ' 按基地设计稿显示');
-    }
-    assert.equal(node('CoinPlus')._active, false, '金币格不带加号，和旧世界顶栏一致');
 
     const layout = component(node('BigMapPage'), (item: any) => 'topHud' in item && 'harvestButton' in item);
     assert.ok(layout, 'BigMapPageLayout 必须绑定唯一 TopHud');
@@ -347,9 +385,9 @@ test('世界与基地共用一套 TopHud：玩家卡 + 5 格资源 + 基地队�
 
     const harvest = node('HarvestAll');
     assert.equal(refName(harvest._parent), 'BigMapPage', '收获按钮挂在页面根，基地模式由 Layout 隐藏');
-    assert.equal(harvest._active, false, 'Prefab 默认基地态：一键收获由 world 模式展开');
+    assert.equal(harvest._active, false, 'Prefab 默认隐藏：一键收取不在大地图/基地显示');
     const source = readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8');
-    assert.match(source, /this\.harvestButton\.node\.active = !base/);
+    assert.match(source, /this\.harvestButton\.node\.active = false/);
 
     // 未开放页签（赛季、战争）必须挂载 cc.Button，包含 LockIcon 锁图标，且 Layout 绑定引用
     const seasonBtn = node('SeasonButton');

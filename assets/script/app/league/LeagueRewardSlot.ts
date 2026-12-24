@@ -10,6 +10,9 @@ export class LeagueRewardSlot extends Component {
     @property({ type: Label, tooltip: 'Count：数量（showCount=false 或数量<=0 时隐藏）' })
     countLabel: Label = null!;
 
+    @property({ tooltip: '数量前缀（商店「×100」；留空 = 纯数字）' })
+    countPrefix = '';
+
     private frame: Sprite | null = null;
 
     protected onLoad(): void {
@@ -36,7 +39,7 @@ export class LeagueRewardSlot extends Component {
         const n = Number.isFinite(count) ? Math.trunc(count) : 0;
         const show = showCount && n > 0;
         this.countLabel.node.active = show;
-        if (show) this.countLabel.string = String(n);
+        if (show) this.countLabel.string = `${this.countPrefix}${n}`;
     }
 
     hide(): void {

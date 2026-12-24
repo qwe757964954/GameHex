@@ -17,11 +17,17 @@ export interface ITerritoryChestRewardEntry {
 export const TerritoryUiEvent = {
     Intent: 'territory:ui-intent', Ready: 'territory:view-ready', Disposed: 'territory:view-disposed',
     ChapterSelect: 'territory:chapter-select',
+    ChapterTitleRewardClaimed: 'territory:chapter-title-reward-claimed',
     ChestRevealed: 'territory:chest-revealed',
     ChestRewardsReady: 'territory:chest-rewards-ready',
     ChestPresentation: 'territory:chest-presentation',
     BattleCover: 'territory:battle-cover',
 } as const;
+
+export interface IChapterTitleRewardClaimedEvent {
+    readonly chapterId: number;
+    readonly indexes: readonly number[];
+}
 export const TerritoryViewEvent = {
     Render: 'territory:render',
     Command: 'territory:view-command',
@@ -50,6 +56,7 @@ export enum TerritoryIntent {
     SweepChapter = 'sweepChapter',
     UpgradeMonsterBox = 'upgradeMonsterBox',
     MonsterBoxRollSettled = 'monsterBoxRollSettled',
+    ClaimChapterCollectReward = 'claimChapterCollectReward',
 }
 
 
@@ -62,7 +69,8 @@ export type TerritoryIntentEvent =
         | TerritoryIntent.FocusNextUnlock
         | TerritoryIntent.ClaimIdleRewards
         | TerritoryIntent.KeepBattleRequest
-        | TerritoryIntent.CancelBattleStart }
+        | TerritoryIntent.CancelBattleStart
+        | TerritoryIntent.ClaimChapterCollectReward }
     | { readonly kind: TerritoryIntent.SweepChapter; readonly times?: number }
     | { readonly kind: TerritoryIntent.UpgradeMonsterBox; readonly cellId: number }
     | { readonly kind: TerritoryIntent.MonsterBoxRollSettled; readonly cellId: number; readonly fxPlayed: boolean };
@@ -75,12 +83,14 @@ export enum TerritoryModelOutput {
     Busy = 'busy',
     ChapterSwitch = 'chapterSwitch',
     FocusCell = 'focusCell',
+    CellsPassed = 'cellsPassed',
 }
 export enum TerritoryViewCommand {
     Navigate = 'navigate',
     FocusCell = 'focusCell',
     FocusNextUnlock = 'focusNextUnlock',
     PrepareBattle = 'prepareBattle',
+    CellsPassed = 'cellsPassed',
 }
 
 
@@ -92,7 +102,8 @@ export type TerritoryViewCommandEvent =
     | { readonly kind: TerritoryViewCommand.Navigate; readonly payload: ITerritoryNavigateBattlePayload; readonly ready?: Promise<unknown> }
     | { readonly kind: TerritoryViewCommand.FocusCell; readonly cellId: number; readonly notice?: boolean }
     | { readonly kind: TerritoryViewCommand.FocusNextUnlock }
-    | { readonly kind: TerritoryViewCommand.PrepareBattle };
+    | { readonly kind: TerritoryViewCommand.PrepareBattle }
+    | { readonly kind: TerritoryViewCommand.CellsPassed; readonly chapterId: number; readonly cellIds: readonly number[] };
 export interface ITerritoryCommandEvent { readonly command: TerritoryViewCommandEvent }
 export interface ITerritoryRenderEvent { readonly state: ITerritoryRenderState }
 

@@ -2,7 +2,7 @@ import { readConfigArray, readConfigInteger, readConfigNumber, readConfigObject,
 import { asRow, parseRows } from '../../../core/table/RowParse';
 import { ZCCardRarity, ZCCardType } from '../../generated/refGen/ZCConfigEnums';
 import { buildTerritoryMonsterInfo, type ITerritoryMonsterInfo } from './TerritoryMonsterInfo';
-import { parseTerritoryStageRewardShow } from './TerritoryStageReward';
+import { parseTerritoryStageBuildingShow, parseTerritoryStageRewardShow } from './TerritoryStageReward';
 
 /**
  * `levelInfo.gradeProModifier`：品级 → 抽卡权重**乘数**。
@@ -206,6 +206,13 @@ export interface TerritoryCampaignStage {
      * 空 / 缺省 ⇒ 这关没有奖励展示（老夹具 / 未配展示列）。
      */
     readonly firstPassRewardShow?: readonly string[];
+    /**
+     * `levelFirstPassReward.firstPassBuildingShow`：该关领地上空格要展示的装饰建筑 id
+     * （`build.json` 的 `buildId`；按格号升序优先占前 N 格，每格 1 个，通过后保留；见 `model/TerritoryStageReward`）。
+     *
+     * 空 / 缺省 ⇒ 这关没有展示建筑（老夹具 / 未配展示列）。
+     */
+    readonly firstPassBuildingShow?: readonly number[];
     staminaCost: number;
     /**
      * `levelInfo.openGrideTime`：本关「NPC 翻地块频率」（秒，0 = 不额外限速，按全局 2.8s）。
@@ -448,6 +455,30 @@ export function readTerritoryFirstPassRewardShows(rows: unknown): ReadonlyMap<nu
     return map;
 }
 
+/**
+ * `levelFirstPassReward` 表 → `levelId → firstPassBuildingShow`（展示建筑 id 数组）。
+ *
+ * 缺列 / 缺表 / 非法 JSON 均跳过；空数组不入表，消费方按「没有展示建筑」处理。
+ */
+export function readTerritoryFirstPassBuildingShows(rows: unknown): ReadonlyMap<number, readonly number[]> {
+    const map = new Map<number, readonly number[]>();
+    let list: unknown[];
+    try {
+        list = readConfigArray(rows, 'levelFirstPassReward');
+    } catch {
+        return map;
+    }
+    for (const value of list) {
+        const row = asRow(value);
+        if (!row) continue;
+        const levelId = Number(row.levelId);
+        if (!Number.isSafeInteger(levelId) || levelId <= 0) continue;
+        const ids = parseTerritoryStageBuildingShow(row.firstPassBuildingShow);
+        if (ids.length > 0) map.set(levelId, ids);
+    }
+    return map;
+}
+
 /** Validates published rows once before joining the chapter and patrol data. */
 export function buildTerritoryCampaign(
     levels: unknown,
@@ -466,6 +497,7 @@ export function buildTerritoryCampaign(
     monsterGroupByLevelId: ReadonlyMap<number, readonly TerritoryGuardMonster[]>;
 } {
     const firstPassRewardShowByLevel = readTerritoryFirstPassRewardShows(firstPassRewards);
+    const firstPassBuildingShowByLevel = readTerritoryFirstPassBuildingShows(firstPassRewards);
     const levelRows = readRows(levels, 'levelInfo', readLevel);
     const monsters = new Map(readRows(monsterCards, 'monsterCard', readCard).map((row) => [row.id, row]));
     // 排位队伍按段位匹配。共享表仍逐行校验，章节匹配和塔防都只消费领地队伍。
@@ -562,6 +594,8 @@ export function buildTerritoryCampaign(
                 if (!previous || enemy.level > previous.level) enemies.set(key, enemy);
             }
             const teamCardIds = new Set(teamEnemies.flatMap((enemy) => enemy.pvpCardId ? [enemy.pvpCardId] : []));
+            const firstPassRewardShow = firstPassRewardShowByLevel.get(row.levelId);
+            const firstPassBuildingShow = firstPassBuildingShowByLevel.get(row.levelId);
             return {
                 levelId: row.levelId,
                 chapterId: row.levelChapter,
@@ -582,9 +616,8 @@ export function buildTerritoryCampaign(
                 // 空串不落键：老夹具 / 未配展示文案的关卡保持「没有这一项」的结构。
                 ...(row.idleRewardShow ? { idleRewardShow: row.idleRewardShow } : {}),
                 ...(row.idleDesc ? { idleDesc: row.idleDesc } : {}),
-                ...(firstPassRewardShowByLevel.has(row.levelId)
-                    ? { firstPassRewardShow: firstPassRewardShowByLevel.get(row.levelId)! }
-                    : {}),
+                ...(firstPassRewardShow ? { firstPassRewardShow } : {}),
+                ...(firstPassBuildingShow ? { firstPassBuildingShow } : {}),
                 staminaCost: row.levelCost,
                 openGrideTime: row.openGrideTime,
                 gradeProModifier: row.gradeProModifier,

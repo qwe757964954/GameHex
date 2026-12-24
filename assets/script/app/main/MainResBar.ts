@@ -33,7 +33,7 @@ export class MainResBar extends Component {
     @property({ type: Label, tooltip: 'PowerLabel：战力（阵容内攻击力总和，本地计算）' })
     powerLabel: Label = null!;
 
-    @property({ tooltip: '经验条画「本章累计开地进度」而不是等级经验（主界面顶栏开，大地图玩家卡关）' })
+    @property({ tooltip: '经验条画「本章累计通关进度」而不是等级经验（主界面顶栏开，大地图玩家卡关）' })
     isChapterProgress = false;
 
     private loading = false;
@@ -57,7 +57,7 @@ export class MainResBar extends Component {
     }
 
     private onTerritoryRender(event: ITerritoryRenderEvent): void {
-        if (event.state.ready) this.expFill.fillRange = event.state.openedProgress.ratio;
+        if (event.state.ready) this.expFill.fillRange = event.state.collectProgress.completionRatio;
     }
 
     onLoad(): void {

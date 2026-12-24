@@ -1,6 +1,8 @@
+import { devLog } from '../../../framework/log/DevLog';
 import { RequestMsg } from '../../../framework/net/RequestMsg';
 import { GameNet } from '../../net/GameNet';
 import { NetRequestStatus } from '../../net/RequestGuard';
+import { resetGuideClickProbe } from './GuideClickProbe';
 import { GuideUpdateResult } from './GuideEvents';
 
 export { GuideUpdateResult };
@@ -11,6 +13,7 @@ const syncedGuideCursors = new Map<string, CmdFunctionGuideInfo | null>();
 
 export function resetGuideSessionSync(): void {
     syncedGuideCursors.clear();
+    resetGuideClickProbe();
 }
 
 export interface IGuideGatewayOptions {
@@ -63,12 +66,12 @@ export class GameNetGuideGateway implements IGuideGateway {
     private async read(): Promise<CmdFunctionGuideInfo | null> {
         if (this.disposed) return null;
         const payload: CmdFunctionGuideInfoReqMsg = { funcId: GUIDE_FUNCTION_ID };
-        console.info('[GuideProto] 查询请求', JSON.stringify(payload));
+        devLog('[GuideProto] 查询请求', JSON.stringify(payload));
         let response: CmdFunctionGuideInfoRspMsg | null = null;
         try {
             const request = new RequestFunctionGuideInfo(payload, this, rsp => {
                 response = rsp;
-                console.info('[GuideProto] 查询原始回包（是否校正由 GuideController 判定）', JSON.stringify(rsp));
+                devLog('[GuideProto] 查询原始回包（是否校正由 GuideController 判定）', JSON.stringify(rsp));
             });
             request.canSend = () => !this.disposed;
             const status = await GameNet.instance.request(request, { tag: 'GuideProto' });
@@ -79,7 +82,7 @@ export class GameNetGuideGateway implements IGuideGateway {
                 return null;
             }
             if (info.step1 === 0 && info.step2 === 0) {
-                console.info('[GuideProto] 服务端无引导进度');
+                devLog('[GuideProto] 服务端无引导进度');
                 if (this.sessionOwnerKey) syncedGuideCursors.set(this.sessionOwnerKey, null);
                 return null;
             }
@@ -100,12 +103,12 @@ export class GameNetGuideGateway implements IGuideGateway {
         const step2 = Number(parts[2]);
         if (step1 === 0 || step2 === 0 || Math.max(step1, step2) > 0xffffffff) return GuideUpdateResult.Invalid;
         const payload: CmdFunctionGuideUpdateReqMsg = { info: { funcId: GUIDE_FUNCTION_ID, step1, step2 } };
-        console.info(`[GuideProto] 更新请求 localCompletedStep=${completedStepId}`, JSON.stringify(payload));
+        devLog(`[GuideProto] 更新请求 localCompletedStep=${completedStepId}`, JSON.stringify(payload));
         let response: CmdFunctionGuideUpdateRspMsg | null = null;
         try {
             const request = new RequestFunctionGuideUpdate(payload, this, rsp => {
                 response = rsp;
-                console.info('[GuideProto] 更新原始回包', JSON.stringify(rsp));
+                devLog('[GuideProto] 更新原始回包', JSON.stringify(rsp));
             });
             request.allowRetry = false;
             request.canSend = () => !this.disposed;

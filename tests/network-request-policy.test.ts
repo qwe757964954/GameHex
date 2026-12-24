@@ -64,6 +64,42 @@ test('唯一结果订阅者解绑后，旧请求不会把结果派发给下一�
     assert.equal(cancelCount, 1);
     assert.deepEqual(received, []);
 });
+
+test('requestResult 优先按显式 caller 绑定取消归属，不被同频道其他订阅者误取消', async () => {
+    const Proxy = load('assets/script/framework/event/EventProxy.ts', name => {
+        if (name.endsWith('/TMap')) return { TMap };
+        return { ScriptObject: class { destroyed = false; assert(value: unknown) { assert.ok(value); } } };
+    }).EventProxy as typeof import('../assets/script/framework/event/EventProxy').EventProxy;
+    const events = new Proxy<string>();
+    const GameNet = load('assets/script/app/net/GameNet.ts', name => {
+        if (name.endsWith('/NetSocket')) return { NetSocket: { msgEventProxy: events } };
+        if (name.endsWith('/RequestGuard')) return { sendGameRequestResult };
+        return { ScriptObject: class {} };
+    }).GameNet as typeof import('../assets/script/app/net/GameNet').GameNet;
+
+    let finish!: (ok: boolean) => void;
+    let cancelCount = 0;
+    Object.assign(GameNet.instance, {
+        _netSocket: { isSocketConnected: true },
+        send: () => Object.assign(new Promise<boolean>(resolve => { finish = resolve; }), {
+            cancel() { cancelCount++; },
+        }),
+    });
+    const listener = {};
+    const realCaller = {};
+    GameNet.instance.addEvent('battle:start-settled', listener, () => {});
+    const pending = GameNet.requestResult<string, string>(() => ({}), {
+        event: 'battle:start-settled',
+        caller: realCaller,
+        decode: data => data,
+    });
+    GameNet.instance.removeCaller(listener);
+    assert.equal(cancelCount, 0, '移除无关订阅者不得取消显式 caller 的在途请求');
+    GameNet.instance.removeCaller(realCaller);
+    assert.equal(cancelCount, 1, '移除真实 caller 必须立即取消在途请求');
+    finish(false);
+    assert.equal(await pending, null);
+});
 interface IState {
     socket: object;
     addNetworkRequest(request: IRequest): boolean;

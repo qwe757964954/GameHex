@@ -31,9 +31,9 @@ export const TERRITORY_HERO_FLIGHT_STAGGER = 0.055;
 
 /**
  * 关卡首通奖励（空格展示的图标）通过后飞向底栏角色 icon 的固定速度（设计像素/秒）。
- * 单枚时长 = 起点→终点直线距离 ÷ 150，沿直线匀速前进（2026-12-21 用户口径「150px 飞到角色 icon 位置」）。
+ * 单枚时长 = 起点→终点直线距离 ÷ 320，沿直线匀速前进（2026-12-24 用户口径「粒子以 320px 速度飞向角色 icon」）。
  */
-export const TERRITORY_STAGE_REWARD_FLIGHT_SPEED_PX = 150;
+export const TERRITORY_STAGE_REWARD_FLIGHT_SPEED_PX = 320;
 
 const TERRITORY_HERO_FLIGHT_ARC_RATIO = 0.42;
 
@@ -101,9 +101,10 @@ export function territoryHeroFlightFx(
     elapsed: number,
     index: number,
     count: number,
+    seconds: number = TERRITORY_HERO_FLIGHT_SECONDS,
 ): ITerritoryHeroFlightFrame | null {
     const frame: ITerritoryHeroFlightFxSink = { progress: 0, arcRatio: 0, scale: 0, opacity: 0 };
-    return writeTerritoryHeroFlightFx(elapsed, index, count, frame) ? frame : null;
+    return writeTerritoryHeroFlightFx(elapsed, index, count, frame, seconds) ? frame : null;
 }
 
 export function writeTerritoryHeroFlightFx(
@@ -111,18 +112,21 @@ export function writeTerritoryHeroFlightFx(
     index: number,
     count: number,
     out: ITerritoryHeroFlightFxSink,
+    seconds: number = TERRITORY_HERO_FLIGHT_SECONDS,
 ): boolean {
     if (!Number.isFinite(elapsed) || elapsed < 0) return false;
     const n = Math.max(1, Math.min(TERRITORY_HERO_FLIGHT_MAX_COUNT, Math.floor(count) || 1));
     const i = Math.floor(index);
     if (i < 0 || i >= n) return false;
+    const duration = Number.isFinite(seconds) && seconds > 0 ? seconds : TERRITORY_HERO_FLIGHT_SECONDS;
     const t = elapsed - i * TERRITORY_HERO_FLIGHT_STAGGER;
-    if (t < 0 || t >= TERRITORY_HERO_FLIGHT_SECONDS) return false;
-    const k = t / TERRITORY_HERO_FLIGHT_SECONDS;
+    if (t < 0 || t >= duration) return false;
+    const k = t / duration;
     out.progress = easing.quadOut(k);
     out.arcRatio = TERRITORY_HERO_FLIGHT_ARC_RATIO * (1 - k * 0.35);
     out.scale = 0.7 + 0.3 * Math.min(1, k / 0.18);
-    out.opacity = k > 0.82 ? Math.max(0, (1 - k) / 0.18) : 1;
+    // 用户 2026-12-24 口径：粒子不透明度全程 100%，落地即收起（不再做尾段淡出）。
+    out.opacity = 1;
     return true;
 }
 

@@ -4,7 +4,7 @@ const { ccclass, property } = _decorator;
 
 @ccclass('GoodsBox')
 export class GoodsBox extends Component {
-    @property({ type: Sprite, tooltip: 'Frame：品质框 —— **子节点 `Frame` 上**的 cc.Sprite（8 档 `cu_quality_01`..`08`）' })
+    @property({ type: Sprite, tooltip: 'Frame：品质框 —— **子节点 `Frame` 上**的 cc.Sprite（7 档：统一复用 `frame/common_img_pzk_0N`）' })
     frame: Sprite = null!;
 
     @property({ type: Sprite, tooltip: 'Icon：道具图标 —— **子节点 `Icon` 上**的 cc.Sprite（没有映射图时会被整块隐藏）' })

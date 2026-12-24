@@ -104,49 +104,38 @@ test('A4 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTex
 // B. 美术口径
 // ============================================================
 
-test('B1 真底板 `panel_window_01_9gong` 在 `image/league`（不是 image/common）', () => {
-    // 前三刀用 `bg_04`/`bg_05` 顶替，那两张 `border` 全 0、只能等比拉伸；
-    // 第四刀换成公用0 的九宫格真底板 —— 它是**按公用包 id 反查文件名后拷进本模块目录**的
-    //（口径同 TY_btn17/18/19），所以落在 image/league，与标题条/闭钮不同目录。
-    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
-    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/league');
+test('B1 弹窗底板统一复用 `image/common/ui/panel/bg` 公共九宫格（旧 panel_window_01_9gong 已清退）', () => {
+    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'bg');
+    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/common/ui/panel');
     assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'ui/panel/title_02');
-    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '真底板必须九宫格渲染');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'ui/panel/title');
+    assert.equal('popupTitleDeco' in LEAGUE_POPUP_ART, false, '旧标题装饰 title_02 已清退');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close_red');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '公共底板必须九宫格渲染');
     assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.popupBoard), COMMON_SPRITE_TYPE.SLICED);
 
-    const meta = `${BOARD_DIR}/${LEAGUE_POPUP_ART.popupBoard}.png.meta`;
+    const meta = assetPath(`${LEAGUE_POPUP_ART.popupBoardRoot}/${LEAGUE_POPUP_ART.popupBoard}.png.meta`);
     assert.ok(existsSync(meta), `缺底板：${meta}`);
-    const border = borderOf(meta);
-    assert.deepEqual(border, { left: 129, top: 128, right: 123, bottom: 36 }, 'FGUI scale9grid="129,128,123,36"');
-    // 394×307 的图，四边切口必须小于边长（否则九宫格退化）
-    assert.ok(border.left + border.right < 394 && border.top + border.bottom < 307, '切口不能退化');
+    assert.deepEqual(borderOf(meta), { left: 48, top: 73, right: 49, bottom: 49 }, '公共底板九宫设置');
+    assert.equal(existsSync(assetPath(`${LEAGUE_POPUP_ART.popupBoardRoot}/bg.png`)), true);
 });
 
-test('B2 ⚠️ 通用按钮 `TY_btn10` / `TY_btn09` 按 SIMPLE 用（FGUI 的九宫格是退化的）', () => {
-    // FGUI `package.xml`：TY_btn10 = `54,0,7,77`、TY_btn09 = `59,0,7,77`，而两张图都只有 **77 高**
-    // ⇒ `top + bottom = 77 = 高`，垂直中缝为 0。带这种退化网格拉到 218×106 时，多出的 29px
-    // 只能由「源图第 0 行」去撑 ⇒ 顶边那条深色描边被抻成 29px 的暗带（比等比拉伸丑得多）。
-    assert.equal(LEAGUE_POPUP_ART.btnOk, 'TY_btn10');
-    assert.equal(LEAGUE_POPUP_ART.btnCancel, 'TY_btn09');
-    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnOk), 'TY_btn10 不能进 SLICED');
-    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnCancel), 'TY_btn09 不能进 SLICED');
-    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnOk), COMMON_SPRITE_TYPE.SIMPLE);
-    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnCancel), COMMON_SPRITE_TYPE.SIMPLE);
+test('B2 弹窗主/次按钮复用公共黄/蓝九宫按钮（TY_btn10/TY_btn09 已清退）', () => {
+    assert.equal(LEAGUE_POPUP_ART.btnOk, 'common/ui/button/btn_primary_yellow');
+    assert.equal(LEAGUE_POPUP_ART.btnCancel, 'common/ui/button/btn_cancel_blue');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnOk), '公共黄钮必须进 SLICED');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnCancel), '公共蓝钮必须进 SLICED');
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnOk), COMMON_SPRITE_TYPE.SLICED);
+    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnCancel), COMMON_SPRITE_TYPE.SLICED);
 });
 
-test('B3 ⚠️ 申请行「拒绝」用的是 `TY_btn07`，**不是** `TY_btn09`（别按弹窗那套套）', () => {
-    // FGUI `组件_联盟_联盟角色申请.xml`：btn_kick icon=`…n44q1yxnaki`（`package.xml` → TY_btn07）、
-    // btn_sure icon=`…hknq1yxnakl`（→ TY_btn10）。
-    // 即「拒绝」用的是**中性**底图（与角色操作浮层同图），只有「同意」是亮色底。
+test('B3 申请行「拒绝」复用公共蓝钮，与「同意」公共黄钮区分（TY_btn07 已清退）', () => {
     assert.equal(LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.opsBtn);
-    assert.equal(LEAGUE_POPUP_ART.applyRowRejectBtn, 'TY_btn07');
+    assert.equal(LEAGUE_POPUP_ART.applyRowRejectBtn, 'common/ui/button/btn_cancel_blue');
     assert.equal(LEAGUE_POPUP_ART.applyRowAgreeBtn, LEAGUE_POPUP_ART.btnOk);
-    assert.equal(LEAGUE_POPUP_ART.applyRowAgreeBtn, 'TY_btn10');
-    assert.notEqual(LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.btnCancel, '拒绝不是 TY_btn09');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.applyRowRejectBtn), 'TY_btn07 是九宫格（15,11,4,9）');
+    assert.equal(LEAGUE_POPUP_ART.applyRowAgreeBtn, 'common/ui/button/btn_primary_yellow');
+    assert.notEqual(LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.applyRowAgreeBtn, '拒绝/同意颜色需区分');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.applyRowRejectBtn), '公共蓝钮是九宫格');
 });
 
 test('B4 申请行与详情行的**同图 / 异图**关系', () => {
@@ -159,19 +148,22 @@ test('B4 申请行与详情行的**同图 / 异图**关系', () => {
     assert.equal(LEAGUE_POPUP_ART.applyRowPowerDeco, 'bb_pic13');
 });
 
-test('B5 申请行 6 张图 + 通用按钮 2 张都必须真的在磁盘上（拷漏不报错，只是渲染空白）', () => {
+test('B5 申请行素材与公共底板/按钮都必须真的在磁盘上（拷漏不报错，只是渲染空白）', () => {
     const leagueDir = assetPath('image/league');
     for (const name of [
-        LEAGUE_POPUP_ART.applyRowBg, LEAGUE_POPUP_ART.applyRowPowerDeco, LEAGUE_POPUP_ART.applyRowHeadFrame,
+        LEAGUE_POPUP_ART.applyRowPowerDeco, LEAGUE_POPUP_ART.applyRowHeadFrame,
         LEAGUE_POPUP_ART.applyRowLevelBadge, LEAGUE_POPUP_ART.applyRowPowerBar,
-        LEAGUE_POPUP_ART.applyRowRejectBtn, LEAGUE_POPUP_ART.btnOk, LEAGUE_POPUP_ART.btnCancel,
     ]) {
         const p = `${leagueDir}/${name}.png`;
         assert.ok(existsSync(p), `缺图：${p}`);
         assert.ok(existsSync(`${p}.meta`), `缺 meta：${p}.meta`);
     }
-    // 弹窗骨架三张在 image/common
-    for (const name of [LEAGUE_POPUP_ART.popupTitleBg, LEAGUE_POPUP_ART.popupTitleDeco, LEAGUE_POPUP_ART.popupClose]) {
+    for (const rel of [`image/common/ui/panel/${LEAGUE_POPUP_ART.applyRowBg}`, `image/common/ui/panel/${LEAGUE_POPUP_ART.popupBoard}`,
+        `image/common/ui/button/btn_primary_yellow`, `image/common/ui/button/btn_cancel_blue`]) {
+        assert.ok(existsSync(assetPath(`${rel}.png`)), `缺公共图：${rel}.png`);
+        assert.ok(existsSync(assetPath(`${rel}.png.meta`)), `缺公共 meta：${rel}.png.meta`);
+    }
+    for (const name of [LEAGUE_POPUP_ART.popupTitleBg, LEAGUE_POPUP_ART.popupClose]) {
         assert.ok(existsSync(assetPath(`image/common/${name}.png`)), `缺图：image/common/${name}.png`);
     }
 });
@@ -329,19 +321,19 @@ const preview = openPrefab(PREVIEW_PREFAB);
 
 // 图 uuid（与 `LeagueArt` 名一一对应；写死在这里，防止哪天改名了测试跟着「自动通过」）
 const U = {
-    board: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
-    title01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
-    title02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    close: 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
-    zhikuang: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941',
+    board: 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941',
+    close: '25830478-5b3e-489c-81ca-848e1d152794@f9941',
+    zhikuang: '7c02e8a5-d329-46a7-a830-27cce84b9a70@f9941',
     touxiang: '2c523bf9-1352-4465-bb17-7d3532ff7d44@f9941',
     ltp07: '7ebe1bb0-5336-41f0-8112-c1e1d1e95052@f9941',
     zxzl: 'd5870433-ab9c-4ec0-bb47-7ced0e7d1733@f9941',
     bbp13: '066f0c45-16a8-4fae-8f0b-28aa89425e17@f9941',
-    btn07: '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941',
-    btn10: 'c482418e-efac-46f8-9753-eebf8be436af@f9941',
-    btn09: 'fd868d70-2397-4927-bc77-7ea533aee982@f9941',
+    btn07: 'bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941',
+    btn10: '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941',
+    btn09: 'bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941',
     bg04: '5740b6f6-7c51-4d31-95d4-8f9ffa14f8ea@f9941',
+    /** 2026-12-23 等级预览改版复用 `resources/image/common/ui/panel/bg.png`（公共弹窗底板，SLICED）。 */
+    commonBg: 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941',
 };
 
 test('D1 两张 prefab（连 `.meta`）+ 三个新脚本（连 `.ts.meta`）都在磁盘上', () => {
@@ -473,7 +465,7 @@ test('D8 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆�
 });
 
 test('D9 Sprite 口径：`_sizeMode` 全 CUSTOM、`_type` 与九宫格集合一致、头像无帧', () => {
-    const slicedUuids = new Set([U.board, U.zhikuang, U.btn07]);
+    const slicedUuids = new Set([U.board, U.zhikuang, U.btn07, U.btn10, U.btn09]);
     for (const [tag, ctx] of [['申请列表', apply], ['编辑信息', edit]] as const) {
         for (const [path, r] of ctx.byPath) {
             const sp = ((r.node._components ?? []) as unknown[]).map(ctx.at).find((c) => c?.__type__ === 'cc.Sprite');
@@ -682,11 +674,11 @@ test('D14 ⚠️ EditBox：maxLength=128 / 多行 / textLabel / placeholderLabel
     }
 });
 
-test('D15 ⚠️ `LeagueLevelPreview` 的底板 retrofit：已换真九宫格、旧 `bg_04` 不再被引用', () => {
+test('D15 ⚠️ `LeagueLevelPreview` 底板（2026-12-23 改版）：复用 common 公共弹窗底板 bg.png 九宫格、旧 `bg_04` 不再被引用', () => {
     const sp = preview.comp('PopupBg', 'cc.Sprite')!;
-    assert.equal(uuidOf(sp), U.board, 'PopupBg 应引 panel_window_01_9gong');
-    assert.equal(sp._type, 1, '真底板必须九宫格');
-    assert.ok(near(preview.P('PopupBg')!.vw, 640) && near(preview.P('PopupBg')!.vh, 905), '尺寸不变（640×905）');
+    assert.equal(uuidOf(sp), U.commonBg, 'PopupBg 应引 resources/image/common/ui/panel/bg.png（public 公共底板）');
+    assert.equal(sp._type, 1, '公共底板必须九宫格');
+    assert.ok(near(preview.P('PopupBg')!.vw, 656) && near(preview.P('PopupBg')!.vh, 938), '尺寸按效果图 656×938');
     for (const [, r] of preview.byPath) {
         for (const c of ((r.node._components ?? []) as unknown[]).map(preview.at)) {
             if (c?.__type__ === 'cc.Sprite') assert.notEqual(uuidOf(c), U.bg04, '旧底板 bg_04 不该再被引用');
@@ -694,19 +686,19 @@ test('D15 ⚠️ `LeagueLevelPreview` 的底板 retrofit：已换真九宫格、
     }
 });
 
-test('D16 ⚠️ 三个弹窗的底板 / 按钮九宫格口径一致（不留「有的换有的没换」）', () => {
+test('D16 ⚠️ 三个弹窗的底板九宫格口径：apply/edit 用联盟模块真底板，preview 复用 common 公共底板（均为 SLICED）', () => {
     const boardUsers = [apply, edit, preview].map((ctx) => uuidOf(ctx.comp('PopupBg', 'cc.Sprite')!));
-    assert.deepEqual(boardUsers, [U.board, U.board, U.board], '三个弹窗都必须用真底板');
+    assert.deepEqual(boardUsers, [U.board, U.board, U.commonBg], 'apply/edit/preview 共用 common 公共底板');
     for (const ctx of [apply, edit, preview]) {
         assert.equal(ctx.comp('PopupBg', 'cc.Sprite')!._type, 1);
     }
-    // 200~210 的两张通用按钮底一律 SIMPLE（退化九宫格）
+    // 公共黄/蓝按钮底一律 SLICED 九宫格
     for (const [ctx, tag] of [[apply, '申请列表'], [edit, '编辑信息']] as const) {
         for (const [path, r] of ctx.byPath) {
             const sp = ((r.node._components ?? []) as unknown[]).map(ctx.at).find((c) => c?.__type__ === 'cc.Sprite');
             const uuid = sp ? uuidOf(sp) : null;
             if (uuid === U.btn10 || uuid === U.btn09) {
-                assert.equal(sp!._type, 0, `${tag} ${path} 的 TY_btn09/10 必须 SIMPLE`);
+                assert.equal(sp!._type, 1, `${tag} ${path} 的公共按钮必须 SLICED`);
             }
         }
     }

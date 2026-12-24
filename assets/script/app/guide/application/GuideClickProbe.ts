@@ -10,6 +10,11 @@ export function setGuideClickProbeEnabled(on: boolean): void {
     if (!on) tracedOnce.clear();
 }
 
+export function resetGuideClickProbe(): void {
+    tracedOnce.clear();
+    lastTouchUI = null;
+}
+
 export function isGuideClickProbeEnabled(): boolean {
     return probeEnabled;
 }

@@ -4,8 +4,9 @@ import { normalizedProgress } from './PostLoginContract';
 const { ccclass, property } = _decorator;
 
 const DESIGN_HEIGHT = 1610;
+/** 蓝湖「登录加载图」(720×1610)：进度条中心距底 236，状态文字中心距底 279（文字底边距轨道顶 17）。 */
 const BAR_CENTER_FROM_BOTTOM = 236;
-const STATUS_CENTER_FROM_BOTTOM = 341.5;
+const STATUS_CENTER_FROM_BOTTOM = 279;
 
 @ccclass('LaunchProgressPage')
 export class LaunchProgressPage extends Component {

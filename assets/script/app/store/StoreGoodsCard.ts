@@ -20,6 +20,9 @@ export class StoreGoodsCard extends Component {
     @property({ type: Sprite, tooltip: 'Icon：物品图标' })
     itemIcon: Sprite = null!;
 
+    @property({ type: UITransform, tooltip: 'Icon 的 UITransform（等比缩放尺寸盒）' })
+    itemIconSize: UITransform = null!;
+
     @property({ type: Label, tooltip: 'Count：单次件数' })
     itemCount: Label = null!;
 
@@ -57,10 +60,12 @@ export class StoreGoodsCard extends Component {
     private index = 0;
     private rowId = 0;
     private label = '';
+    private itemIconBox: { readonly width: number; readonly height: number } | null = null;
 
     onLoad(): void {
         this.cardButton.on(Button.EventType.CLICK, this.onBuy, this);
         this.priceButton.on(Button.EventType.CLICK, this.onBuy, this);
+        if (this.itemIconSize) this.itemIconBox = { width: this.itemIconSize.width, height: this.itemIconSize.height };
     }
 
     attachPage(page: StoreSectionPage): void {
@@ -89,7 +94,8 @@ export class StoreGoodsCard extends Component {
         this.cardBg.grayscale = soldOut;
         this.itemIcon.grayscale = soldOut;
         applyStoreIcon(this.cardBg, storeGoodsCardArt(row.quality), this);
-        applyStoreIcon(this.itemIcon, row.iconPath, this);
+        if (this.itemIconBox) applyStoreIcon(this.itemIcon, row.iconPath, this, this.itemIconBox);
+        else applyStoreIcon(this.itemIcon, row.iconPath, this);
         applyStoreIcon(this.priceIcon, STORE_GIFT_ROW.priceIcon, this);
         if (!soldOut) this.centerPriceRow();
     }

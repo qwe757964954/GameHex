@@ -389,6 +389,7 @@ function loadSlotClass(): new () => {
     step(dt: number): boolean;
     playGainFeedback(amount: number): void;
     playSpendFeedback(amount: number, next?: ReturnType<typeof slotOf> | null): void;
+    playShortageFeedback(): void;
     spendDeltaOf(amount: number): number;
     cancelFeedback(): void;
     readonly isFeedbackPlaying: boolean;
@@ -620,4 +621,159 @@ test('飘字描边与字号都在 MainResBarSpendFloat.prefab 里，代码不再
     assert.equal(label?._fontSize, 22);
     assert.equal(label?._lineHeight, 24);
     assert.equal(label?._overflow, 0, 'NONE：大额不许缩字');
+});
+
+// ---------------------------------------------------------------------------
+// ④ 资源不足（银币不足）：数字闪红 + 跳动
+// ---------------------------------------------------------------------------
+
+function stepSlot(
+    slot: { step(dt: number): boolean },
+    elapsed: number,
+    target: number,
+): number {
+    let t = elapsed;
+    while (t < target) {
+        t += 1 / 60;
+        slot.step(1 / 60);
+    }
+    return t;
+}
+
+test('resBarShortageFx：窗口外 null，起手即红、尾帧归位', () => {
+    assert.equal(feedback.resBarShortageFx(-0.001), null);
+    assert.equal(feedback.resBarShortageFx(feedback.RES_BAR_SHORTAGE_SECONDS), null);
+    assert.equal(feedback.resBarShortageFx(feedback.RES_BAR_SHORTAGE_SECONDS + 1), null);
+    assert.equal(feedback.resBarShortageFx(Number.NaN), null);
+    const first = feedback.resBarShortageFx(0)!;
+    assert.equal(first.redStrength, 1, '第 0 帧就要红（闪红起手）');
+    assert.equal(first.labelScale, 1);
+    assert.equal(first.labelHop, 0);
+    const last = feedback.resBarShortageFx(feedback.RES_BAR_SHORTAGE_SECONDS - 1e-9)!;
+    assert.equal(last.redStrength, 0);
+    assert.ok(Math.abs(last.labelScale - 1) < 1e-6, '收尾缩放必须回到 1');
+    assert.ok(Math.abs(last.labelHop) < 1e-6, '收尾位移必须回到 0');
+});
+
+test('resBarShortageFx：红白交替闪 3 次，跳动 2 拍有界', () => {
+    let red = 0;
+    let white = 0;
+    let maxScale = 1;
+    let maxHop = 0;
+    let minScale = 1;
+    const samples = 720;
+    for (let i = 0; i < samples; i += 1) {
+        const fx = feedback.resBarShortageFx((feedback.RES_BAR_SHORTAGE_SECONDS * i) / samples)!;
+        if (fx.redStrength > 0.5) red += 1;
+        else white += 1;
+        maxScale = Math.max(maxScale, fx.labelScale);
+        minScale = Math.min(minScale, fx.labelScale);
+        maxHop = Math.max(maxHop, fx.labelHop);
+    }
+    assert.ok(red > 300 && white > 300, `红白应各占一半左右，实测 red=${red} white=${white}`);
+    assert.ok(Math.abs(maxScale - feedback.RES_BAR_SHORTAGE_POP_SCALE) < 0.01,
+        `缩放峰值应等于 ${feedback.RES_BAR_SHORTAGE_POP_SCALE}，实测 ${maxScale}`);
+    assert.ok(Math.abs(maxHop - feedback.RES_BAR_SHORTAGE_LIFT) < 0.01,
+        `上跳峰值应等于 ${feedback.RES_BAR_SHORTAGE_LIFT}，实测 ${maxHop}`);
+    assert.ok(minScale >= 1 - 1e-6, '跳动只放大不缩小，不许读起来像抖动发虚');
+});
+
+test('resBarShortageColor：0 ⇒ 原色，1 ⇒ 短缺红，中间线性，脏输入不产 NaN', () => {
+    const base = [255, 255, 255] as const;
+    assert.deepEqual(feedback.resBarShortageColor(base, 0), [255, 255, 255]);
+    assert.deepEqual(feedback.resBarShortageColor(base, 1), [...feedback.RES_BAR_SHORTAGE_FLASH]);
+    const half = feedback.resBarShortageColor(base, 0.5);
+    assert.ok(half[0] === 255 && half[1] < 255 && half[2] < 255, '中间态必须是清晰可辨的红色过渡');
+    assert.deepEqual(feedback.resBarShortageColor(base, -1), [255, 255, 255]);
+    assert.deepEqual(feedback.resBarShortageColor(base, 2), [...feedback.RES_BAR_SHORTAGE_FLASH]);
+    assert.deepEqual(feedback.resBarShortageColor(base, Number.NaN), [255, 255, 255]);
+    for (const channel of feedback.resBarShortageColor([Number.NaN, -20, 400], 0.5)) {
+        assert.ok(Number.isFinite(channel) && channel >= 0 && channel <= 255, `通道必须夹紧：${channel}`);
+    }
+});
+
+test('★★★沙箱：银币不足 ⇒ 数字闪红 + 跳动，文本不被改写，收尾复原', () => {
+    const { slot, labelNode } = makeSlot(8, 0, 'gold');
+    slot.playShortageFeedback();
+    assert.equal(slot.isFeedbackPlaying, true, '短缺动画必须点亮心跳');
+    assert.equal(slot.valueLabel.string, '8', '短缺不改数值文本（只闪红跳动）');
+    assert.equal(slot.valueLabel.color.toString(), '255,80,84,255', '第 0 帧即闪红');
+    assert.equal(labelNode.position.y, -3, '起手还没跳');
+
+    // 第一拍中段：已经跳起来了
+    stepSlot(slot, 0, 0.09);
+    assert.ok(labelNode.scale.x > 1, '数字要放大（跳动）');
+    assert.ok(labelNode.position.y > -3, '数字要向上跳');
+
+    // 第二码（白）：红白交替，不许一直红
+    const { slot: slot2, labelNode: labelNode2 } = makeSlot(8, 0, 'gold');
+    slot2.playShortageFeedback();
+    stepSlot(slot2, 0, 0.08);
+    assert.equal(slot2.valueLabel.color.toString(), '255,255,255,255', '红白交替：第 2 码必须回白');
+    assert.ok(labelNode2.scale.x >= 1, '回白时仍在跳，不许闪一下就停');
+
+    // 播完：彻底归位
+    while (slot.step(1 / 60)) { /* 播完 */ }
+    assert.equal(slot.valueLabel.color.toString(), '255,255,255,255', '收尾必须回到常态色');
+    assert.equal(labelNode.position.y, -3, '收尾位移复原');
+    assert.equal(labelNode.scale.x, 1, '收尾缩放复原');
+    assert.equal(slot.valueLabel.string, '8', '收尾文本不变');
+    assert.equal(slot.isFeedbackPlaying, false, '播完必须停心跳');
+});
+
+test('★★沙箱：短缺动画期间收到 CmdRole 推包 ⇒ 数值正常落地，动画不被打断', () => {
+    const { slot } = makeSlot(8, 0, 'gold');
+    slot.playShortageFeedback();
+    stepSlot(slot, 0, 0.05);
+    slot.render(slotOf('gold', 12));
+    assert.equal(slot.valueLabel.string, '12', '短缺期间余额变化要正常显示');
+    assert.equal(slot.isFeedbackPlaying, true, '短缺动画不能被无关渲染取消');
+});
+
+test('★★沙箱：整格隐藏 / 扣费起播 会收掉短缺动画并复原视觉', () => {
+    const hidden = makeSlot(8, 0, 'gold');
+    hidden.slot.playShortageFeedback();
+    stepSlot(hidden.slot, 0, 0.05);
+    assert.notEqual(hidden.labelNode.scale.x, 1, '先确认真的在跳');
+    hidden.slot.render(null);
+    assert.equal(hidden.labelNode.scale.x, 1, '隐藏必须归一缩放');
+    assert.equal(hidden.labelNode.position.y, -3, '隐藏必须归一位移');
+    assert.equal(hidden.slot.valueLabel.color.toString(), '255,255,255,255', '隐藏必须归一颜色');
+    assert.equal(hidden.slot.isFeedbackPlaying, false);
+
+    const spent = makeSlot(8, 0, 'gold');
+    spent.slot.playShortageFeedback();
+    stepSlot(spent.slot, 0, 0.05);
+    spent.slot.playSpendFeedback(5, slotOf('gold', 3));
+    assert.equal(spent.slot.isFeedbackPlaying, true, '切到扣费动画后仍在播');
+    assert.equal(spent.labelNode.scale.x, 1, '起播扣费时短缺视觉要复原（否则两套曲线抢同一个 label）');
+});
+
+test('★★沙箱：扣费动画途中触发短缺 ⇒ 扣费落定后立刻闪红跳（不残留半截扣费）', () => {
+    const { slot } = makeSlot(100, 0, 'gold');
+    slot.playSpendFeedback(30, slotOf('gold', 70));
+    stepSlot(slot, 0, 0.1);
+    slot.playShortageFeedback();
+    assert.equal(slot.valueLabel.string, '70', '扣费已落定，数字不许停在扣前值');
+    assert.equal(slot.valueLabel.color.toString(), '255,80,84,255', '立刻切到短缺红');
+    assert.equal(slot.isFeedbackPlaying, true);
+    while (slot.step(1 / 60)) { /* 播完 */ }
+    assert.equal(slot.valueLabel.color.toString(), '255,255,255,255');
+    assert.equal(slot.valueLabel.string, '70');
+});
+
+test('★接线契约：领地「银币不足」Tip 带 shortageKey=gold，页面转成 ResBar 短缺事件', () => {
+    const model = readFileSync('assets/script/app/territory/application/TerritoryModel.ts', 'utf8');
+    assert.match(model, /text === TERRITORY_TEXTS\.silverNotEnough \? TERRITORY_SILVER_RES_KEY/,
+        'Model 的 showTip 必须给银币不足打上资源栏 key');
+    assert.match(model, /payload: shortageKey \? \{ text, shortageKey \} : \{ text \}/,
+        '只有短缺提示才带 shortageKey，其余提示形状不变');
+    const texts = readFileSync('assets/script/app/territory/model/TerritoryTexts.ts', 'utf8');
+    assert.match(texts, /TERRITORY_SILVER_RES_KEY = 'gold'/, '银币在顶栏资源栏的 key 是 gold');
+    const page = readFileSync('assets/script/app/main/MainTerritoryMap.ts', 'utf8');
+    const tipStart = page.indexOf('private onShowTip(payload: ITerritoryShowTipPayload): void {');
+    assert.ok(tipStart > 0, '找不到领地页的 onShowTip');
+    const tipBody = page.slice(tipStart, tipStart + 600);
+    assert.match(tipBody, /if \(payload\.shortageKey\) \{?\s*EventMgr\.instance\.emit\(ResBarEvent\.Shortage, \{ key: payload\.shortageKey \}, this\)/,
+        '领地页必须把 shortageKey 转成 ResBar 短缺事件');
 });

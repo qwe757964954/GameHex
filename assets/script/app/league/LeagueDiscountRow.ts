@@ -15,7 +15,7 @@ export class LeagueDiscountRow extends Component {
     @property({ type: Label, tooltip: 'lab_price：该成员砍掉的额度（24px）' })
     priceLabel: Label = null!;
 
-    @property({ type: Sprite, tooltip: 'icon：货币图标（金币 `图标_幻灵玉`）' })
+    @property({ type: Sprite, tooltip: 'icon：货币图标（金币 `图标_钻石`）' })
     icon: Sprite = null!;
 
     private current: ILeagueDiscountRowView | null = null;

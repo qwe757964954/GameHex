@@ -204,7 +204,9 @@ export function shouldPlayGuideIntroVideo(input: GuideIntroEligibilityInput): bo
     const { config, saved, steps, remoteProgressed } = input;
     if (remoteProgressed === true) return false;
     if (!isGuideIntroVideoEnabled(config)) return false;
-    const firstMainStep = steps.find(step => step.triggerType !== 'event') ?? steps[0];
+    const firstMainStep = steps.find(step => step.triggerType === 'firstLogin')
+        ?? steps.find(step => step.triggerType !== 'event')
+        ?? steps[0];
     if (!firstMainStep || firstMainStep.stepId !== GUIDE_INTRO_FIRST_STEP_ID) return false;
     if (!saved) return true;
     if (saved.introVideoSeen === true) return false;

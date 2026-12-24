@@ -3,8 +3,7 @@ import { PanelHeader } from '../common/PanelHeader';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { loadArt } from '../card/CardLineupIcons';
-import { loadLeagueBannerFrames } from './LeagueBannerArt';
+import { loadLeagueCreateFlagFrames } from './LeagueBannerArt';
 import { LEAGUE_POPUP_ART } from './LeagueArt';
 import { LeagueCreateEvent, type ILeagueCreateViewState, LeagueCreateIntent } from './LeagueCreateEvents';
 import { leagueCreateBannerIndices, type ILeagueCostView } from './LeagueTable';
@@ -13,7 +12,8 @@ import { LEAGUE_TEXTS } from './LeagueTexts';
 const { ccclass, property } = _decorator;
 
 const BANNER_FRAME = 'Frame';
-const BANNER_COLOR_ICON = 'ColorIcon';
+const BANNER_FLAG = 'Flag';
+const BANNER_BADGE = 'Badge';
 
 @ccclass('LeagueCreatePage')
 export class LeagueCreatePage extends PopupBase {
@@ -25,25 +25,25 @@ export class LeagueCreatePage extends PopupBase {
     @property({ type: EditBox, tooltip: 'NameInput：lab_leagueName 的 cc.EditBox（多行）' })
     nameInput: EditBox = null!;
 
-    @property({ type: VirtualScrollView, tooltip: 'BannerListView：可选旗帜色（横向虚拟列表，8 项）' })
+    @property({ type: VirtualScrollView, tooltip: 'BannerListView：可选旗帜（4 列 × 2 行网格，8 项）' })
     bannerList: VirtualScrollView = null!;
 
     @property({ type: Node, tooltip: 'QuickJoinBox：「允许快速加入」勾选框（整块 50×50 是热区）' })
     quickJoinBox: Node = null;
 
-    @property({ type: Node, tooltip: 'QuickJoinBox/Check：勾（FGUI 实例 checked=true ⇒ 默认已勾）' })
+    @property({ type: Node, tooltip: 'QuickJoinBox/Check：勾（默认已勾）' })
     quickJoinCheck: Node = null!;
 
-    @property({ type: Node, tooltip: 'BtnCreate：消耗按钮（底图 + 衬底 + 「创建」+ 消耗项）' })
+    @property({ type: Node, tooltip: 'BtnCreate：「创建」主按钮' })
     costButton: Node = null!;
 
-    @property({ type: Sprite, tooltip: 'BtnCreate/Cost/CostIcon：消耗图标（运行时按表换帧）' })
+    @property({ type: Sprite, tooltip: 'CostBar/CostIcon：消耗图标（固定紫色钻石切图）' })
     costIcon: Sprite = null;
 
-    @property({ type: Label, tooltip: 'BtnCreate/Cost/Has：持有量（「100/」，两态换色）' })
+    @property({ type: Label, tooltip: 'CostBar/Has：持有量（单值展示后隐藏，保留字段兼容）' })
     costHasLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'BtnCreate/Cost/Need：需要量（恒一色，FGUI 没有 gearColor）' })
+    @property({ type: Label, tooltip: 'CostBar/Need：需要量（按是否足够两态换色）' })
     costNeedLabel: Label = null!;
 
     private readonly bannerIndices: number[] = leagueCreateBannerIndices();
@@ -126,7 +126,7 @@ export class LeagueCreatePage extends PopupBase {
     private async loadBannerFrames(): Promise<void> {
         if (this.bannerFrames) return;
         const revision = this.revision;
-        const frames = await loadLeagueBannerFrames();
+        const frames = await loadLeagueCreateFlagFrames();
         if (!this.alive || revision !== this.revision) return;
         this.bannerFrames = frames;
     }
@@ -138,27 +138,12 @@ export class LeagueCreatePage extends PopupBase {
 
     private applyCost(cost: ILeagueCostView): void {
         this.costHasLabel.string = cost.hasText;
+        this.costNeedLabel.string = cost.needText;
         this.paintLabel(
-            this.costHasLabel,
+            this.costNeedLabel,
             cost.enough ? LEAGUE_POPUP_ART.costEnoughColor : LEAGUE_POPUP_ART.costShortColor,
             cost.enough ? LEAGUE_POPUP_ART.costEnoughStroke : LEAGUE_POPUP_ART.costShortStroke,
         );
-        this.costNeedLabel.string = cost.needText;
-        this.paintLabel(this.costNeedLabel, LEAGUE_POPUP_ART.costEnoughColor, LEAGUE_POPUP_ART.costEnoughStroke);
-        void this.applyCostIcon(cost);
-    }
-
-    private async applyCostIcon(cost: ILeagueCostView): Promise<void> {
-        const sprite = this.costIcon;
-        const revision = this.revision;
-        const frame = await loadArt(cost.iconName, cost.iconRoot || LEAGUE_POPUP_ART.costIconRoot);
-        if (!this.alive || !sprite.isValid || revision !== this.revision) return;
-        if (!frame) {
-            sprite.node.active = false;
-            return;
-        }
-        sprite.node.active = true;
-        sprite.spriteFrame = frame;
     }
 
     private paintLabel(
@@ -180,9 +165,11 @@ export class LeagueCreatePage extends PopupBase {
 
         const frame = node.getChildByName(BANNER_FRAME);
         frame.active = index === this.selectIndex;
+        const badge = node.getChildByName(BANNER_BADGE);
+        badge.active = index === this.selectIndex;
 
-        const icon = node.getChildByName(BANNER_COLOR_ICON).getComponent(Sprite);
-        icon.spriteFrame = this.bannerFrames?.[colorIndex] ?? null;
+        const flag = node.getChildByName(BANNER_FLAG).getComponent(Sprite);
+        flag.spriteFrame = this.bannerFrames?.[colorIndex] ?? null;
     }
 
     private repaintBanners(): void {
@@ -192,6 +179,8 @@ export class LeagueCreatePage extends PopupBase {
             if (!node) continue;
             const frame = node.getChildByName(BANNER_FRAME);
             frame.active = index === this.selectIndex;
+            const badge = node.getChildByName(BANNER_BADGE);
+            badge.active = index === this.selectIndex;
         }
     }
 

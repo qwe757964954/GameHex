@@ -117,6 +117,21 @@ def fail(message: str) -> "NoReturn":
     raise RuntimeError(message)
 
 
+def native_manifest_version(release_id: str) -> str:
+    """把 releaseId 转成 Cocos 原生 AssetsManager 能正确比较的 4 段数字版本。
+
+    引擎 `Manifest.cpp` 的 `cmpVersion` 用 `sscanf("%d.%d.%d.%d")` 解析版本：
+    `20261224-155021-android` 只会被读成 `20261224.0.0.0`，同一天所有 release
+    都会被判为相等（ALREADY_UP_TO_DATE）。这里转成 `20261224.155021.0.0`，
+    releaseId、目录名与 URL 保持不变；同一天按时间递增，跨天按日期递增，
+    且仍大于随包 clientVersion（如 `0.6.0.0`）和旧格式缓存（`20261224.0.0.0`）。
+    """
+    if not RELEASE_ID_PATTERN.fullmatch(release_id):
+        fail(f"release-id 必须是 YYYYMMDD-HHMMSS-<后缀> 形式（保证可比大小）：{release_id}")
+    date_part, time_part, _suffix = release_id.split("-", 2)
+    return f"{date_part}.{time_part}.0.0"
+
+
 def validate_name(value: str, label: str) -> str:
     if not NAME_PATTERN.fullmatch(value):
         fail(f"{label} 只能包含字母、数字、点、下划线和连字符：{value}")
@@ -762,7 +777,7 @@ def generate_manifests(
         "--src",
         str(data_root),
         "--version",
-        release_id,
+        native_manifest_version(release_id),
         "--package-url",
         release_base,
         # 用来看"远端清单"的地址是渠道目录：客户端每次启动都从渠道目录取最新清单，
@@ -1013,6 +1028,7 @@ def main() -> int:
     write_json(staging_root / "release-report.json", {
         "platform": platform,
         "releaseId": release_id,
+        "manifestVersion": outcome.get("version", native_manifest_version(release_id)),
         "clientVersion": client_version.strip(),
         "dataRoot": str(data_root),
         "releaseBase": release_base,

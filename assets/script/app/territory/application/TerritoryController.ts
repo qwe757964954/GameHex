@@ -11,7 +11,18 @@ import type {
     TerritoryModelOutputEvent,
 } from './TerritoryModel';
 import type { TerritoryCellRepository } from './TerritoryCellRepository';
-import { TerritoryModelOutput, TerritoryUiEvent, TerritoryViewCommand, TerritoryViewEvent, type ITerritoryIntentEvent, type TerritoryIntentEvent, type TerritoryViewCommandEvent, TerritoryIntent } from './TerritoryEvents';
+import {
+    TerritoryModelOutput,
+    TerritoryUiEvent,
+    TerritoryViewCommand,
+    TerritoryViewEvent,
+    type IChapterTitleRewardClaimedEvent,
+    type ITerritoryIntentEvent,
+    type TerritoryIntentEvent,
+    type TerritoryViewCommandEvent,
+    TerritoryIntent,
+} from './TerritoryEvents';
+import type { ChapterTitleRewardGateway } from './ChapterTitleRewardGateway';
 import { buildTerritoryViewState, isTerritoryChestActionable, type ITerritoryRenderState } from './TerritoryViewState';
 import { TERRITORY_TEXTS } from '../model/TerritoryTexts';
 import { isTerritoryBattleSite, type TerritorySite } from '../model/TerritoryMapConfig';
@@ -26,14 +37,21 @@ export interface ITerritoryControllerOptions {
         prepare(payload: ITerritoryNavigateBattlePayload, owner: ResourceScope): Promise<unknown> | undefined;
         enter(payload: ITerritoryNavigateBattlePayload): void;
     };
+    readonly chapterTitleRewards?: Pick<ChapterTitleRewardGateway, 'fetchClaimedIndexes' | 'claim'>;
+    readonly showClaimedRewards?: (goods: readonly unknown[]) => void;
 }
 
 export class TerritoryController extends ControllerBase {
     private ticking = false;
+    private battleSuspended = false;
+    private unsubscribeRole: (() => void) | null = null;
     private stopOutput: (() => void) | null = null;
     private pendingBossPreBattleIntent: TerritoryIntentEvent | null = null;
     private renderRevision = 0;
     private lastRenderState: ITerritoryRenderState | null = null;
+    private rewardLoadedChapterId = 0;
+    private rewardLoadRevision = 0;
+    private claimingCollectReward = false;
 
     constructor(private readonly model: TerritoryModel, private readonly options: ITerritoryControllerOptions) {
         super(options.context, 'territory-controller');
@@ -43,11 +61,36 @@ export class TerritoryController extends ControllerBase {
         this.stopOutput = this.model.onOutput((output) => this.onOutput(output));
         this.bindNetworkEvents();
         this.own(() => GameNet.instance.removeCaller(this));
-        this.own(this.options.roleCache.subscribe(this, () => {
-            this.model.refreshWalletFromServer();
-        }));
+        this.bindRoleCache();
+        this.own(() => this.unsubscribeRole?.());
         this.bindUiEvents();
         this.model.start();
+    }
+
+    private bindRoleCache(): void {
+        this.unsubscribeRole = this.options.roleCache.subscribe(this, () => {
+            this.model.refreshWalletFromServer();
+        });
+    }
+
+    suspendForBattle(): boolean {
+        if (!this.model.suspendForBattle()) return false;
+        this.battleSuspended = true;
+        this.pendingBossPreBattleIntent = null;
+        EventMgr.instance.offTarget(this);
+        GameNet.instance.removeCaller(this);
+        this.unsubscribeRole?.();
+        this.unsubscribeRole = null;
+        return true;
+    }
+
+    resumeAfterBattle(): void {
+        if (!this.battleSuspended) return;
+        this.battleSuspended = false;
+        this.bindNetworkEvents();
+        this.bindRoleCache();
+        this.bindUiEvents();
+        this.model.resumeAfterBattle();
     }
 
     private bindNetworkEvents(): void {
@@ -90,7 +133,13 @@ export class TerritoryController extends ControllerBase {
         this.listen(TerritoryUiEvent.Intent, this.onIntent);
         this.listen(TerritoryUiEvent.Ready, this.onReady);
         this.listen(TerritoryUiEvent.Disposed, this.onDisposed);
+        this.listen(TerritoryUiEvent.ChapterTitleRewardClaimed, this.onExternalRewardClaimed);
         this.listen(GuideEvent.Output, this.onGuideOutput);
+    }
+
+    private onExternalRewardClaimed(event: IChapterTitleRewardClaimedEvent): void {
+        if (!event || !Array.isArray(event.indexes) || event.indexes.length === 0) return;
+        this.model.mergeChapterCollectClaimedIndexes(event.chapterId, event.indexes);
     }
 
     private onGuideOutput(output: GuideOutputEvent): void {
@@ -189,6 +238,56 @@ export class TerritoryController extends ControllerBase {
                 break;
             }
             case TerritoryIntent.FocusNextUnlock: this.command({ kind: TerritoryViewCommand.FocusNextUnlock }); break;
+            case TerritoryIntent.ClaimChapterCollectReward: void this.claimChapterCollectReward(); break;
+        }
+    }
+
+    private async fetchChapterCollectClaimed(chapterId: number, maxIndex: number): Promise<void> {
+        const gateway = this.options.chapterTitleRewards;
+        if (!gateway || chapterId <= 0) return;
+        const revision = ++this.rewardLoadRevision;
+        this.rewardLoadedChapterId = chapterId;
+        const claimed = await gateway.fetchClaimedIndexes(chapterId, this, maxIndex);
+        if (this.isDisposed || revision !== this.rewardLoadRevision) return;
+        if (!claimed) {
+            if (this.rewardLoadedChapterId === chapterId) this.rewardLoadedChapterId = 0;
+            return;
+        }
+        this.model.setChapterCollectClaimedIndexes(chapterId, claimed);
+    }
+
+    private async claimChapterCollectReward(): Promise<void> {
+        const gateway = this.options.chapterTitleRewards;
+        if (!gateway || this.claimingCollectReward) return;
+        const current = this.lastRenderState;
+        const collect = current?.collectProgress;
+        if (!current || !collect || !collect.valid || collect.claimableIndexes.length === 0) return;
+        const chapterId = collect.chapterId;
+        const tierCount = collect.tiers.length;
+        const goods: unknown[] = [];
+        let failed = false;
+        this.claimingCollectReward = true;
+        try {
+            for (let i = 0; i < collect.claimableIndexes.length; i++) {
+                const claim = await gateway.claim(chapterId, collect.claimableIndexes[i], this, tierCount);
+                if (this.isDisposed) return;
+                if (!claim) {
+                    failed = true;
+                    break;
+                }
+                this.model.mergeChapterCollectClaimedIndexes(chapterId, [claim.index]);
+                if (claim.goods.length > 0) goods.push(...claim.goods);
+            }
+        } finally {
+            this.claimingCollectReward = false;
+        }
+        if (goods.length > 0) this.options.showClaimedRewards?.(goods);
+        if (failed) {
+            this.command({
+                kind: TerritoryModelOutput.Tip,
+                payload: { text: TERRITORY_TEXTS.fixedResourceClaimFailed },
+            });
+            void this.fetchChapterCollectClaimed(chapterId, tierCount);
         }
     }
     private autoStartBattleLevelOf(site: TerritorySite): number {
@@ -198,12 +297,22 @@ export class TerritoryController extends ControllerBase {
         return this.model.detailBattleLevelId;
     }
     private onOutput(output: TerritoryModelOutputEvent): void {
+        if (this.battleSuspended) return;
         if (output.kind === TerritoryModelOutput.Navigate) {
             const ready = this.options.battle?.prepare(output.payload, this.scope);
             this.command({ kind: TerritoryViewCommand.Navigate, payload: output.payload, ready });
         } else if (output.kind === TerritoryModelOutput.Changed) this.publish(output.isInitialCellSync);
         else if (output.kind === TerritoryModelOutput.FocusCell) {
             this.command({ kind: TerritoryViewCommand.FocusCell, cellId: output.cellId, notice: output.notice });
+        } else if (output.kind === TerritoryModelOutput.CellsPassed) {
+            // 先同步刷新最新 ViewState（入口进度 passedCells），再发飞入命令；
+            // 否则视图还拿着旧进度：enqueue 会把 displayPassed 回退到旧值-N，到达时也被旧值封顶。
+            this.publish();
+            this.command({
+                kind: TerritoryViewCommand.CellsPassed,
+                chapterId: output.chapterId,
+                cellIds: output.cellIds,
+            });
         } else this.command(output);
     }
     private publish(isInitialCellSync = false): void {
@@ -216,9 +325,14 @@ export class TerritoryController extends ControllerBase {
         const previous = this.lastRenderState;
         const next = buildTerritoryViewState(state, isInitialCellSync, previous, ++this.renderRevision);
         this.lastRenderState = next;
+        if (next.ready && next.chapterId > 0 && next.chapterId !== this.rewardLoadedChapterId
+            && this.options.chapterTitleRewards) {
+            void this.fetchChapterCollectClaimed(next.chapterId, next.collectProgress.tiers.length);
+        }
         EventMgr.instance.emit(TerritoryViewEvent.Render, { state: next });
     }
     private tick(slow: boolean): void {
+        if (this.battleSuspended) return;
         const now = this.options.now?.() ?? Date.now();
         if (slow) this.model.slowTick(now);
         else this.model.fastTick(now);
@@ -230,6 +344,9 @@ export class TerritoryController extends ControllerBase {
         this.releaseInputs();
         this.pendingBossPreBattleIntent = null;
         this.lastRenderState = null;
+        this.rewardLoadedChapterId = 0;
+        this.rewardLoadRevision += 1;
+        this.claimingCollectReward = false;
         this.model.dispose();
         this.stopOutput?.();
         this.stopOutput = null;

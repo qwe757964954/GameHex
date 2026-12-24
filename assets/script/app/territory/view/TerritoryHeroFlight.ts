@@ -1,7 +1,10 @@
 import { _decorator, Component, Sprite, UIOpacity, type Node, type SpriteFrame } from 'cc';
 import {
+    TERRITORY_HERO_FLIGHT_SECONDS,
     territoryHeroFlightArriveAt,
     territoryHeroFlightCountOf,
+    territoryHeroFlightDistance,
+    territoryHeroFlightSecondsAtSpeed,
     territoryHeroFlightTotalSeconds,
     writeTerritoryHeroFlightFx,
     type ITerritoryHeroFlightFxSink,
@@ -44,6 +47,8 @@ export class TerritoryHeroFlight extends Component {
     private targetY = 0;
     private arrivedAt = 0;
     private totalSeconds = 0;
+    /** 单枚飞行时长（秒）：按起点→终点直线距离 ÷ 320px/s 算，见 `TerritoryHeroReward`。 */
+    private flightSeconds = TERRITORY_HERO_FLIGHT_SECONDS;
     private elapsed = -1;
     private landed = false;
     private onLanded: (() => void) | null = null;
@@ -60,8 +65,9 @@ export class TerritoryHeroFlight extends Component {
         this.count = Math.min(this.slots.length, territoryHeroFlightCountOf(entries.length));
         this.targetX = target.x;
         this.targetY = target.y;
-        this.arrivedAt = territoryHeroFlightArriveAt(0, this.count);
-        this.totalSeconds = territoryHeroFlightTotalSeconds(this.count);
+        this.flightSeconds = territoryHeroFlightSecondsAtSpeed(territoryHeroFlightDistance(origin, target));
+        this.arrivedAt = territoryHeroFlightArriveAt(0, this.count, this.flightSeconds);
+        this.totalSeconds = territoryHeroFlightTotalSeconds(this.count, this.flightSeconds);
         this.elapsed = 0;
         this.landed = false;
         this.onLanded = onLanded;
@@ -99,6 +105,7 @@ export class TerritoryHeroFlight extends Component {
     stop(): void {
         this.elapsed = -1;
         this.count = 0;
+        this.flightSeconds = TERRITORY_HERO_FLIGHT_SECONDS;
         this.landed = false;
         this.onLanded = null;
         if (this.node && this.node.isValid !== false) this.node.active = false;
@@ -133,7 +140,7 @@ export class TerritoryHeroFlight extends Component {
         const targetY = this.targetY;
         for (let index = 0; index < this.count; index += 1) {
             const slot = this.slots[index];
-            if (!writeTerritoryHeroFlightFx(elapsed, index, this.count, frame)) {
+            if (!writeTerritoryHeroFlightFx(elapsed, index, this.count, frame, this.flightSeconds)) {
                 slot.node.active = false;
                 continue;
             }

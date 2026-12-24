@@ -29,7 +29,7 @@ test('详情与单技能弹窗使用各自的蓝湖切图', () => {
     assert.equal(component(skill, panel, 'cc.Sprite')._type, 1);
     assert.equal(component(skill, panel, 'cc.Sprite')._isTrimmedMode, false);
     assert.deepEqual(component(skill, panel, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 651, height: 675 });
-    assert.equal(component(skill, named(skill, 'UpgradeSkillButton'), 'cc.Sprite')._spriteFrame.__uuid__, frame('skill/btn_01'));
+    assert.equal(component(skill, named(skill, 'UpgradeSkillButton'), 'cc.Sprite')._spriteFrame.__uuid__, commonUiFrame('button/btn_primary_yellow'));
     assert.equal(component(skill, named(skill, 'SkillContent'), 'cc.Widget')._verticalCenter, -20);
     assert.equal(named(skill, 'SkillContent')._lscale.x, 1);
     const iconSize = component(skill, named(skill, 'SkillIcon'), 'cc.UITransform')._contentSize;
@@ -62,7 +62,7 @@ test('CardUpgrade 蓝湖切图、底部导航与属性图标接线保持完整',
     const detail = readPrefab('CardUpgrade');
     const expected = {
         Bg: 'kp_bg_02',
-        BtnUpgrade: 'btn_s_02', PowerBadge: 'xxk_di',
+        PowerBadge: 'xxk_di',
         PowerIcon: 'icon_zhanli', LevelPlaque: 'dj_bg', RowBg: 'frame_02',
     };
     for (const [name, art] of Object.entries(expected)) {
@@ -70,6 +70,10 @@ test('CardUpgrade 蓝湖切图、底部导航与属性图标接线保持完整',
         assert.equal(sprite._spriteFrame.__uuid__, frame(`upgrade/${art}`), name);
         assert.equal(sprite._isTrimmedMode, false, name);
     }
+    const upgradeButton = component(detail, named(detail, 'BtnUpgrade'), 'cc.Sprite');
+    assert.equal(upgradeButton._spriteFrame.__uuid__, commonUiFrame('button/btn_primary_yellow'), 'BtnUpgrade');
+    assert.equal(upgradeButton._type, 1, 'BtnUpgrade');
+    assert.equal(upgradeButton._isTrimmedMode, false, 'BtnUpgrade');
     for (const [name, art] of Object.entries({
         TitleBar: 'tabbar_bg', LevelTab: 'tab_bg_on', LevelEmblem: 'tab_level_on',
     })) {

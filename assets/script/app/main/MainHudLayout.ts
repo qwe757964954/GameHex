@@ -1,25 +1,7 @@
 import { _decorator, Component, Node, sys, UITransform, view, Widget } from 'cc';
+import { MAIN_HUD_TOP_LAYOUT, resolveMainHudTop } from '../common/HudTopLayout';
 
 const { ccclass, property } = _decorator;
-export interface IMainHudTopConfig {
-    readonly edgeMargin: number;
-    readonly longScreenTop: number;
-    readonly standardAspect: number;
-}
-
-export function resolveMainHudTop(
-    width: number,
-    height: number,
-    safeTop: number,
-    config: IMainHudTopConfig,
-): number {
-    const extraHeight = Math.max(0, height - width * config.standardAspect);
-    const longScreenInset = Math.min(
-        config.longScreenTop - config.edgeMargin,
-        extraHeight / 2,
-    );
-    return config.edgeMargin + Math.max(longScreenInset, safeTop);
-}
 
 @ccclass('MainHudLayout')
 export class MainHudLayout extends Component {
@@ -30,13 +12,13 @@ export class MainHudLayout extends Component {
     topHudWidget: Widget = null;
 
     @property({ group: '安全区', tooltip: '普通屏顶边距' })
-    edgeMargin = 16;
+    edgeMargin = MAIN_HUD_TOP_LAYOUT.edgeMargin;
 
     @property({ group: '安全区', tooltip: '长屏最大顶部留白' })
-    longScreenTop = 131;
+    longScreenTop = MAIN_HUD_TOP_LAYOUT.longScreenTop;
 
     @property({ group: '安全区', tooltip: '标准设计宽高比（1280/720）' })
-    standardAspect = 1280 / 720;
+    standardAspect = MAIN_HUD_TOP_LAYOUT.standardAspect;
 
     onEnable(): void {
         this.viewport.node.on(Node.EventType.SIZE_CHANGED, this.applyLayout, this);

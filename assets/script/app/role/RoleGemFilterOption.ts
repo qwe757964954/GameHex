@@ -1,4 +1,4 @@
-import { _decorator, Button, Component, Event, Label, Node } from 'cc';
+import { _decorator, Button, Color, Component, Event, Label, Sprite, SpriteFrame } from 'cc';
 
 const { ccclass, property } = _decorator;
 
@@ -12,11 +12,20 @@ export class RoleGemFilterPickEvent extends Event {
 
 @ccclass('RoleGemFilterOption')
 export class RoleGemFilterOption extends Component {
+    private static readonly NormalTextColor = new Color(255, 255, 255, 255);
+    private static readonly SelectedTextColor = new Color(75, 27, 8, 255);
+
     @property({ type: Label })
     label: Label = null!;
 
-    @property({ type: Node })
-    selectedBg: Node = null!;
+    @property({ type: Sprite })
+    bg: Sprite = null!;
+
+    @property({ type: SpriteFrame })
+    normalFrame: SpriteFrame = null!;
+
+    @property({ type: SpriteFrame })
+    selectedFrame: SpriteFrame = null!;
 
     private filterId = 0;
     private filterName = '';
@@ -29,7 +38,8 @@ export class RoleGemFilterOption extends Component {
         this.filterId = id;
         this.filterName = name;
         this.label.string = name;
-        this.selectedBg.active = selected;
+        this.bg.spriteFrame = selected ? this.selectedFrame : this.normalFrame;
+        this.label.color = selected ? RoleGemFilterOption.SelectedTextColor : RoleGemFilterOption.NormalTextColor;
     }
 
     private onClick(): void {

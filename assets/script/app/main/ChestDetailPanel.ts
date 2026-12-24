@@ -90,7 +90,7 @@ export class ChestDetailPanel extends PopupBase {
     @property({ type: Sprite, group: '节点引用', tooltip: 'BtnPrimary：主按钮底图（加速态换绿）' })
     private openFrame: Sprite = null!;
 
-    @property({ type: SpriteFrame, group: '节点引用', tooltip: '按钮·绿色「加速」（btn_speed_up，与 btn_open 同形状）' })
+    @property({ type: SpriteFrame, group: '节点引用', tooltip: '按钮·绿色「加速」（复用公共按钮 btn_secondary_green，与主按钮同九宫格）' })
     private openSpeedUpFrame: SpriteFrame = null;
 
     @property({ type: Node, group: '节点引用', tooltip: 'BtnPrimary/SpeedUpIcon：加速播放图标（chest_bolt）' })

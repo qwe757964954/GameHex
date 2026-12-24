@@ -21,6 +21,7 @@ import { GuideMaskType } from '../assets/script/app/guide/model/GuideStepConfig'
 
 const PREFAB = 'assets/bundles/main-pages/ui/Guide/GuideDialog.prefab';
 const VIEW = 'assets/script/app/guide/ui/GuideDialogView.ts';
+const OVERLAY = 'assets/script/app/guide/ui/GuideFocusOverlay.ts';
 const MASKS = ['FocusMaskTop', 'FocusMaskLeft', 'FocusMaskBottom', 'FocusMaskRight'];
 
 interface IPrefabObject {
@@ -59,7 +60,8 @@ test('遮罩的 CLICK 只吞不推进；孔上的点击区才绑推进', () => {
         'focusMasks 应绑 swallowTap：点黑区不该把台词翻过去');
     assert.ok(!maskBound.some(line => line.includes('this.onTap')),
         'focusMasks 不许再绑 onTap');
-    assert.match(text, /node\.on\(Button\.EventType\.CLICK, this\.onTap, this\);[\s\S]{0,400}?holeCatchers\[index\]/,
+    const overlayText = readFileSync(OVERLAY, 'utf8');
+    assert.match(overlayText, /node\.on\(Button\.EventType\.CLICK, this\.host\.onHoleTap, this\.host\.owner\);[\s\S]{0,400}?holeCatchers\[index\]/,
         '孔上的点击区要绑 onTap（点孔内 = 继续对话）');
 });
 
@@ -190,10 +192,9 @@ test('弱引导：dim / 遮罩 / 气泡全关，点击区只留对话条那一�
         '非 fullBlock 时点击区收缩到对话条');
     // 多孔（12-07）改成按下标显隐，判据还是「弱引导一律不显」。
     assert.match(text, /\.active = i < maskCount && !noMask && visible;/, '四块焦点遮罩也要关');
-    assert.match(text, /this\.mapHint\.active = hintVisible && !noMask && !noHint && this\.hintTextVisible;/,
-        '气泡提示文案要关（手指已经说明点哪）');
-    // 结算页那颗「确定」也不弹气泡（用户 2026-11-17 第 16 条 ①：那里连台词一起删了）。
-    assert.match(text, /const noHint = HINT_HIDDEN_PREFIXES\.some\(/, '按焦点前缀统一掐气泡，别在每处各写一遍');
+    assert.match(text, /this\.mapHint\.active = hintVisible && !noMask && !isFocusHintHidden\(this\.focusKey\) && this\.hintTextVisible;/,
+        '气泡提示文案要关（手指已经说明点哪；改用无分配原生循环 helper 避免 update 热路径内联 Lambda）');
+    assert.match(text, /function isFocusHintHidden\(focusKey: string\): boolean/, '按焦点前缀统一掐气泡，别在每处各写一遍');
     assert.match(text, /const HINT_HIDDEN_PREFIXES = \['BattleResult\/'\];/, '结算步不出气泡');
     // 光圈与手指**不受影响**（只受「弱引导被点过」的 `hintDismissed` 管：2026-12-16 起
     // 弱引导点击后收起光圈 / 手指，直到换步才恢复；`hideHand` 的纯展示区照旧不画手）。
@@ -214,7 +215,7 @@ test('点对话条能收起：收起判据不看「有没有孔」，点击区�
     const text = readFileSync(VIEW, 'utf8');
     assert.doesNotMatch(text, /this\.dialogClosed \|\| !this\.focusRing\.active/,
         '没有孔时也必须能收起，否则对话条钉在屏幕底部');
-    assert.match(text, /private dismissDialog\(\): void \{\n        if \(this\.dialogClosed \|\| this\.canAdvance\) return;/,
+    assert.match(text, /private dismissDialog\(\): void \{\r?\n        if \(this\.dialogClosed \|\| this\.canAdvance\) return;/,
         '只拦「靠点对话条推进」的步（那一类走 Advance，不会进这里）');
     assert.match(text, /this\.blockerNode\.active = false;/,
         '收起的同一帧就撤掉点击区，别白吃一次点击（玩家的感受就是「点了没反应」）');
@@ -258,11 +259,13 @@ runInNewContext(ts.transpileModule(
             this.focusHand = { active: true };
             this.mapHint = { active: true };
             this.extraRings = [];
+            this.focusOverlay = { hideExtraRings() {}, syncHoleCatchers() {} };
             this.dialogBox = { active: true };
             this.idleArmed = true;
             this.canAdvance = false;
             this.tapped = 0;
             this.dialogTransform = { getBoundingBoxToWorld: () => ({ contains: (p) => p.x >= 0 && p.x <= 100 }) }; }
+        isClickProbeActive() { return false; }
         unschedule() {}
         syncHoleCatchers() {}
         dismissDialog() { this.dismissed = true; }
@@ -480,23 +483,20 @@ test('挖孔锁屏（holeLock）：压暗与挖孔跟 hole 一样，孔外照挡
  * 所以判据必须带上 `canAdvance`。
  */
 test('12-08：要玩家点孔下控件的步（canAdvance=false）不铺孔上点击区', () => {
-    const catcherSource = ts.createSourceFile(VIEW, readFileSync(VIEW, 'utf8'), ts.ScriptTarget.Latest, true)
+    const catcherSource = ts.createSourceFile(OVERLAY, readFileSync(OVERLAY, 'utf8'), ts.ScriptTarget.Latest, true)
     , catcherClass = catcherSource.statements.find(node =>
-        ts.isClassDeclaration(node) && node.name?.text === 'GuideDialogView') as ts.ClassDeclaration
+        ts.isClassDeclaration(node) && node.name?.text === 'GuideFocusOverlay') as ts.ClassDeclaration
     , catcherMethod = catcherClass.members.find(node =>
         ts.isMethodDeclaration(node) && node.name.getText(catcherSource) === 'syncHoleCatchers');
-    assert.ok(catcherMethod, 'GuideDialogView 缺少 syncHoleCatchers');
+    assert.ok(catcherMethod, 'GuideFocusOverlay 缺少 syncHoleCatchers');
     const catcherExports: { Cls?: new () => Record<string, unknown> } = {};
-    // 方法体带 TS 注解（`readonly IGuideFocusRect[]`），先转译成 JS 再进沙盒。
     const catcherCode = ts.transpileModule(`exports.Cls = class { ${catcherMethod!.getText(catcherSource)} };`,
         { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText;
     runInNewContext(catcherCode,
-        { exports: catcherExports, console, Math, GuideMaskType }, { filename: VIEW });
+        { exports: catcherExports, console, Math, GuideMaskType }, { filename: OVERLAY });
 
-    const hostFor = (mask: string, canAdvance: boolean): Record<string, any> => {
+    const hostFor = (): Record<string, any> => {
         const host = new catcherExports.Cls!() as Record<string, any>;
-        host.currentMaskType = mask;
-        host.canAdvance = canAdvance;
         host.holeCatchers = [];
         host.ensureHoleCatcher = (index: number): Record<string, any> => {
             const catcher: Record<string, any> = {
@@ -514,17 +514,15 @@ test('12-08：要玩家点孔下控件的步（canAdvance=false）不铺孔上�
     const activeCount = (host: Record<string, any>): number =>
         (host.holeCatchers as { node: { active: boolean } }[]).filter(catcher => catcher.node.active).length;
 
-    const playerStep = hostFor(GuideMaskType.Hole, false);
-    playerStep.syncHoleCatchers(holes);
+    const playerStep = hostFor();
+    playerStep.syncHoleCatchers(holes, GuideMaskType.Hole, false);
     assert.equal(activeCount(playerStep), 0,
         '2-1 / 2-2 / 6-1 这类 tileFlipped 步不铺：铺了地块点击会被吃掉，tileFlipped 永不上报');
 
-    const dialogueStep = hostFor(GuideMaskType.Hole, true);
-    dialogueStep.syncHoleCatchers(holes);
+    const dialogueStep = hostFor();
+    dialogueStep.syncHoleCatchers(holes, GuideMaskType.Hole, true);
     assert.equal(activeCount(dialogueStep), 1, 'canAdvance 步仍要铺（点孔内 = 继续对话）');
 
-    // 换步降级：上一步铺过，这一步不铺 ⇒ 旧的必须收干净，否则照样挡。
-    dialogueStep.canAdvance = false;
-    dialogueStep.syncHoleCatchers(holes);
+    dialogueStep.syncHoleCatchers(holes, GuideMaskType.Hole, false);
     assert.equal(activeCount(dialogueStep), 0, 'canAdvance 变 false 后必须撤掉旧 catcher');
 });

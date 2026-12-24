@@ -564,6 +564,7 @@ export class ZCGame extends Component implements IZCBattleView {
         hud.setPosition(Vec3.ZERO);
 
         this.hudView = hud.getComponent(ZCGameHUDView);
+        this.hudView.setDefenceMode(!!setupConfig.pveDefence);
         this.hudView.setMap(setupConfig.map.hexes);
 
         this.hudView.setArtifactFrame(prepared.artifactIconFrame);

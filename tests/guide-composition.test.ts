@@ -10,7 +10,7 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { GuideEvent, GuideOutput, reportGuideComplete } from '../assets/script/app/guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../assets/script/app/common/CommonTexts';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
-import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
+import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep, resolveGuideMainStepIds } from '../assets/script/app/guide/model/GuideStepConfig';
 import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
 import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../assets/script/app/main/ChestGuideConfig';
@@ -35,9 +35,10 @@ class FakeMainTaskEntry {
     static guideUnlocked = true;
 }
 
+/** 右上入口排里仍归 `MainTopHudToggle` 管的兄弟节点（招募入口已移到右下角 `BottomHud` 下，随底栏一起门控）。 */
 const TOP_ENTRY_SIBLING_NAMES = [
-    'EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Recruit', 'Arrow',
-    'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel', 'RecruitLabel',
+    'EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Arrow',
+    'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel',
 ] as const;
 
 interface FixtureOptions {
@@ -52,6 +53,8 @@ interface FixtureOptions {
     startStepId?: string;
     /** 模拟 `Map/Chest_Rescue` 因前置关卡未通关回退指到前置关卡格（`isGuideFocusLevelFallback`）。 */
     rescueLevelFallback?: boolean;
+    /** 救援宝箱格在配表里的引导介绍组（`MainTerritoryMap.rescueIntroGroupOf`）；不传表示页面没配/还没状态。 */
+    rescueIntroGroup?: string;
     /** 8-2 收尾奖励调度桩（主界面组合层用：先播解锁弹窗再放行奖励）；不传则保持立即弹。 */
     scheduleFinishReward?: (present: () => void) => void;
     introConfig?: import('../assets/script/core/guide/GuideIntroVideo').GuideIntroVideoConfig;
@@ -60,6 +63,8 @@ interface FixtureOptions {
     introLaunch?: (input: unknown) => Promise<'ended' | 'skipped' | 'error'>;
     remoteReady?: () => Promise<void>;
     startState?: object;
+    /** 构造时就告知地图已经呈现过（对局返回复用保活领地页时用）。 */
+    mapPresented?: boolean;
 }
 
 function loadMainTopHudToggle() {
@@ -338,7 +343,7 @@ function fixture(
         // 用真函数，别在夹具里抄一份 id 表。
         GuideStepConfig: { GuideMaskType, isGuideBattleTutorialStep, isGuideBattleOnlyStep,
             // 「这一格有没有强制介绍」按 `triggerType=event` 判，夹具里用真函数别抄一份比较。
-            isGuideEventStep },
+            isGuideEventStep, resolveGuideMainStepIds },
         GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
         GuideIntroVideoCoordinator: {
             GuideIntroPreparation: class extends GuideIntroPreparation {
@@ -348,7 +353,8 @@ function fixture(
                 }
             },
         },
-        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
+        GuideIntroVideo: { shouldPlayGuideIntroVideo, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
+        GuideIntroVideoConfig: { GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200 },
         GuideIntroVideoLauncher: {
             GuideIntroVideoLauncher: class {
                 input: unknown;
@@ -362,6 +368,23 @@ function fixture(
             },
         },
     };
+    const loadBootstrapHelper = (file: string): Record<string, any> => {
+        const helperExports: Record<string, any> = {};
+        runInNewContext(ts.transpileModule(readFileSync(file, 'utf8'), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+        }).outputText, {
+            exports: helperExports,
+            console,
+            require: (path: string) => {
+                const value = imports[path.split('/').pop()!];
+                assert.ok(value, `unbound import: ${path}`);
+                return value;
+            },
+        });
+        return helperExports;
+    };
+    imports.GuideFocusResolver = loadBootstrapHelper('assets/script/app/bootstrap/guide/GuideFocusResolver.ts');
+    imports.GuideHudGate = loadBootstrapHelper('assets/script/app/bootstrap/guide/GuideHudGate.ts');
     const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -423,12 +446,10 @@ function fixture(
         topToggle.mail = topEntries.Mail;
         topToggle.rank = topEntries.Rank;
         topToggle.invite = topEntries.Invite;
-        topToggle.recruit = topEntries.Recruit;
         topToggle.friendLabel = topEntries.FriendLabel;
         topToggle.mailLabel = topEntries.MailLabel;
         topToggle.rankLabel = topEntries.RankLabel;
         topToggle.inviteLabel = topEntries.InviteLabel;
-        topToggle.recruitLabel = topEntries.RecruitLabel;
         topToggle.arrow = { node: topEntries.Arrow };
         topToggle.onEnable();
     }
@@ -491,13 +512,16 @@ function fixture(
         holdPreviewGuideCamera() {},
         restorePreviewGuideCamera() {},
         isPreviewGuidePending: () => false,
+        // 真实实现见 `MainTerritoryMap.rescueIntroGroupOf`：按 `chestRescueRules.dialogId` 给组名，
+        // 供对局返回重建的 `GuideComposition` 判断「强制介绍已经播过」。
+        rescueIntroGroupOf: (key: string) => key.startsWith('Map/Chest') ? (opts.rescueIntroGroup ?? '') : '',
     } : null;
     // 引导只认 MainPage 的 Inspector 绑定，不再按节点名查找。
     const hudRefs: Record<string, any> | null = page === 'battle' ? null : {
         topHud, bottomHud, beginGame, taskEntry: mainTaskEntry,
         topEntries: entryNames.map(name => topEntries[name]),
     };
-    const composition = new exports.GuideComposition(createControllerContext(), arena, page === 'battle' ? 'battle' : 'main', territoryView, hudRefs, opts.scheduleFinishReward ?? null) as ControllerBase;
+    const composition = new exports.GuideComposition(createControllerContext(), arena, page === 'battle' ? 'battle' : 'main', territoryView, hudRefs, opts.scheduleFinishReward ?? null, null, opts.mapPresented) as ControllerBase;
     // 真实链路里 `MainTerritoryMap` 首帧成功渲染时才发 `presented`；夹具默认照抄这一拍，
     // 否则领地页上的每条用例都得先「等地图」（第 23 条的新闸门）。
     // `mapReady=false` 用来复现「结算返回、地图还没出来」那一刻。
@@ -646,6 +670,33 @@ test('回到主页面时先等章节地图首帧，再出卡牌升级引导（�
         // 幂等：同一个 `presented` 再来一次不许重复画。
         f.presentMap();
         assert.equal(f.counts().rendered, 1);
+    } finally { f.composition.dispose(); }
+});
+
+test('对局返回复用保活领地页：新建引导直接按已呈现处理，5-1 不再等首帧兜底', async () => {
+    // 进入战斗时 MainTabsComposition 释放引导，返回时重建 GuideComposition；领地母页保活后
+    // 不会再发一次 `Presented` —— 不把已呈现状态带进新实例，5-1 只能等 8s 兜底
+    // （用户：结算返回后卡牌升级引导要等几秒才出来）。
+    const f = fixture(false, false, 'territory', false, true, false, { mapPresented: true });
+    try {
+        await tick();
+        const state = { stepId: '5-1', finished: false, focusNode: 'Main/CardEntry', completeCond: 'pageOpened:card', dialogId: 'D09' };
+        f.render(state);
+        assert.equal(f.counts().rendered, 1, '地图已呈现过 ⇒ 直接出 5-1，不等 Presented / 8s 兜底');
+        assert.equal(f.renderedFocus(), 'Main/CardEntry');
+    } finally { f.composition.dispose(); }
+});
+
+test('对局返回重建引导时，控制器就绪前到账的 patrolChestWon 要补报（打赢 1001 要接 8-2）', async () => {
+    // 返回领地那一拍：`resumeAfterBattle` 先 `syncGuideHost` 新建 GuideComposition，
+    // 紧接着领地模型恢复存档、`applyStoredBattleResult` 同步上报 `patrolChestWon`（6-1 判据）；
+    // 新实例的步骤表 / 引导视图还在异步加载，controller 还没 start —— 不攒着就会把判据丢掉，
+    // 表现就是打赢巡逻野怪 1001 后 `8-2`（D20）永远不出现。
+    const f = fixture(false, false, 'territory', false, true, true, { mapPresented: true });
+    try {
+        reportGuideComplete('patrolChestWon');
+        for (let i = 0; i < 12 && !f.notifications.length; i += 1) await tick();
+        assert.deepEqual(f.notifications, ['patrolChestWon'], '加载完成前的完成上报要在 controller start 后补报一次');
     } finally { f.composition.dispose(); }
 });
 
@@ -1301,6 +1352,37 @@ test('救援宝箱的强制介绍播过之后，关掉面板不再把「点击�
     } finally { f.composition.dispose(); }
 });
 
+test('对局返回重建引导后：救援宝箱的强制介绍已播过，6-1 不再要求把镜头挪去救援锚点', async () => {
+    // 现场（用户 2026-12-24 截图）：打完巡逻野怪 1001 回领地，画面只剩半屏海面 + 整片未探索云海。
+    // 根因：对局返回重建 `GuideComposition`，新实例的 `chestIntroDialogs` 是空的 ⇒ `isChestIntroPlayed`
+    // 认不出 `D19` 已播过 ⇒ 6-1 重新渲染走 `scrollMapToFocus → ensureGuideFocusVisible →
+    // alignRescueGuideCamera`，把刚恢复的出战前相机抢去全图顶部。组名向保活的领地页要（配表同源）。
+    const played = fixture(false, false, 'territory', false, true, true,
+        { mapPresented: true, rescueIntroGroup: 'D19' });
+    try {
+        await tick();
+        played.playedEventDialogs.add('D19');
+        played.render({ stepId: '6-1', finished: false, focusNode: 'Map/Chest_Rescue',
+            completeCond: 'patrolChestWon', dialogId: 'D12' });
+        assert.equal(played.counts().rendered, 0, 'D19 已播过 ⇒ 整层收起，不再指救援宝箱');
+        assert.deepEqual(played.mapFocusScrolls(), [], '不许再请求把镜头挪去救援锚点');
+    } finally {
+        played.composition.dispose();
+    }
+    const unplayed = fixture(false, false, 'territory', false, true, true,
+        { mapPresented: true, rescueIntroGroup: 'D19' });
+    try {
+        await tick();
+        // 对照：组名拿到了但存档里没播过 ⇒ 手指照常出来、照常对齐镜头（原行为保持）。
+        unplayed.render({ stepId: '6-1', finished: false, focusNode: 'Map/Chest_Rescue',
+            completeCond: 'patrolChestWon', dialogId: 'D12' });
+        assert.equal(unplayed.counts().rendered, 1, 'D19 没播过 ⇒ 引导照常显示');
+        assert.deepEqual(unplayed.mapFocusScrolls(), ['Map/Chest_Rescue'], 'D19 没播过 ⇒ 仍要挪镜头');
+    } finally {
+        unplayed.composition.dispose();
+    }
+});
+
 test('救援宝箱的前置关卡未通关：手指回退到 1-1 时焦点目标带 levelFallback，文案改说「点击关卡」', async () => {
     // 现场（用户 2026-12-15）：1-1 没通过，卡牌升级引导结束后回到 `6-1 前往救援`；
     // 前置关卡未通关 ⇒ `guideMapFocusCells('Map/Chest_Rescue')` 把候选退回 1-1 关卡格，
@@ -1779,7 +1861,27 @@ test('主界面 HUD 按引导进度解锁：4-6 之前一律不显示（领奖�
     } finally { f.composition.dispose(); }
 });
 
-test('4-4 之前即使 TopHud 带真实 MainTopHudToggle 并被恢复激活，9 个兄弟入口节点也全部保持隐藏；5-1 后一并恢复', async () => {
+test('主界面进战斗保活页面：引导销毁要归还门控收起的底栏 / 底栏挂件 / 快速寻敌 / 入口排', async () => {
+    const f = fixture(false, false, 'territory');
+    try {
+        await tick();
+        f.render({ finished: false, stepId: '4-1', focusNode: '' });
+        assert.equal(f.navVisible(), false, '4-6 之前底栏被门控收起');
+        assert.equal(f.bottomHud.active, false, '底栏挂件同样收起');
+        assert.equal(f.beginGame.active, false, '快速寻敌同样收起');
+        assert.equal(f.entryBar.active, false, '右上入口排同样收起');
+
+        // 进战斗时 MainTabsComposition 会 dispose 引导但保活主界面节点：
+        // 节点状态必须归还，否则返回后新实例的 gateHidden 为空，5-1 的底栏锚点永远找不到。
+        f.composition.dispose();
+        assert.equal(f.navVisible(), true, '销毁后底栏要还回去');
+        assert.equal(f.bottomHud.active, true, '销毁后底栏挂件要还回去');
+        assert.equal(f.beginGame.active, true, '销毁后快速寻敌要还回去');
+        assert.equal(f.entryBar.active, true, '销毁后右上入口排要还回去');
+    } finally { f.composition.dispose(); }
+});
+
+test('4-4 之前即使 TopHud 带真实 MainTopHudToggle 并被恢复激活，全部顶栏兄弟入口节点也保持隐藏；5-1 后一并恢复', async () => {
     const withToggle = fixture(false, false, 'territory', false, true, true, { withTopToggle: true });
     try {
         await tick();
@@ -1855,7 +1957,7 @@ test('任务入口不再代开主线面板：没配任务时入口自己收着�
 });
 
 test('syncDialogHud 过渡步恢复 BottomNav 且源码不使用 [...this.hiddenHud]', async () => {
-    const source = readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8');
+    const source = readFileSync('assets/script/app/bootstrap/guide/GuideHudGate.ts', 'utf8');
     assert.equal(source.includes('[...this.hiddenHud]'), false);
     const f = fixture(false, false, 'territory');
     try {
@@ -1951,7 +2053,7 @@ test('ArenaRoot.prefab：MainPage 已绑定引导 HUD 引用（不再按节点�
     assert.equal(data[taskEntry._prefab.__id__].asset.__uuid__, '80eba0ea-6600-4cd1-98f0-37eec4a55ddb',
         'mainTaskEntry 必须是 MainTaskEntry 嵌套 prefab 的根');
     assert.deepEqual(main.guideTopEntries.map((ref: { __id__: number }) => node(ref)._name),
-        ['EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Recruit', 'Arrow', 'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel', 'RecruitLabel']);
+        ['EntryBar', 'Friend', 'Mail', 'Rank', 'Invite', 'Arrow', 'FriendLabel', 'MailLabel', 'RankLabel', 'InviteLabel']);
 });
 
 test('进战斗云层起演（BattleCover）立刻收掉引导层，不把光圈 / 手指留在云上；散场后按当前步重画', async () => {

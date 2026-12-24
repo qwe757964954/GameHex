@@ -53,7 +53,7 @@ import { mainTabTarget, MainTab } from '../assets/script/app/main/MainTabModel';
 import { assetExists, assetPath } from './helpers/asset-paths';
 import { applyInstanceOverrides } from './helpers/prefab-overrides';
 
-const ICON_RES_FANTASY_JADE = 'icons/resource/图标_幻灵玉';
+const ICON_RES_FANTASY_JADE = 'icons/resource/图标_钻石';
 const ICON_COPPER = 'icons/resource/图标_铜币';
 const ICON_KEY = 'icons/item/图标_金钥匙';
 
@@ -132,14 +132,14 @@ test('A5b 段键索引 `storeSectionOf` 与 `STORE_SECTIONS` 逐项一致', () =
     assert.throws(() => storeSectionOf('gem2'), /未知商城段键/);
 });
 
-test('A6 商城美术资产齐备：9 张蓝湖切图与历史卡面均在磁盘且 meta 合法', () => {
+test('A6 商城美术资产齐备：蓝湖切图与历史卡面均在磁盘且 meta 合法', () => {
     assert.equal(STORE_ART.root, 'image/store');
     const artDir = 'assets/bundles/main-pages/image/store';
     const allArt = [
         ...STORE_ART.newArt,
         STORE_ART.chestLow, STORE_ART.chestHigh,
         STORE_ART.giftCard, STORE_ART.rebate, STORE_ART.slot, STORE_ART.btnGold, STORE_ART.btnCream,
-        STORE_ART.cardGold, STORE_ART.oldCardBlue,
+        STORE_ART.oldCardBlue,
         STORE_ART.video, STORE_ART.help, STORE_ART.gemBlue, STORE_ART.gemGold, STORE_ART.gemPurple,
     ];
     for (const name of allArt) {
@@ -239,29 +239,35 @@ test('B5 银币段（铜钱铺）4 档：只有第一格看视频免费，4 格�
 test('B6 黑市宝物段 7 格：图标 / 品质 / 件数 / 价格齐备', () => {
     assert.equal(STORE_GOODS_ROWS.length, 7);
     assert.deepEqual(STORE_GOODS_ROWS.map((r) => r.name), [
-        '随机装备图纸', '随机兵种卷轴', '民兵', '城墙升级石', '城墙突破石', '啤酒', '禁军升级卷轴',
+        '随机装备图纸', '随机卡牌碎片', '天赋石', '城墙升级石', '城墙突破石', '守卫塔芯片', '守卫塔升级图纸',
     ]);
     for (const row of STORE_GOODS_ROWS) {
         assert.ok(row.bought <= row.limit);
         assert.ok(row.limit > 0);
         assert.match(row.price, /^\d+$/);
-        assert.match(row.iconPath, /^icons\//);
+        if (row.id === 2) assert.equal(row.iconPath, 'image/main/chest/chest_box');
+        else if (row.id === 3) assert.equal(row.iconPath, 'icons/common/图标_突破丹');
+        else assert.match(row.iconPath, /^icons\//);
         assert.ok(row.quality >= 1 && row.quality <= 4);
         assert.ok(Number(row.number) > 0);
     }
     assert.deepEqual(STORE_GOODS_ROWS.map((r) => r.price), ['100', '100', '10', '100', '30', '30', '10']);
 });
 
-test('B7 品质框映射：1..4 全有、越界夹到两端', () => {
+test('B7 品质框映射：1..7 全有、越界夹到两端', () => {
     assert.deepEqual({ ...STORE_QUALITY_FRAMES }, {
-        1: 'image/frame/common_img_pzk_01',
-        2: 'image/frame/common_img_pzk_02',
-        3: 'image/frame/common_img_pzk_03',
-        4: 'image/frame/common_img_pzk_04',
+        1: 'image/frame/common_img_pzk_05',
+        2: 'image/frame/common_img_pzk_03',
+        3: 'image/frame/common_img_pzk_04',
+        4: 'image/frame/common_img_pzk_02',
+        5: 'image/frame/common_img_pzk_01',
+        6: 'image/frame/common_img_pzk_06',
+        7: 'image/frame/common_img_pzk_07',
     });
     assert.equal(storeQualityFrame(0), STORE_QUALITY_FRAMES[1]);
     assert.equal(storeQualityFrame(2), STORE_QUALITY_FRAMES[2]);
-    assert.equal(storeQualityFrame(9), STORE_QUALITY_FRAMES[4]);
+    assert.equal(storeQualityFrame(5), STORE_QUALITY_FRAMES[5]);
+    assert.equal(storeQualityFrame(9), STORE_QUALITY_FRAMES[7]);
     assert.equal(storeGoodsCardArt(1), 'image/store/store_card_green');
     assert.equal(storeGoodsCardArt(2), 'image/store/store_card_blue');
     assert.equal(storeGoodsCardArt(3), 'image/store/store_card_blue');
@@ -509,10 +515,23 @@ function resBarSkinOf(hostPrefab: string): Map<string, string[]> {
     const uuid = (JSON.parse(readFileSync(`${RESBAR_PREFAB}.meta`, 'utf8')) as { uuid: string }).uuid;
     const info = entries.find(e => e.__type__ === 'cc.PrefabInfo'
         && (e.asset as { __uuid__?: string } | undefined)?.__uuid__ === uuid);
-    assert.ok(info?.instance);
-    const source = JSON.parse(readFileSync(RESBAR_PREFAB, 'utf8')) as Entry[];
-    const instance = entries[(info.instance as { __id__: number }).__id__];
-    const effective = applyInstanceOverrides(source, entries, instance) as Entry[];
+    let effective: Entry[];
+    if (info?.instance) {
+        const source = JSON.parse(readFileSync(RESBAR_PREFAB, 'utf8')) as Entry[];
+        const instance = entries[(info.instance as { __id__: number }).__id__];
+        effective = applyInstanceOverrides(source, entries, instance) as Entry[];
+    } else {
+        // 领地顶栏已把资源栏内联进公共件 HudTopBar.prefab（不再嵌套 ResBar 实例），按子树取组件。
+        assert.ok(hostPrefab.endsWith('HudTopBar.prefab'), `${hostPrefab} 里找不到 ResBar 实例`);
+        const ids = new Set<number>();
+        const walk = (node: Entry | undefined): void => {
+            if (!node || node.__type__ !== 'cc.Node') return;
+            for (const ref of (node._components ?? []) as { __id__: number }[]) ids.add(ref.__id__);
+            for (const ref of (node._children ?? []) as { __id__: number }[]) walk(entries[ref.__id__]);
+        };
+        walk(entries.find(e => e.__type__ === 'cc.Node' && e._name === 'ResBar'));
+        effective = [...ids].map((id) => entries[id]);
+    }
     const skin = new Map<string, string[]>();
     for (const item of effective) {
         if (item.__type__ !== 'cc.Label' && item.__type__ !== 'cc.Sprite') continue;
@@ -598,7 +617,7 @@ test('C1b 资源条 = 公共件 `ResBar` 的嵌套实例：商店只展示银币
     const COIN_BG = '14bf6f59-1e25-428c-b7be-5c2227e5d5e6@f9941';
     const HUD_ADD = 'd81867c6-e60b-42af-9766-9a9e28a42933@f9941';
     const shopSkin = resBarSkinOf(`${PREFAB_DIR}/Store.prefab`);
-    const arenaSkin = resBarSkinOf(assetPath('ui/main/ArenaRoot.prefab'));
+    const arenaSkin = resBarSkinOf(assetPath('ui/common/HudTopBar.prefab'));
     const frames = [...(shopSkin.get('_spriteFrame') ?? [])]
         .map((v) => (JSON.parse(v) as { __uuid__?: string } | null)?.__uuid__);
     assert.equal(frames.filter((u) => u === COIN_BG).length, 3, '三格底框必须为 hud_coin_bg');
@@ -818,7 +837,7 @@ test('C8 段五 `StoreGoods`：黑市宝箱 7 格按蓝湖稿蓝/绿/紫卡 + �
         STORE_ART.cardBlue, STORE_ART.cardPurple, STORE_ART.cardPurple,
         STORE_ART.cardBlue,
     ];
-    const priceIcon = iconSpriteUuid('icons/resource/图标_幻灵玉');
+    const priceIcon = iconSpriteUuid('icons/resource/图标_钻石');
     for (let i = 0; i < 7; i += 1) {
         const col = i % 3;
         const row = Math.floor(i / 3);
@@ -942,19 +961,48 @@ test('E1 `applyStoreIcon` 防乱序回写：较慢的旧钥匙图不得覆盖后
     const sprite = { isValid: true, spriteFrame: null as unknown };
     const requester = { isValid: true };
     const keyFrame = { name: '银钥匙' };
-    const coinFrame = { name: '幻灵玉' };
+    const coinFrame = { name: '钻石' };
 
     applyStoreIcon(sprite, 'icons/item/图标_银钥匙', requester);
-    applyStoreIcon(sprite, 'icons/resource/图标_幻灵玉', requester);
+    applyStoreIcon(sprite, 'icons/resource/图标_钻石', requester);
 
     // 金币图先命中缓存返回，钥匙图后返回
-    pending.get('icons/resource/图标_幻灵玉')!(coinFrame);
+    pending.get('icons/resource/图标_钻石')!(coinFrame);
     await Promise.resolve();
     assert.equal(sprite.spriteFrame, coinFrame);
 
     pending.get('icons/item/图标_银钥匙')!(keyFrame);
     await Promise.resolve();
     assert.equal(sprite.spriteFrame, coinFrame, '陈旧的钥匙图标回包不得覆盖最新的金币图标');
+});
+
+test('E1b `applyStoreIcon` 传入 fitBox 时按原图比例等比缩放，不变形', async () => {
+    class FakeUITransform {
+        width = 108;
+        height = 108;
+        setContentSize(width: number, height: number): void {
+            this.width = width;
+            this.height = height;
+        }
+    }
+    const ui = new FakeUITransform();
+    const sprite = {
+        isValid: true,
+        spriteFrame: null as unknown,
+        getComponent: (cls: unknown) => (cls === FakeUITransform ? ui : null),
+    };
+    const frame = { originalSize: { width: 113, height: 93 } };
+    const { applyStoreIcon } = loadTsModule('assets/script/app/store/StoreIcon.ts', {
+        cc: { Sprite: class {}, UITransform: FakeUITransform },
+        './StoreArt': { loadStoreIcon: async () => frame },
+    });
+
+    applyStoreIcon(sprite, 'image/main/chest/chest_box', { isValid: true }, { width: 108, height: 108 });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(sprite.spriteFrame, frame);
+    assert.ok(Math.abs(ui.width - 108) < 0.01, `宽应撑满 108，实际 ${ui.width}`);
+    assert.ok(Math.abs(ui.height - (108 * 93) / 113) < 0.01, `高应按 113:93 等比，实际 ${ui.height}`);
 });
 
 test('E2 `StorePage` 三页签切换：高亮态、文字配色与布局刷新', () => {

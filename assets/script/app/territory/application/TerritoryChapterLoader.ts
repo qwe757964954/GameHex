@@ -178,6 +178,7 @@ export class TerritoryChapterLoader implements ITerritoryChapterLoader {
                 previewRules: campaign.previewRules,
                 chestRescueRules: campaign.chestRescueRules,
                 treasureChests: campaign.treasureChests,
+                chapterCollect: campaign.chapterCollect,
             },
             art: {
                 ...art,

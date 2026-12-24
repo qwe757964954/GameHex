@@ -656,8 +656,8 @@ test('`BT_ART_NAMES` 里的每张图都在磁盘上（名字写错 = 静默留�
         .filter(([key, name]) => key !== 'panelBg' && key !== 'titleBg' && !artExists(name))
         .map(([key, name]) => `${key}→${name}`);
     assert.deepEqual(missing, [], `这些战令自有图没落盘：${missing.join(', ')}`);
-    assert.equal(existsSync(assetPath('image/common/ui/panel/cu_tybg.png')), true, 'panelBg 共用图没落盘');
-    assert.equal(existsSync(assetPath('image/common/ui/panel/titlebg.png')), true, 'titleBg 共用图没落盘');
+    assert.equal(existsSync(assetPath('image/common/ui/panel/bg.png')), true, 'panelBg 共用图没落盘');
+    assert.equal(existsSync(assetPath('image/common/ui/panel/title.png')), true, 'titleBg 共用图没落盘');
     // 数量受控：改表的人得显式改这里
     assert.equal(Object.keys(BT_ART_NAMES).length, 15);
 });
@@ -685,28 +685,27 @@ test('页头三件套：4 个页签 × 3 张图全部落盘，且文件名严格
     assert.equal(btPageArtName('nope', 'hero'), 'bt_txz_hero');
 });
 
-test('品质框：4 档，**必须与七日 / 礼包 / 活动 / 首充同算法**（跨 5 个模块的约定）', () => {
+test('品质框：7 档颜色映射，**预加载集合与七日 / 礼包 / 活动 / 首充同源**（跨 5 个模块的约定）', () => {
     assert.deepEqual([...QUALITY_FRAME_NAMES], [
         'common_img_pzk_01', 'common_img_pzk_02', 'common_img_pzk_03', 'common_img_pzk_04',
+        'common_img_pzk_05', 'common_img_pzk_06', 'common_img_pzk_07',
     ]);
-    // ⚠️ 实际映射有个「看着像 off-by-one」的既成约定：`clamp(quality - 1, 1, 4)`
-    //    ⇒ 品质 1 与 2 **都**落框 01；3→02、4→03、5+→04。
-    //    它在 sevenDay / gift / activity / firstRecharge / battletoken **五个模块里逐字相同**，
-    //    要改就是跨模块改，别在这里单独「修正」。
+    // 蓝湖切图按颜色编号（01 金 / 02 紫 / 03 绿 / 04 蓝 / 05 灰白 / 06 红 / 07 彩），
+    // 品质 1..7 的颜色顺序是：灰白 / 绿 / 蓝 / 紫 / 金 / 红 / 彩。
     assert.deepEqual(
         [0, 1, 2, 3, 4, 5, 9].map((q) => qualityFrameLevel(q)),
-        [1, 1, 1, 2, 3, 4, 4],
+        [1, 1, 2, 3, 4, 5, 7],
     );
-    assert.equal(qualityFrameName(3), 'common_img_pzk_02', '品质 3 ⇒ 框 02');
-    assert.equal(qualityFrameName(5), 'common_img_pzk_04', '品质 5+ ⇒ 框 04');
+    assert.equal(qualityFrameName(3), 'common_img_pzk_04', '品质 3 ⇒ 蓝框 04');
+    assert.equal(qualityFrameName(5), 'common_img_pzk_01', '品质 5 ⇒ 金框 01');
     for (const name of QUALITY_FRAME_NAMES) {
         assert.ok(existsSync(assetPath(`image/frame/${name}.png`)), `品质框缺图：${name}`);
     }
 });
 
 test('跨模块复用的 4 张（不另存第二份，md5 同源）', () => {
-    assert.deepEqual(BT_SHARED_BOTTOM_BAR, { root: 'image/common', name: 'cu_diban_bg' });
-    assert.deepEqual(BT_SHARED_BACK, { root: 'image/common', name: 'ui/button/cu_btn_fan_hui' });
+    assert.deepEqual(BT_SHARED_BOTTOM_BAR, { root: 'image/tabbar', name: 'tabbar_bg' });
+    assert.deepEqual(BT_SHARED_BACK, { root: 'image/common', name: 'ui/button/btn_back' });
     assert.deepEqual(BT_SHARED_LOCK_MASK, { root: 'image/sevenDay', name: 'sd_bb24' });
     assert.deepEqual(BT_SHARED_CHECK, { root: 'image/sevenDay', name: 'sd_check' });
     for (const ref of [BT_SHARED_BOTTOM_BAR, BT_SHARED_BACK, BT_SHARED_LOCK_MASK, BT_SHARED_CHECK]) {
@@ -718,7 +717,7 @@ test('跨模块复用的 4 张（不另存第二份，md5 同源）', () => {
 
 test('⚠️ 「已消耗：」的小图标（`costIcon` / 体力 9）必须落盘 —— 它是 `roleProperty` 那一支，整条链上没有第二处守卫', () => {
     // ⚠️ 2026-09-24 端到端探针逮到的**真缺口**：`roleProperty` 的图标迁到
-    //    assetPath(`icons/resource/`) 时，铜币 / 洗炼石 / 幻灵玉 / 活跃度 / 灵石 都迁了，
+    //    assetPath(`icons/resource/`) 时，铜币 / 洗炼石 / 钻石 / 活跃度 / 灵石 都迁了，
     //    **偏偏漏了体力（resId 9）** ⇒ `resources.load('icons/resource/图标_体力/spriteFrame')`
     //    失败、`_setFrame` 静默跳过 ⇒ 消耗图标永久留白（不报错、prefab 校验也全绿）。
     assert.equal(BT_EXP_COST_RES_ID, 9, '老端 `TabBattleTokenPage` 写死 `roleProperty.end`');
@@ -768,6 +767,8 @@ test('⚠️ 九宫 border 与 FGUI `package.xml` 的 `scale9grid` 逐张对账'
         readonly grid: readonly [number, number, number, number];
         /** 图片原始尺寸（`trimType: none` 后 = 原图尺寸） */
         readonly size: readonly [number, number];
+        /** 公共母图的 meta trimType；默认 none，`bg` 规范母图是 auto */
+        readonly trim?: string;
     }> = [
         { art: 'btnRed', name: 'bt_btn_red', grid: [74, 27, 66, 23], size: [193, 74] },
         { art: 'barBg', name: 'bt_bar_bg', grid: [18, 10, 7, 3], size: [40, 24] },
@@ -775,22 +776,21 @@ test('⚠️ 九宫 border 与 FGUI `package.xml` 的 `scale9grid` 逐张对账'
         { art: 'lineFill', name: 'bt_line_fill', grid: [6, 6, 4, 6], size: [14, 16] },
         { art: 'lineBg', name: 'bt_line_bg', grid: [4, 6, 6, 4], size: [14, 16] },
         { art: 'bg', name: 'bt_bg', grid: [0, 1278, 720, 1], size: [720, 1280] },
-        { art: 'panelBg', name: 'ui/panel/cu_tybg', grid: [155, 164, 310, 328], size: [620, 656] },
-        { art: 'titleBg', name: 'ui/panel/titlebg', grid: [228, 18, 272, 26], size: [747, 63] },
+        { art: 'panelBg', name: 'ui/panel/bg', grid: [48, 73, 4, 4], size: [101, 126], trim: 'auto' },
         { art: 'qipao', name: 'bt_qipao', grid: [117, 29, 126, 58], size: [331, 119] },
     ];
-    // 表里的 9 张必须与 `BT_ART_SLICED` 完全一致（多一张少一张都要显式改这条）
+    // 表里的 8 张必须与 `BT_ART_SLICED` 完全一致（多一张少一张都要显式改这条）
     assert.deepEqual([...BT_ART_SLICED].sort(), sliced.map((s) => s.name).sort());
 
-    for (const { art, name, grid, size } of sliced) {
+    for (const { art, name, grid, size, trim } of sliced) {
         assert.equal(BT_ART_NAMES[art], name, `BT_ART_NAMES.${art} 对不上`);
-        const dir = art === 'panelBg' || art === 'titleBg' ? assetPath('image/common') : BT_ART_DIR;
+        const dir = art === 'panelBg' ? assetPath('image/common') : BT_ART_DIR;
         const ud = spriteUserData(dir, name);
         const [gx, gy, gw, gh] = grid;
         const [w, h] = size;
         assert.equal(ud.width, w, `${name} 的图宽变了（${String(ud.width)}）—— border 是按原图算的`);
         assert.equal(ud.height, h, `${name} 的图高变了（${String(ud.height)}）`);
-        assert.equal(ud.trimType, 'none', `${name} 的 trimType 必须是 none —— auto 会裁掉透明边让 border 整体偏边`);
+        assert.equal(ud.trimType, trim ?? 'none', `${name} 的 trimType 应为 ${trim ?? 'none'}`);
         assert.deepEqual(
             [ud.borderLeft, ud.borderTop, ud.borderRight, ud.borderBottom],
             [gx, gy, w - (gx + gw), h - (gy + gh)],

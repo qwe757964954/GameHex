@@ -25,6 +25,11 @@ export class FundEntry extends Component {
         this.binding.unbind();
     }
 
+    /** open 表显示闸：未通过第 1 章格子 252 前整颗入口不出现，由组合层推布尔。 */
+    setGateVisible(visible: boolean): void {
+        this.node.active = visible;
+    }
+
     private open(): void {
         EventMgr.instance.emit(FundEvent.Open);
     }

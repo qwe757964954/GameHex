@@ -10,7 +10,7 @@
  *   1. Model：只有服务端回包 `succ = 0`（摇奖本身失败）才累计失败次数；
  *      `CmdTips` 拒单（银币不足 / 金币不足 / 已达失败上限）不能算一次失败，否则本地次数先于服务端涨满。
  *   2. Coordinator：达上限（`costResId = 10`）⇒ `costIcon` 用金币图、`goldUpgrade = true`。
- *   3. View：`goldUpgrade` 时升级按钮切绿色底图（`btn_speed_up`，与黄色 `btn_open` 同形状），离开保底态还原。
+ *   3. View：`goldUpgrade` 时升级按钮切绿色底图（复用公共九宫按钮 `common/ui/button/btn_secondary_green`），离开保底态还原。
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ import type { ITerritoryViewState } from '../assets/script/app/territory/applica
 
 const PANEL_PATH = 'assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts';
 const COORDINATOR_PATH = 'assets/script/app/territory/presentation/TerritoryDetailCoordinator.ts';
-const GREEN_BUTTON_PNG = 'image/main/chest/detail/btn_speed_up.png';
+const GREEN_BUTTON_PNG = 'image/common/ui/button/btn_secondary_green.png';
 
 /** 巡逻宝箱 1001 组：1 级起步，升 2 级要 20 银币 / 90% / 失败上限 2 / 保底 2 金币。 */
 const GROUPS = readTerritoryMonsterBoxGroups([
@@ -217,7 +217,7 @@ test('★Coordinator：costResId=10（达失败上限）⇒ costIcon 用金币�
     assert.ok(exports.TerritoryDetailCoordinator, '协调器应导出');
     const coordinator = new exports.TerritoryDetailCoordinator({ isValid: true, state: null });
     const silverIcon = { name: '图标_铜币' };
-    const goldIcon = { name: '图标_幻灵玉' };
+    const goldIcon = { name: '图标_钻石' };
     const detail = {
         cellId: 1, title: '巡逻宝箱', lv: 3, maxLv: 4, upgradeCost: 2, costResId: 10,
         successRate: 40, failCount: 2, failLimit: 2, upgrading: false, upgradeProgress: 0,
@@ -239,16 +239,21 @@ test('★Coordinator：costResId=10（达失败上限）⇒ costIcon 用金币�
     assert.ok(unresolved.length >= 0);
 });
 
-test('★绿色按钮底图：btn_speed_up 与黄色 btn_open 同形状同尺寸（321×108），在首包 resources', () => {
-    assert.ok(assetExists(GREEN_BUTTON_PNG), '缺少绿色按钮底图 btn_speed_up.png');
+test('★绿色按钮底图：复用公共九宫格按钮 btn_secondary_green（90×90 母图、带完整四边 border）', () => {
+    assert.ok(assetExists(GREEN_BUTTON_PNG), '缺少公共绿色按钮底图 btn_secondary_green.png');
     const meta = JSON.parse(readFileSync(`${assetPath(GREEN_BUTTON_PNG)}.meta`, 'utf8')) as {
-        subMetas?: Record<string, { userData?: { rawWidth?: number; rawHeight?: number } }>;
+        subMetas?: Record<string, { userData?: {
+            rawWidth?: number; rawHeight?: number;
+            borderTop?: number; borderBottom?: number; borderLeft?: number; borderRight?: number;
+        } }>;
     };
     const size = meta.subMetas?.f9941?.userData;
-    assert.equal(size?.rawWidth, 321, '绿色按钮底图必须与 btn_open 同宽（直接顶替不拉伸）');
-    assert.equal(size?.rawHeight, 108, '绿色按钮底图必须与 btn_open 同高');
+    assert.equal(size?.rawWidth, 90, '公共九宫按钮母图宽 90');
+    assert.equal(size?.rawHeight, 90, '公共九宫按钮母图高 90');
+    assert.ok((size?.borderTop ?? 0) > 0 && (size?.borderBottom ?? 0) > 0
+        && (size?.borderLeft ?? 0) > 0 && (size?.borderRight ?? 0) > 0, '公共九宫按钮必须配置完整四边 border');
     const panelSrc = readFileSync(PANEL_PATH, 'utf8');
-    assert.match(panelSrc, /const GOLD_UPGRADE_FRAME_PATH = 'image\/main\/chest\/detail\/btn_speed_up\/spriteFrame';/);
+    assert.match(panelSrc, /const GOLD_UPGRADE_FRAME_PATH = 'image\/common\/ui\/button\/btn_secondary_green\/spriteFrame';/);
 });
 
 test('★★View 行为：goldUpgrade 时异步换绿色底图；银币态还原预制体原底图', async () => {
@@ -310,10 +315,10 @@ test('★★View 行为：goldUpgrade 时异步换绿色底图；银币态还原
     );
     assert.deepEqual(unresolved, [], '桩表应覆盖面板的全部运行期依赖');
     const panel = new exports.TerritoryMonsterBoxPanel();
-    const defaultFrame = { name: 'btn_open' };
-    const greenFrame = { name: 'btn_speed_up', isValid: true };
+    const defaultFrame = { name: 'btn_primary_yellow' };
+    const greenFrame = { name: 'btn_secondary_green', isValid: true };
     const silverIcon = { name: '图标_铜币' };
-    const goldIcon = { name: '图标_幻灵玉' };
+    const goldIcon = { name: '图标_钻石' };
     const loaded: string[] = [];
     const nodeAt = () => ({ active: true, position: { x: 0, y: 0 }, setPosition() {}, setScale() {} });
     Object.assign(panel, {
@@ -349,7 +354,7 @@ test('★★View 行为：goldUpgrade 时异步换绿色底图；银币态还原
     panel.content = baseContent;
     panel.renderButtons(baseContent);
     assert.equal(panel.upgradeSprite.spriteFrame, defaultFrame, '绿色底图未到前保持黄色原底图');
-    assert.deepEqual(loaded, ['image/main/chest/detail/btn_speed_up/spriteFrame'], '保底态按需加载绿色底图');
+    assert.deepEqual(loaded, ['image/common/ui/button/btn_secondary_green/spriteFrame'], '保底态按需加载公共绿钮');
     assert.equal(panel.costIcon.spriteFrame, goldIcon, '消耗图标是金币');
     assert.equal(panel.costLabel.string, '2');
     assert.equal(panel.failLabel.string, '失败次数：2 / 2');
@@ -363,5 +368,5 @@ test('★★View 行为：goldUpgrade 时异步换绿色底图；银币态还原
     assert.equal(panel.upgradeSprite.spriteFrame, defaultFrame, '银币态必须还原黄色原底图');
     assert.equal(panel.costIcon.spriteFrame, silverIcon);
     assert.equal(panel.costLabel.string, '20');
-    assert.deepEqual(loaded, ['image/main/chest/detail/btn_speed_up/spriteFrame'], '银币态不重复加载绿色底图');
+    assert.deepEqual(loaded, ['image/common/ui/button/btn_secondary_green/spriteFrame'], '银币态不重复加载绿色底图');
 });

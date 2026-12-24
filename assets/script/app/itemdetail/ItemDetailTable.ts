@@ -19,7 +19,8 @@ export function qualityTitleStepOf(quality: number): string {
     return TITLE_ART_STEPS[n - 1];
 }
 
-export const QUALITY_FRAME_COUNT = 8;
+/** 品质框档数：与 QualityFrameArt.QUALITY_FRAME_LEVELS 一致的 7 档（1 灰白..7 彩）。 */
+export const QUALITY_FRAME_COUNT = 7;
 
 export function qualityFrameStepOf(quality: number): number {
     const n = Math.floor(quality);

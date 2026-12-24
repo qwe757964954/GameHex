@@ -1004,3 +1004,34 @@ test('玩家副本以 unitType=4 经过真实协议编解码，同角色 ID 保�
     assert.equal(sides.enemy?.unitId, 41);
     assert.equal(sides.enemy?.unitType, ZC_BATTLE_UNIT_TYPE.PlayerCopy);
 });
+
+test('applyUnitToPlayerView 兼容省略可选 heroes 字段的 ZCBattleUnit，不抛 TypeError', () => {
+    const lookup = buildMatchProfileLookup(
+        [{ gradeId: 1001, gradeName: '菜鸟护卫Ⅰ' }],
+        [{ artifactId: 69001, name: '希瓦的守护' }],
+    );
+    const base = {
+        name: '本地对手', avatarIcon: 'img_people', power: 12345, rank: '白银', trophy: 3,
+        artifactName: '本地神器', artifactIcon: 'icon_faqi', stats: [],
+    };
+    const withoutHeroes = {
+        campId: 2,
+        unitId: 9,
+        roleId: '20002',
+        serverId: 1,
+        name: '省略阵容',
+        power: 5000,
+        avatarId: '0',
+        headFrameId: '0',
+        gradeId: 1001,
+        gradeScore: 80,
+        heroIds: [],
+        artifactId: 69001,
+        artifactLevel: 1,
+        buffs: [],
+    };
+    const out = applyUnitToPlayerView(base, withoutHeroes, lookup);
+    assert.equal(out.name, '省略阵容');
+    assert.equal(out.rank, '菜鸟护卫Ⅰ');
+    assert.equal(out.cards, undefined);
+});

@@ -6,6 +6,9 @@ import { loadResBarSprite } from './MainResBarArt';
 import {
     formatResBarSpendFloat,
     resBarCountValue,
+    resBarHitFx,
+    resBarShortageColor,
+    resBarShortageFx,
     resBarSpendFlashColor,
     resBarSpendFloatFx,
     resBarSpendFx,
@@ -33,6 +36,9 @@ export class MainResBarSlot extends Component {
     @property({ tooltip: 'Keep the add affordance visible for this host appearance' })
     alwaysShowPlus = false;
 
+    @property({ tooltip: 'playHitOnGain：数值增加时也播图标/数字弹跳（大地图顶栏实例开；领地/主界面只演扣减）' })
+    playHitOnGain = false;
+
     private token = 0;
     private loadedIconArt = '';
 
@@ -40,13 +46,19 @@ export class MainResBarSlot extends Component {
     private iconBaseScale = 1;
     private labelBaseScale = 1;
 
+    private hitElapsed = -1;
+    private hitFrom = 0;
+    private hitTo = 0;
+
     private spendElapsed = -1;
+    private shortageElapsed = -1;
     private spendFrom = 0;
     private spendTo = 0;
     private spendAmount = 0;
     private labelBaseY = 0;
     private readonly labelBaseColor = new Color(255, 255, 255, 255);
     private readonly spendColor = new Color(255, 255, 255, 255);
+    private readonly shortageColor = new Color(255, 255, 255, 255);
     private readonly floatColor = new Color(255, 255, 255, 255);
     private spendFloat: Node | null = null;
     private spendFloatLabel: Label | null = null;
@@ -55,6 +67,7 @@ export class MainResBarSlot extends Component {
     private settledValue: number | null = null;
     private settledKey = '';
     private settledCap = 0;
+    private settledSlot: ResBarSlot | null = null;
 
     onLoad(): void {
         this.iconBaseScale = this.icon.node.scale.x;
@@ -65,7 +78,11 @@ export class MainResBarSlot extends Component {
     }
 
     get isFeedbackPlaying(): boolean {
-        return this.spendElapsed >= 0;
+        return this.spendElapsed >= 0 || this.hitElapsed >= 0 || this.shortageElapsed >= 0;
+    }
+
+    get resourceKey(): string {
+        return this.settledKey;
     }
 
     spendDeltaOf(amount: number): number {
@@ -78,39 +95,83 @@ export class MainResBarSlot extends Component {
     playSpendFeedback(amount: number, next?: ResBarSlot | null): void {
         if (!this.node.active) return;
         if (!Number.isFinite(amount) || amount <= 0) return;
+        this.cancelHit();
+        this.cancelShortage();
         this.spendTo = next ? next.amount : Math.max(0, this.settledValue ?? 0);
         this.spendAmount = Math.max(1, Math.round(amount));
         this.spendFrom = this.spendTo + this.spendAmount;
         this.settledValue = this.spendTo;
-        if (next) {
-            this.settledKey = next.key;
-            this.settledCap = next.cap;
-        }
+        if (next) this.settleKeyOf(next);
         this.pendingSlot = next ?? null;
         this.spendElapsed = 0;
         this.prepareSpendFloat();
         this.applySpend();
     }
 
+    playHitFeedback(amount: number, next?: ResBarSlot | null): void {
+        if (!this.node.active) return;
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        this.cancelSpend();
+        this.cancelShortage();
+        const to = next ? next.amount : Math.max(0, this.settledValue ?? 0);
+        this.hitTo = to;
+        this.hitFrom = Math.max(0, to - amount);
+        this.hitElapsed = 0;
+        this.settledValue = to;
+        if (next) this.settleKeyOf(next);
+        this.pendingSlot = next ?? null;
+        this.applyHit();
+    }
+
+    playShortageFeedback(): void {
+        if (!this.node.active) return;
+        if (this.hitElapsed >= 0) this.finishHit();
+        if (this.spendElapsed >= 0) this.finishSpend();
+        this.cancelShortage();
+        this.shortageElapsed = 0;
+        this.applyShortage();
+    }
+
     step(dt: number): boolean {
-        if (this.spendElapsed < 0) return false;
         const safe = Number.isFinite(dt) && dt > 0 ? dt : 0;
-        this.spendElapsed += safe;
-        if (!resBarSpendFx(this.spendElapsed)) {
-            this.finishSpend();
-            return false;
+        let busy = false;
+        if (this.hitElapsed >= 0) {
+            this.hitElapsed += safe;
+            if (!resBarHitFx(this.hitElapsed)) this.finishHit();
+            else {
+                this.applyHit();
+                busy = true;
+            }
         }
-        this.applySpend();
-        return true;
+        if (this.spendElapsed >= 0) {
+            this.spendElapsed += safe;
+            if (!resBarSpendFx(this.spendElapsed)) this.finishSpend();
+            else {
+                this.applySpend();
+                busy = true;
+            }
+        }
+        if (this.shortageElapsed >= 0) {
+            this.shortageElapsed += safe;
+            if (!resBarShortageFx(this.shortageElapsed)) this.finishShortage();
+            else {
+                this.applyShortage();
+                busy = true;
+            }
+        }
+        return busy;
     }
 
     cancelFeedback(): void {
+        this.cancelHit();
         this.cancelSpend();
+        this.cancelShortage();
         this.hideSpendFloat();
         this.pendingSlot = null;
         this.settledValue = null;
         this.settledKey = '';
         this.settledCap = 0;
+        this.settledSlot = null;
     }
 
     render(slot: ResBarSlot | null, iconFrame?: SpriteFrame | null): void {
@@ -121,20 +182,27 @@ export class MainResBarSlot extends Component {
             return;
         }
         this.node.active = true;
-        if (this.settledValue !== null && this.settledKey === slot.key) {
+        if (slot.amountKnown === false) {
+            this.showUnknown(slot);
+        } else if (this.settledValue !== null && this.settledKey === slot.key) {
             const spent = this.spendDeltaOf(slot.amount);
             if (spent > 0) {
                 this.playSpendFeedback(spent, slot);
-            } else if (this.isFeedbackPlaying) {
+            } else if (this.spendElapsed >= 0 || this.hitElapsed >= 0) {
                 this.settledValue = slot.amount;
                 this.settledCap = slot.cap;
+                this.settledSlot = slot;
                 this.pendingSlot = slot;
+            } else if (slot.amount > this.settledValue && this.playHitOnGain) {
+                this.playHitFeedback(slot.amount - this.settledValue, slot);
             } else {
                 this.applySlot(slot);
             }
         } else {
             if (this.isFeedbackPlaying) {
+                this.cancelHit();
                 this.cancelSpend();
+                this.cancelShortage();
                 this.hideSpendFloat();
                 this.pendingSlot = null;
             }
@@ -147,6 +215,24 @@ export class MainResBarSlot extends Component {
     private onClickSlot(): void {
         if (!this.settledKey) return;
         EventMgr.instance.emit(ResBarEvent.SlotClick, { key: this.settledKey }, this.node.parent ?? this);
+    }
+
+    private settleKeyOf(slot: ResBarSlot): void {
+        this.settledKey = slot.key;
+        this.settledCap = slot.cap;
+        this.settledSlot = slot;
+    }
+
+    private settledTextOf(amount: number): string {
+        const slot = this.settledSlot;
+        if (slot && slot.formatAmount) return slot.formatAmount(amount, slot.cap);
+        return formatResBarAmountText(this.settledKey, amount, this.settledCap);
+    }
+
+    private showUnknown(slot: ResBarSlot): void {
+        this.cancelFeedback();
+        this.settleKeyOf(slot);
+        this.valueLabel.string = slot.valueText;
     }
 
     private applyIcon(iconArt: string, iconFrame?: SpriteFrame | null): void {
@@ -178,10 +264,72 @@ export class MainResBarSlot extends Component {
     }
 
     private applySlot(slot: ResBarSlot): void {
-        this.settledKey = slot.key;
-        this.settledCap = slot.cap;
+        this.settleKeyOf(slot);
         this.settledValue = slot.amount;
         this.valueLabel.string = slot.valueText;
+    }
+
+    private applyHit(): void {
+        const fx = resBarHitFx(this.hitElapsed);
+        if (!fx) return;
+        this.icon.node.setScale(this.iconBaseScale * fx.iconScale, this.iconBaseScale * fx.iconScale, 1);
+        this.valueLabel.node.setScale(this.labelBaseScale * fx.labelScale, this.labelBaseScale * fx.labelScale, 1);
+        const value = resBarCountValue(this.hitFrom, this.hitTo, fx.countRatio);
+        this.valueLabel.string = this.settledTextOf(value);
+    }
+
+    private finishHit(): void {
+        this.hitElapsed = -1;
+        this.icon.node.setScale(this.iconBaseScale, this.iconBaseScale, 1);
+        this.valueLabel.node.setScale(this.labelBaseScale, this.labelBaseScale, 1);
+        const pending = this.pendingSlot;
+        this.pendingSlot = null;
+        if (pending) {
+            this.applySlot(pending);
+            return;
+        }
+        this.settledValue = this.hitTo;
+        this.valueLabel.string = this.settledTextOf(this.hitTo);
+    }
+
+    private cancelHit(): void {
+        if (this.hitElapsed < 0) return;
+        this.hitElapsed = -1;
+        this.icon.node.setScale(this.iconBaseScale, this.iconBaseScale, 1);
+        this.valueLabel.node.setScale(this.labelBaseScale, this.labelBaseScale, 1);
+    }
+
+    private applyShortage(): void {
+        const fx = resBarShortageFx(this.shortageElapsed);
+        if (!fx) return;
+        this.valueLabel.node.setScale(this.labelBaseScale * fx.labelScale, this.labelBaseScale * fx.labelScale, 1);
+        this.valueLabel.node.setPosition(this.valueLabel.node.position.x, this.labelBaseY + fx.labelHop, 0);
+        const [r, g, b] = resBarShortageColor(
+            [this.labelBaseColor.r, this.labelBaseColor.g, this.labelBaseColor.b],
+            fx.redStrength,
+        );
+        this.shortageColor.set(r, g, b, this.labelBaseColor.a);
+        this.valueLabel.color = this.shortageColor;
+    }
+
+    private finishShortage(): void {
+        this.shortageElapsed = -1;
+        this.restoreShortageVisual();
+    }
+
+    private cancelShortage(): void {
+        if (this.shortageElapsed < 0) return;
+        this.shortageElapsed = -1;
+        this.restoreShortageVisual();
+    }
+
+    private restoreShortageVisual(): void {
+        this.valueLabel.node.setScale(this.labelBaseScale, this.labelBaseScale, 1);
+        this.valueLabel.node.setPosition(this.valueLabel.node.position.x, this.labelBaseY, 0);
+        this.shortageColor.set(
+            this.labelBaseColor.r, this.labelBaseColor.g, this.labelBaseColor.b, this.labelBaseColor.a,
+        );
+        this.valueLabel.color = this.shortageColor;
     }
 
     private applySpend(): void {
@@ -198,7 +346,7 @@ export class MainResBarSlot extends Component {
         this.spendColor.set(r, g, b, alpha);
         this.valueLabel.color = this.spendColor;
         const value = resBarCountValue(this.spendFrom, this.spendTo, fx.countRatio);
-        this.valueLabel.string = formatResBarAmountText(this.settledKey, value, this.settledCap);
+        this.valueLabel.string = this.settledTextOf(value);
         this.applySpendFloat();
     }
 
@@ -264,7 +412,7 @@ export class MainResBarSlot extends Component {
             return;
         }
         this.settledValue = this.spendTo;
-        this.valueLabel.string = formatResBarAmountText(this.settledKey, this.spendTo, this.settledCap);
+        this.valueLabel.string = this.settledTextOf(this.spendTo);
     }
 
     private cancelSpend(): void {

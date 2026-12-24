@@ -1,10 +1,14 @@
 import { _decorator, Button, Node, UITransform } from 'cc';
 import { FW } from '../../framework/FW';
+import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { showRewardQueued } from '../showReward/ShowRewardLauncher';
 import { ChapterTitleRewardGateway } from '../territory/application/ChapterTitleRewardGateway';
-import { withChapterClaimedIndexes, type IChapterSelectRow } from '../territory/model/ChapterSelectRows';
+import { TerritoryUiEvent } from '../territory/application/TerritoryEvents';
+import {
+    withChapterClaimedIndexes, withChapterPassedCells, chapterClaimableIndexes, type IChapterSelectRow,
+} from '../territory/model/ChapterSelectRows';
 import type { IChapterTitleRewardClaim } from '../territory/model/ChapterTitleReward';
 import { ChapterSelectItem } from './ChapterSelectItem';
 import { CHAPTER_SELECT_TEXTS } from './ChapterSelectTexts';
@@ -27,7 +31,7 @@ export class ChapterSelectPanel extends PopupBase {
     private backBtn: Button = null!;
 
     private readonly rewards = new ChapterTitleRewardGateway();
-    private readonly claiming = new Map<number, Set<number>>();
+    private readonly claimingChapters = new Set<number>();
     private rows: readonly IChapterSelectRow[] = [];
     private loadRevision = 0;
 
@@ -43,7 +47,7 @@ export class ChapterSelectPanel extends PopupBase {
     protected onOpen(userData?: IChapterSelectContent): void {
         if (!userData) return;
         this.loadRevision += 1;
-        this.claiming.clear();
+        this.claimingChapters.clear();
         this.rows = Array.from(userData.rows).reverse();
         this.list.content?.setPosition(0, 0, 0);
         this.list.setTotalCount(this.rows.length);
@@ -64,16 +68,28 @@ export class ChapterSelectPanel extends PopupBase {
 
     protected onClose(): void {
         this.loadRevision += 1;
-        this.claiming.clear();
+        this.claimingChapters.clear();
         this.rows = [];
+    }
+
+    updatePassedCells(chapterId: number, passedCells: readonly number[]): void {
+        const index = this.rows.findIndex(row => row.chapterId === chapterId);
+        if (index < 0) return;
+        const row = this.rows[index];
+        const next = withChapterPassedCells(row, passedCells);
+        if (next === row) return;
+        const rows = this.rows.slice();
+        rows[index] = next;
+        this.rows = rows;
+        this.list.refreshIndex(index);
     }
 
     private renderRow(node: Node, index: number): void {
         const row = this.rows[index];
         if (!row) return;
         const item = node.getComponent(ChapterSelectItem);
-        item.onClaim = this.claimChest;
-        item.render(row, index > 0 && this.rows[index - 1].reached, this.claiming.get(row.chapterId));
+        item.onClaim = this.claimAllRewards;
+        item.render(row, index > 0 && this.rows[index - 1].reached, this.claimingChapters.has(row.chapterId));
     }
 
     private async loadClaimedIndexes(revision: number): Promise<void> {
@@ -89,34 +105,52 @@ export class ChapterSelectPanel extends PopupBase {
         }));
     }
 
-    private readonly claimChest = (chapterId: number, index: number): void => {
-        void this.claimTitleReward(chapterId, index);
+    private readonly claimAllRewards = (chapterId: number): void => {
+        void this.claimChapterRewards(chapterId);
     };
 
-    private async claimTitleReward(chapterId: number, index: number): Promise<void> {
-        let pending = this.claiming.get(chapterId);
-        if (pending?.has(index)) return;
-        if (!pending) {
-            pending = new Set<number>();
-            this.claiming.set(chapterId, pending);
-        }
-        pending.add(index);
+    /** 点奖励框一次领完该章全部可领档位：按档位升序逐条领取，全部成功后统一飘奖。 */
+    private async claimChapterRewards(chapterId: number): Promise<void> {
+        if (this.claimingChapters.has(chapterId)) return;
+        const row = this.rows.find((item) => item.chapterId === chapterId);
+        if (!row) return;
+        const indexes = chapterClaimableIndexes(row.chestLevel, row.claimedIndexes);
+        if (indexes.length === 0) return;
+        this.claimingChapters.add(chapterId);
         this.refreshChapterRow(chapterId);
-        let claim: IChapterTitleRewardClaim | null = null;
+        const goods: unknown[] = [];
+        let failed = false;
         try {
-            claim = await this.rewards.claim(chapterId, index, this);
+            for (let i = 0; i < indexes.length; i++) {
+                const claim: IChapterTitleRewardClaim | null = await this.rewards.claim(chapterId, indexes[i], this);
+                if (!claim) {
+                    failed = true;
+                    break;
+                }
+                if (claim.goods.length > 0) goods.push(...claim.goods);
+                EventMgr.instance.emit(TerritoryUiEvent.ChapterTitleRewardClaimed, {
+                    chapterId,
+                    indexes: [claim.index],
+                });
+                if (this.alive) this.mergeClaimedIndexes(chapterId, [claim.index]);
+            }
         } finally {
-            pending.delete(index);
-            if (pending.size === 0) this.claiming.delete(chapterId);
+            this.claimingChapters.delete(chapterId);
+            if (this.alive) this.refreshChapterRow(chapterId);
         }
-        if (!this.alive) return;
-        if (!claim) {
-            this.refreshChapterRow(chapterId);
+        if (goods.length > 0) showRewardQueued(goods);
+        if (failed && this.alive) {
             FW.showTip(CHAPTER_SELECT_TEXTS.claimFailed);
-            return;
+            void this.reloadClaimedIndexes(chapterId);
         }
-        this.mergeClaimedIndexes(chapterId, [claim.index]);
-        if (claim.goods.length > 0) showRewardQueued(claim.goods);
+    }
+
+    private async reloadClaimedIndexes(chapterId: number): Promise<void> {
+        const revision = this.loadRevision;
+        const claimed = await this.rewards.fetchClaimedIndexes(chapterId, this);
+        if (!this.alive || revision !== this.loadRevision || !claimed) return;
+        this.rows = withChapterClaimedIndexes(this.rows, chapterId, claimed);
+        this.refreshChapterRow(chapterId);
     }
 
     private mergeClaimedIndexes(chapterId: number, indexes: readonly number[]): void {

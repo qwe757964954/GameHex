@@ -614,7 +614,7 @@
       "__uuid__": "47584bb0-770a-437e-adab-22f1593d3029@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -1211,7 +1211,7 @@
       "__uuid__": "21cd4c3b-1b67-4107-b34e-9bf19f920ef8@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {

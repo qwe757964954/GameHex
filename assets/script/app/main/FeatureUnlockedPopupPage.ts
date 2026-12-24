@@ -1,4 +1,4 @@
-import { _decorator, Button, Color, easing, Label, Node, Sprite, UITransform, Vec3 } from 'cc';
+import { _decorator, Button, Color, easing, Label, Node, Sprite, UITransform, Vec3, Widget } from 'cc';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import {
     featureUnlockFlightAt,
@@ -69,6 +69,10 @@ export class FeatureUnlockedPopupPage extends PopupBase {
 
     protected onInit(): void {
         this.motionEnabled = false;
+        // IconRoot 的 Widget 是 ALWAYS（每帧把位置对齐回垂直居中），会立刻覆盖飞行中的 setPosition，
+        // 表现成图标停在中间缩光淡出。IconRoot 的位置全程由本脚本控制，这里停用该 Widget。
+        const widget = this.iconRoot.getComponent(Widget);
+        if (widget) widget.enabled = false;
         this.homePosition.set(this.iconRoot.position);
         this.touchButton.node.on(Button.EventType.CLICK, this.onTap, this);
     }

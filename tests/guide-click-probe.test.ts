@@ -19,6 +19,7 @@ import {
     lastGuideClickTouch,
     noteGuideClickTouch,
     rectBrief,
+    resetGuideClickProbe,
     setGuideClickProbeEnabled,
 } from '../assets/script/app/guide/application/GuideClickProbe';
 
@@ -68,6 +69,11 @@ test('traceOnce：同 key 只打一次，换 key 照打；关掉总开关后一�
     setGuideClickProbeEnabled(true);
     // 关掉时清空去重表 ⇒ 再打开后同一个 key 能重新打（排查时反复点同一格仍看得到）。
     assert.equal(capture(() => guideClickTraceOnce('k1', 'complete 落空')).length, 1);
+
+    noteGuideClickTouch(10, 20);
+    resetGuideClickProbe();
+    assert.equal(lastGuideClickTouch(), null, 'resetGuideClickProbe 应清掉上次触摸坐标');
+    assert.equal(capture(() => guideClickTraceOnce('k1', 'complete 落空')).length, 1, 'resetGuideClickProbe 应清掉去重集');
 });
 
 test('rectBrief：给「孔在哪 / 遮罩块在哪」一个可读缩写', () => {
@@ -94,10 +100,14 @@ test('接线：五个卡点各有一条探针，删了就红', () => {
     assert.match(read('assets/script/app/guide/application/GuideController.ts'), /guideClickTraceOnce\(`complete:\$\{step\.stepId\}/);
 });
 
-test('守卫：探针只许打日志，不许改推进判断', () => {
+test('守卫：探针只许打日志，不许改推进判断，且视图与总开关同源', () => {
+    const view = read('assets/script/app/guide/ui/GuideDialogView.ts');
     // `onTap` 的开头两行是行为契约（选项屏不推进），日志必须排在它之后。
-    assert.match(read('assets/script/app/guide/ui/GuideDialogView.ts'),
-        /private onTap\(\): void \{\n        if \(this\.choicesVisible\) return;/);
+    assert.match(view,
+        /private onTap\(\): void \{\r?\n        if \(this\.choicesVisible\) return;/);
+    assert.match(view, /return DEBUG && isGuideClickProbeEnabled\(\);/,
+        '视图点击探针必须复用 DEBUG 与 GuideClickProbe 总开关，避免 Release 包每点都做包围盒与字符串拼接');
+    assert.doesNotMatch(view, /private clickProbeOn = true;/, '不再维护独立常开副本开关');
     // 上报仍与受理强绑定：不许为埋点把 `selectSite(...)` 的返回值挪进变量。
     const controller = read('assets/script/app/territory/application/TerritoryController.ts');
     assert.match(controller, /if \(this\.model\.selectRandomResource\(intent\.cellId\)\) reportGuideComplete\('tileFlipped'\)/);

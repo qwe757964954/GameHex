@@ -98,7 +98,7 @@ export function zcCachedAlphaColor(color: Color, alpha: number): Color {
 }
 
 export const ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS = Object.freeze({
-    glow: Object.freeze(new Color(255, 255, 255, 64)),
+    glow: Object.freeze(new Color(255, 255, 255, 150)),
     core: ZC_CLIENT_COLORS.white,
 });
 

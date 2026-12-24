@@ -42,8 +42,10 @@ import { GameSocketBridge } from '../gm/GameSocketBridge';
 import { createWallPopupComposition } from './WallPopupComposition';
 import { createMinePopupComposition } from './MinePopupComposition';
 import { createStaminaHarvestPopupComposition } from './StaminaHarvestPopupComposition';
+import { createItemBattlePopupComposition } from './ItemBattlePopupComposition';
 import { createRankMatchPopupComposition } from './RankMatchPopupComposition';
-import { mountRankMatchPreview, rankMatchOfflineReader, rankMatchSampleReader, readRankMatchPreviewMode } from './RankMatchPreview';
+import { mountRankMatchPreview, RANK_MATCH_PREVIEW_POWER, rankMatchOfflineReader, rankMatchSampleReader, readRankMatchPreviewMode } from './RankMatchPreview';
+import { loadSelfPower } from '../matching/MatchSelfProfile';
 import type { RankMatchPreviewMode } from './RankMatchPreview';
 import { createRoleSkinPopupComposition } from './RoleSkinPopupComposition';
 import { createTreasurePopupComposition } from './TreasurePopupComposition';
@@ -251,6 +253,7 @@ export class ProcedureBootstrap extends Component {
     private configurePopups(manager: ProcedureManager, rankPreview: RankMatchPreviewMode | null): void {
         const reader = rankPreview === 'sample' ? rankMatchSampleReader : rankPreview ? rankMatchOfflineReader : undefined;
         const previewLabel = rankPreview === 'sample' ? '本地样例数据' : rankPreview ? '本地离线预览' : '';
+        const powerLoader = rankPreview ? () => Promise.resolve(RANK_MATCH_PREVIEW_POWER) : loadSelfPower;
         PopupManager.inst.initialize(manager.context.assets, GameNet.instance.callbackOwners, view =>
             createCardPopupComposition(manager.context, view) ?? createLeaguePopupComposition(manager.context, view)
                 ?? createLeagueCreatePopupComposition(manager.context, view)
@@ -258,7 +261,8 @@ export class ProcedureBootstrap extends Component {
                 ?? createWallPopupComposition(manager.context, view)
                 ?? createMinePopupComposition(manager.context, view)
                 ?? createStaminaHarvestPopupComposition(manager.context, view)
-                ?? createRankMatchPopupComposition(manager.context, view, reader, previewLabel)
+                ?? createItemBattlePopupComposition(manager.context, view)
+                ?? createRankMatchPopupComposition(manager.context, view, reader, previewLabel, powerLoader)
                 ?? createRoleSkinPopupComposition(manager.context, view)
                 ?? createTreasurePopupComposition(manager.context, view)
                 ?? createTowerPopupComposition(manager.context, view)

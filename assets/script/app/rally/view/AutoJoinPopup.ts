@@ -17,7 +17,7 @@ const { ccclass, property } = _decorator;
 
 const SLIDER_SPAN = 332;
 const SLIDER_LEFT = -166;
-const QUEUE_ROW_COUNT = 2;
+const QUEUE_ROW_COUNT = 4;
 const TYPE_SLOT_COUNT = 4;
 const _touchWorld = new Vec3();
 
@@ -184,18 +184,18 @@ export class AutoJoinPopup extends PopupBase {
     }
 
     private layoutSettings(typeCount: number): void {
-        const compact = typeCount > 2;
-        this.settingsTray.setPosition(0, compact ? -36 : -8, 0);
-        this.settingsTray.getComponent(UITransform).setContentSize(556, compact ? 668 : 604);
-        this.settingsCard.setPosition(0, compact ? 184 : 164, 0);
-        this.settingsCard.setScale(1, compact ? 0.9 : 1, 1);
-        this.lineupCard.setPosition(0, compact ? 30 : -14, 0);
-        this.lineupCard.setScale(1, compact ? 0.82 : 1, 1);
-        this.typesTitleLabel.node.setPosition(-122, compact ? -35 : -107, 0);
+        const compact = typeCount > 1;
+        this.settingsTray.setPosition(0, -8, 0);
+        this.settingsTray.getComponent(UITransform).setContentSize(556, 604);
+        this.settingsCard.setPosition(0, compact ? 202 : 164, 0);
+        this.settingsCard.setScale(1, compact ? 0.8 : 1, 1);
+        this.lineupCard.setPosition(0, compact ? 65 : -27, 0);
+        this.lineupCard.setScale(1, compact ? 0.8 : 1, 1);
+        this.typesTitleLabel.node.setPosition(-106, compact ? 0 : -127, 0);
         for (let index = 0; index < TYPE_SLOT_COUNT; index += 1) {
             const row = this.typeRows[index];
-            row.setPosition(0, compact ? -91 - index * 72 : -182 - index * 109, 0);
-            row.getComponent(UITransform).setContentSize(524, compact ? 66 : 98);
+            row.setPosition(0, compact ? -50 - index * 70 : -210 - index * 109, 0);
+            row.getComponent(UITransform).setContentSize(524, compact ? 66 : 106);
         }
     }
 
@@ -245,13 +245,16 @@ export class AutoJoinPopup extends PopupBase {
         this.summaryPrepaidLabel.string = `${RALLY_TEXT.autoJoinPrepaidPrefix} ${view.prepaidStamina}`;
         this.queueTitleLabel.string = RALLY_TEXT.autoJoinQueueTitle;
         const queueOptions = view.types.filter((option) => option.selected || option.queueCount > 0);
+        const compact = queueOptions.length > 2;
         for (let index = 0; index < QUEUE_ROW_COUNT; index += 1) {
             const option = queueOptions[index];
             const row = this.queueRows[index];
             row.active = !!option;
             if (!option) continue;
+            row.setPosition(0, compact ? 145 - index * 79 : 132 - index * 114, 0);
+            row.getComponent(UITransform).setContentSize(524, compact ? 73 : 102);
             this.queueNameLabels[index].string = option.name || `#${option.typeId}`;
-            this.queueDescLabels[index].string = `${RALLY_TEXT.autoJoinCost} ${option.staminaCost} · ${RALLY_TEXT.teamRewardMail}`;
+            this.queueDescLabels[index].string = `${RALLY_TEXT.autoJoinCost} ${option.staminaCost} · 奖励邮件发放`;
             this.queueCountLabels[index].string = `${RALLY_TEXT.autoJoinQueue} ${option.queueCount}/${option.queueMax}`;
         }
         this.noticeLabel.string = this.noticeText(view);

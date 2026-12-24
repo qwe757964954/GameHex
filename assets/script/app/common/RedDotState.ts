@@ -1,16 +1,14 @@
-export const RED_DOT_TYPE_PAGES: readonly string[] = Object.freeze(['普通红点', '数字红点', '新红点']);
+export const RED_DOT_TYPE_PAGES: readonly string[] = Object.freeze(['普通红点', '数字红点']);
 
-export type RedDotType = 0 | 1 | 2;
+export type RedDotType = 0 | 1;
 
 export const RED_DOT_TYPE_ORDINARY: RedDotType = 0;
 export const RED_DOT_TYPE_NUMBER: RedDotType = 1;
-export const RED_DOT_TYPE_NEW: RedDotType = 2;
 export const RED_DOT_TYPE_DEFAULT: RedDotType = RED_DOT_TYPE_ORDINARY;
 
 export enum RedDotArtKey {
     Ordinary = 'ordinary',
     Number = 'number',
-    New = 'new',
 }
 
 export interface IRedDotState {
@@ -31,7 +29,6 @@ export function normalizeRedDotCount(count: number | boolean | null | undefined)
 
 export function normalizeRedDotType(type: number | null | undefined): RedDotType {
     if (type === RED_DOT_TYPE_NUMBER) return RED_DOT_TYPE_NUMBER;
-    if (type === RED_DOT_TYPE_NEW) return RED_DOT_TYPE_NEW;
     return RED_DOT_TYPE_ORDINARY;
 }
 
@@ -48,9 +45,6 @@ export function resolveRedDotState(
     const kind = normalizeRedDotType(type);
     if (kind === RED_DOT_TYPE_NUMBER) {
         return { visible: true, artKey: RedDotArtKey.Number, showSpine: false, text: String(amount) };
-    }
-    if (kind === RED_DOT_TYPE_NEW) {
-        return { visible: true, artKey: RedDotArtKey.New, showSpine: false, text: '' };
     }
     return { visible: true, artKey: RedDotArtKey.Ordinary, showSpine: true, text: '' };
 }

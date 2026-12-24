@@ -397,7 +397,7 @@ export class RoleController<T> extends ControllerBase {
             this.emitOutput({ kind: RoleOutput.OpenEquipInfo, partId: event.partId });
             return;
         }
-        if (event.kind === RoleIntent.Equip && !event.manage && this.options.popups?.equipInfo) {
+        if (event.kind === RoleIntent.Equip && !event.action && this.options.popups?.equipInfo) {
             this.emitOutput({ kind: RoleOutput.OpenEquipInfo, partId: 0, bagUniqueId: event.id });
             return;
         }
@@ -408,6 +408,18 @@ export class RoleController<T> extends ControllerBase {
         if (!this.isGemSession(session)) return;
         if (!gear) {
             this.tip(t.equipEmpty);
+            return;
+        }
+        if (event.kind === RoleIntent.Equip && event.action) {
+            if (gear.worn) return;
+            if (event.action === 'wear') {
+                await this.finishEquipWrite(await growth.request('CmdEquipReplaceReqMsg', { uniqueId: gear.id }, this), session);
+                return;
+            }
+            await this.confirmEquipWrite(t.equipDecompose, t.equipDecomposeConfirm(gear.name), ops, session,
+                () => growth.request('CmdEquipDecomposeReqMsg', { tlUniqueIds: [gear.id] }, this, response => {
+                    if (response.tlCmdGoods?.length) ops.showRewards(response.tlCmdGoods);
+                }));
             return;
         }
         const details = [t.equipDetails(gear.rank, gear.level, gear.attack, gear.hpPercent), ...gear.effects].join('\n');

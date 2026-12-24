@@ -389,7 +389,7 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": 60.2,
+      "x": 60.25,
       "y": 16,
       "z": 0
     },
@@ -469,8 +469,8 @@
     "_string": "",
     "_horizontalAlign": 0,
     "_verticalAlign": 1,
-    "_actualFontSize": 13,
-    "_fontSize": 24,
+    "_actualFontSize": 21,
+    "_fontSize": 36.75,
     "_fontFamily": "Arial",
     "_lineHeight": 57,
     "_overflow": 2,

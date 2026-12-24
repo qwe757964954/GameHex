@@ -697,7 +697,7 @@
     "_spriteFrame": {
       "__uuid__": "a23848b3-56c2-4e06-be7f-781803243584@f9941"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -902,7 +902,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 69,
-      "height": 85
+      "height": 69
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -935,7 +935,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": -8,
+      "y": 0,
       "z": 0
     },
     "_lrot": {

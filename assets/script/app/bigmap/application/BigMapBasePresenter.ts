@@ -225,6 +225,7 @@ export class BigMapBasePresenter {
             let count = 0;
             let maxOwnNum = 0;
             let level = 0;
+            let candidate: IBigMapBuildingConfig | null = null;
             for (const member of members) {
                 const built = bigMapBuildingCountWithQueue(base, member.id);
                 count += built;
@@ -232,13 +233,14 @@ export class BigMapBasePresenter {
                 for (const instance of base.buildings) {
                     if (instance.buildingId === member.id) level = Math.max(level, instance.level);
                 }
-                if (nextId !== 0 || built >= member.maxOwnNum) continue;
-                const unlock = bigMapBuildingUnlock(member, context);
-                if (!unlock.unlocked) {
-                    if (!lockedReason) lockedReason = unlock.reason;
-                    continue;
-                }
-                nextId = member.id;
+                // 同类建筑按配置顺序推进：先取「下一座未满上限」的建筑，再判它是否解锁；
+                // 不能跳过被锁的前置建筑去拿后面已解锁的 id（否则列表显示可建、提交却被服务端拒绝）。
+                if (!candidate && built < member.maxOwnNum) candidate = member;
+            }
+            if (candidate) {
+                const unlock = bigMapBuildingUnlock(candidate, context);
+                if (unlock.unlocked) nextId = candidate.id;
+                else lockedReason = unlock.reason;
             }
             const cost = config.levels.get(nextId || head.id)?.get(1);
             rows.push({

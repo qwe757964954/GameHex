@@ -68,7 +68,7 @@ export abstract class ProcedureBase extends ScriptObject {
     onUpdate(_elapseSeconds: number, _realElapseSeconds: number): void { }
 
     /** 切出本流程时调用。 */
-    onLeave(): void { }
+    onLeave(_nextRoute?: string): void { }
 
     /** 切换到目标流程。 */
     protected changeProcedure(target: new (...args: any[]) => ProcedureBase, params?: any): void {
@@ -112,6 +112,13 @@ export abstract class ProcedureBase extends ScriptObject {
     _adoptResourceScope(scope: ResourceScope): void {
         this.releaseResourceScope();
         this.resourceScope = scope;
+    }
+
+    /** 流程保留资源跨一次导航时，由持有方接管并负责最终释放。 */
+    protected detachResourceScope(): ResourceScope | null {
+        const scope = this.resourceScope;
+        this.resourceScope = null;
+        return scope;
     }
 
     /** 正常离开时由流程销毁节点后调用，离开抛错时由管理器兜底释放。 */

@@ -93,15 +93,17 @@ test('C5 容量字段非法时也必须判不通过（0 值不能被当成「不
  * 2026-11-30 删除旧 `damage_stats_panel.png`（2.2 MB，已被 panel_v2 取代）后，
  * gameui 目录剩 57 张、951,506 像素。2048 容量保留（57 张仍有打包余量），
  * 回退 768 必须判超容量 —— 1024 已能装下当前内容，不能再拿它当“必红”护栏。
+ * 2026-12-24 斜纹底板 `bg_01`（663×130）迁至公共 `common/ui/panel/panel_striped_dark.png` 后，
+ * 当前 55 张、576,775 像素，768² 已能装下，回退 640² 必须判超容量。
  */
-test('C6 battle/gameui 容量覆盖当前 HUD 图：回退 768 必须报超容量', () => {
+test('C6 battle/gameui 容量覆盖当前 HUD 图：回退 640 必须报超容量', () => {
     const meta = 'assets/bundles/battle/image/gameui/auto-atlas.pac.meta';
     const report = atlasReport(meta);
     assert.ok(report.files > 0);
     assert.equal(report.oversizedSingle, false, report.reasons.join('；'));
     assert.ok(report.pixels <= report.capacity,
         `像素总量 ${report.pixels} 超出单页容量 ${report.capacity}`);
-    const rollback = atlasReport(meta, { maxWidth: 768, maxHeight: 768 });
+    const rollback = atlasReport(meta, { maxWidth: 640, maxHeight: 640 });
     assert.equal(rollback.ok, false);
     assert.equal(rollback.overCapacity, true);
 });

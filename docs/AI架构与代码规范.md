@@ -172,7 +172,7 @@ GameNet.instance.removeCaller(this);
   - 真正要判的只有**跨帧才回来**的部分：`await` 之后、`.then / catch / finally`、没随组件销毁解除的 `setTimeout` / 外部传入的 tween 回调，以及外部可在任意时机调用的公开方法。
   - 判据：`onLoad|start|onEnable|update|lateUpdate` 与 `schedule` 回调体内出现 `isValid` = 违规。
 - **`await` 之后必须判 `isValid` —— 但判据是「宿主有没有 destroy 路径」，不是「玩家主观会不会点别的」**：
-  - 本工程的真实销毁路径：`MainTabsComposition.showPage()` / `dispose()`（**换 tab 就销毁上一页**，节点由创建者销毁；`MainTabHost` 只挂载不销毁）、`ProcedureMain.destroyMainNode()`（进战斗 / 回登录时销毁整个主界面）。所以 tab 页里的任何异步等待，回来时页面可能已经没了。
+  - 本工程的真实销毁路径：`MainTabsComposition.showPage()` / `dispose()`（次级 tab 换页销毁，由创建者管理节点；领地 tab 可挂起）、`ProcedureMain.destroyMainNode()`（退出账号、非战斗导航以及保活失效时释放整个主界面）。成功切入匹配或战斗时，同账号的领地 / SLG 返回目标允许由 `ProcedureMain` 挂起节点及资源域，恢复时重新同步业务快照；异步等待仍须校验取消和真实宿主。
   - **必须判**：资源加载完再弹窗 / 再刷 UI。反例（删了会出事）：`MainPage.openChestDetail` 里 `await this.chestDetailContentOf(detail)` 挂的是 `assets.load`，窗口内玩家切一个 tab 页面就被销毁；而 `if (this.detailSlot !== index) return;` 挡的是「又点了别的箱子」，**挡不住销毁** —— 销毁不会把字段改回哨兵值，判断仍为 false，接着就在已销毁页面上 `ChestDetailPanel.open(...)`，弹出一个与当前 tab 无关的孤儿窗（且此时 `chestArtScope` 已 disposed，图标全是 null）。
   - **弹窗同样要判**：`PopupManager` 默认 `cache = false`（`cache: params.cache === true`）⇒ 关闭即 `node.destroy()`；只有显式传 `cache: true` 的弹窗才 `removeFromParent + active = false` 进池复用。所以弹窗里的 `await` 之后也要判，并另外用 `presentRevision` 之类的口令挡住「内容串到别的弹窗」。
   - ⚠️ **既有债务**：视图层仍有部分「`await` 之后写 UI 却没有 `isValid`」的历史写法，新代码不要照抄，改到哪算哪；按需自行用统一检索口径排查（原临时统计脚本未入库，已随 `tmp/` 清理）。

@@ -115,3 +115,75 @@ test('★ RoleBagItem 的 UpMark 用绿色推荐箭头、默认隐藏且脚本�
     assert.ok(script, 'RoleBagItem 脚本组件缺 upMark 字段');
     assert.equal(script!.upMark.__id__, arr.indexOf(upMark!), '脚本 upMark 未指向 UpMark 节点');
 });
+
+const TAG_META = assetPath('image/common/ui/panel/chip_cream.png.meta');
+
+/** 节点在 RoleBagItem 根（113×113 居中锚点）坐标系下的渲染盒。 */
+function rectOf(arr: Obj[], node: Obj) {
+    const ui = (node._components ?? [])
+        .map((entry: any) => res(arr, entry))
+        .find((component: Obj | null) => component?.__type__ === 'cc.UITransform')!;
+    const w = ui._contentSize.width as number;
+    const h = ui._contentSize.height as number;
+    const ax = ui._anchorPoint.x as number;
+    const ay = ui._anchorPoint.y as number;
+    const x = node._lpos.x as number;
+    const y = node._lpos.y as number;
+    return { l: x - ax * w, r: x + (1 - ax) * w, b: y - ay * h, t: y + (1 - ay) * h, w, h, ax, ay, x, y };
+}
+
+const overlap = (a: ReturnType<typeof rectOf>, b: ReturnType<typeof rectOf>) =>
+    a.l < b.r && a.r > b.l && a.b < b.t && a.t > b.b;
+
+test('★ 已装备：头像徽标在格底左、RankLabel 在格底右不重叠；「装备中」横条贴顶中且脚本已绑定', () => {
+    const arr = load();
+    const root = res(arr, arr[0].data)!;
+    const equipped = findByName(arr, root, 'Equipped')!;
+    const avatar = findByName(arr, equipped, 'Avatar')!;
+    const rank = findByName(arr, root, 'RankLabel')!;
+    const tag = findByName(arr, root, 'EquippedTag')!;
+    assert.ok(equipped && avatar && rank, 'Equipped / Avatar / RankLabel 节点缺失');
+    assert.ok(tag, 'EquippedTag 节点缺失 —— 已穿戴装备会看不到「装备中」');
+
+    // 蓝湖效果稿：frame_xtx 38×38 @ 格子左上偏移 (7,68) ⇒ 113 居中锚点下 (-49.5,-11.5) anchor(0,1)。
+    const eq = rectOf(arr, equipped!);
+    assert.deepEqual([eq.w, eq.h, eq.ax, eq.ay, eq.x, eq.y], [38, 38, 0, 1, -49.5, -11.5], 'Equipped 头像徽标几何');
+    const av = rectOf(arr, avatar!);
+    assert.deepEqual([av.w, av.h, av.ax, av.ay], [34, 34, 0.5, 0.5], 'Avatar 34×34 居中锚点');
+    // Avatar 挂在 Equipped（anchor(0,1)）下，局部坐标要叠加 Equipped 的 lpos 再和徽标盒比较。
+    assert.ok(
+        av.l + eq.x >= eq.l && av.r + eq.x <= eq.r && av.b + eq.y >= eq.b && av.t + eq.y <= eq.t,
+        'Avatar 应落在 Equipped 框内',
+    );
+
+    // RankLabel 移到格底右（anchor(1,0) 贴 (52.5,-52.5)），不得再压住底左的已装备头像。
+    const rk = rectOf(arr, rank!);
+    assert.deepEqual([rk.ax, rk.ay, rk.x, rk.y], [1, 0, 52.5, -52.5], 'RankLabel 应贴格底右');
+    assert.equal(overlap(eq, rk), false, `「1阶」与已装备头像重叠：${JSON.stringify(rk)} vs ${JSON.stringify(eq)}`);
+
+    // 「装备中」横条：复用公共 chip_cream（72×25 贴顶中、默认隐藏），文字由子节点 Label 承载。
+    assert.equal(tag!._active, false, 'EquippedTag 必须默认隐藏');
+    const tg = rectOf(arr, tag!);
+    assert.deepEqual([tg.w, tg.h, tg.ax, tg.ay, tg.x, tg.y], [72, 25, 0.5, 1, 0, 52], 'EquippedTag 几何');
+    assert.equal(overlap(tg, eq), false, '「装备中」横条不得与头像徽标重叠');
+    assert.equal(overlap(tg, rk), false, '「装备中」横条不得与 RankLabel 重叠');
+    const sprite = (tag!._components ?? [])
+        .map((entry: any) => res(arr, entry))
+        .find((component: Obj | null) => component?.__type__ === 'cc.Sprite');
+    assert.ok(sprite, 'EquippedTag 缺 cc.Sprite');
+    const tagUuid = JSON.parse(readFileSync(TAG_META, 'utf8')).subMetas.f9941.uuid as string;
+    assert.equal(sprite!._spriteFrame.__uuid__, tagUuid, 'EquippedTag 应复用公共 chip_cream');
+    const tagLabel = (tag!._children ?? [])
+        .map((entry: any) => res(arr, entry))
+        .flatMap((child: Obj | null) => (child?._components ?? []).map((entry: any) => res(arr, entry)))
+        .find((component: Obj | null) => component?.__type__ === 'cc.Label');
+    assert.ok(tagLabel, 'EquippedTag 缺子节点 Label');
+    assert.equal(tagLabel!._string, '装备中', 'EquippedTag 文字应为「装备中」');
+
+    const script = (root!._components ?? [])
+        .map((entry: any) => res(arr, entry))
+        .find((component: Obj | null) => component && 'equippedTag' in component);
+    assert.ok(script, 'RoleBagItem 脚本组件缺 equippedTag 字段');
+    assert.equal(script!.equippedTag.__id__, arr.indexOf(tag!), '脚本 equippedTag 未指向 EquippedTag');
+    assert.equal(script!.equipped.__id__, arr.indexOf(equipped!), '脚本 equipped 仍指向头像徽标 Equipped');
+});

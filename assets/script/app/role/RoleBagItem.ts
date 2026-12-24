@@ -7,6 +7,8 @@ const { ccclass, property } = _decorator;
 export interface IRoleBagItemMarks {
     readonly selected: boolean;
     readonly equipped: boolean;
+    /** 是否显示「装备中」文字横条（仅装备格；头像徽标仍由 equipped 控制）。 */
+    readonly equippedTag?: boolean;
     readonly upMark: boolean;
     readonly redDot: boolean;
     readonly masked: boolean;
@@ -41,8 +43,11 @@ export class RoleBagItem extends Component {
     @property({ type: Node, tooltip: 'Selected：选中高亮节点' })
     selected: Node = null!;
 
-    @property({ type: Node, tooltip: 'Equipped：「装备中」横条' })
+    @property({ type: Node, tooltip: 'Equipped：已装备头像徽标（蓝湖效果稿格底左）' })
     equipped: Node = null!;
+
+    @property({ type: Node, tooltip: 'EquippedTag：「装备中」文字横条（装备格已穿戴时显示）' })
+    equippedTag: Node = null!;
 
     @property({ type: Node, tooltip: 'UpMark：更优装备箭头' })
     upMark: Node = null!;
@@ -91,6 +96,7 @@ export class RoleBagItem extends Component {
 
         this.selected.active = marks.selected;
         this.equipped.active = marks.equipped;
+        this.equippedTag.active = marks.equipped && marks.equippedTag === true;
         this.upMark.active = marks.upMark;
         this.redDot.setRedDot(marks.redDot);
         this.mask.active = marks.masked;

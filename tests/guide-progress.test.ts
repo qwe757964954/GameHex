@@ -12,7 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GUIDE_STEP_END, isGuideEventStep, parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
+import { GUIDE_STEP_END, isGuideEventStep, parseGuideSteps, resolveGuideMainChain } from '../assets/script/app/guide/model/GuideStepConfig';
 import type { GuideStep } from '../assets/script/app/guide/model/GuideStepConfig';
 import { GuideProgress } from '../assets/script/app/guide/model/GuideProgress';
 
@@ -44,13 +44,13 @@ function walkTo(progress: GuideProgress, stopAt: string): string[] {
     return walked;
 }
 
-test('真实表：从首登入口走到 end，主链步数全覆盖且顺序与行序一致', () => {
+test('真实表：从首登入口走到 end，主链步数全覆盖且严格按 nextStep 拓扑链推进', () => {
     const progress = new GuideProgress(STEPS);
     assert.equal(progress.current?.stepId, '1-1');
 
-    // 旁支步（`triggerType=event`，如巡逻宝箱救援 8-1/8-2）不在 nextStep 链上，
+    // 旁支步（`triggerType=event`，如巡逻宝箱救援 8-1）不在 nextStep 链上，
     // 走主链不该把它们算进已完成 —— 算法「全覆盖」只对主链成立。
-    const main = STEPS.filter((step: GuideStep) => !isGuideEventStep(step));
+    const main = resolveGuideMainChain(STEPS);
     const walked = walkTo(progress, '__never__');
     assert.deepEqual(walked, main.map((step: GuideStep) => step.stepId));
     assert.equal(walked.length, main.length);
@@ -59,15 +59,30 @@ test('真实表：从首登入口走到 end，主链步数全覆盖且顺序与�
     assert.equal(progress.wasSkipped, false);
 });
 
-test('行序与 nextStep 链不一致时构造期拒绝，避免恢复和远端游标把行前缀当链前缀', () => {
-    const swapped = [...STEPS];
-    const first = swapped[0];
-    swapped[0] = swapped[1];
-    swapped[1] = first;
-    assert.throws(
-        () => new GuideProgress(swapped),
-        /行序与 nextStep 链不一致/,
-    );
+test('物理行序与 nextStep 链不一致（含旁支排主链前）时仍按 nextStep 拓扑链推进与恢复', () => {
+    const shuffled = [...STEPS].reverse();
+    const progress = new GuideProgress(shuffled);
+    assert.equal(progress.current?.stepId, '1-1');
+
+    const walked = walkTo(progress, '__never__');
+    assert.deepEqual(walked, resolveGuideMainChain(STEPS).map((step: GuideStep) => step.stepId));
+    assert.equal(progress.isFinished, true);
+
+    const restored = new GuideProgress(shuffled, {
+        currentStepId: '9-9',
+        completedSteps: ['1-1', '1-2'],
+        grantedSteps: [],
+        skipped: false,
+    });
+    assert.equal(restored.current?.stepId, '2-1', '失效存档回退仍按主链拓扑序找首个未完成步');
+});
+
+test('表校验：存在重复步骤号时构造期拒绝', () => {
+    const duplicated = parseGuideSteps([
+        { stepId: '1-1', triggerType: 'firstLogin', nextStep: GUIDE_STEP_END },
+        { stepId: '1-1', triggerType: 'event', nextStep: GUIDE_STEP_END },
+    ]);
+    assert.throws(() => new GuideProgress(duplicated), /重复步骤号：1-1/);
 });
 
 test('幂等：同一步重复完成返回 null，完成不等于服务端已发奖', () => {

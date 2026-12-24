@@ -1,12 +1,11 @@
-import { CHAT_ART_ROOT, spriteFramePath } from '../ArtPaths';
+import { CHAT_ART_ROOT, UI_BUTTON_ART_ROOT, UI_PANEL_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../common/CommonArt';
 
 export const CHAT_ART = {
     emojiPrefix: 'ct_emoji_',
     headFrameName: 'img_Touxiang_01',
-    panelBg: 'bg_chat_frame',
-    panelShell: 'bg_chat_panel',
-    headerWood: 'bg_chat_header_wood',
+    panelBg: 'bg',
+    headerWood: 'title',
     contentBg: 'bg_chat_content',
     cardBg: 'bg_chat_card',
     cardPlain: 'bg_chat_card_plain',
@@ -18,8 +17,8 @@ export const CHAT_ART = {
     tabOn: 'tab_selected',
     tabOff: 'tab_normal',
     backBtn: 'btn_back',
-    yellowBtn: 'btn_yellow_primary',
-    greenBtn: 'btn_green_primary',
+    yellowBtn: 'btn_primary_yellow',
+    greenBtn: 'btn_secondary_green',
     tanBtn: 'btn_tan_secondary',
     inputBg: 'bg_input_field',
     emojiBtnOff: 'btn_emoji_normal',
@@ -45,16 +44,20 @@ const CHAT_ART_NAMES: readonly string[] = Object.freeze(
 
 export const CHAT_ART_DIRS: Readonly<Record<string, string>> = Object.freeze(
     CHAT_ART_NAMES.reduce<Record<string, string>>((acc, name) => {
-        acc[name] = CHAT_ART_ROOT;
+        if (name === CHAT_ART.panelBg || name === CHAT_ART.headerWood) {
+            acc[name] = UI_PANEL_ART_ROOT;
+        } else if (name === CHAT_ART.yellowBtn || name === CHAT_ART.greenBtn) {
+            acc[name] = UI_BUTTON_ART_ROOT;
+        } else {
+            acc[name] = CHAT_ART_ROOT;
+        }
         return acc;
     }, {}),
 );
 
 export const CHAT_ART_SLICED: ReadonlySet<string> = new Set(Object.freeze([
     CHAT_ART.panelBg,
-    CHAT_ART.headerWood,
     CHAT_ART.contentBg,
-    CHAT_ART.panelShell,
     CHAT_ART.cardBg,
     CHAT_ART.cardPlain,
     CHAT_ART.emojiPanelBody,

@@ -226,10 +226,13 @@ test('成长基金底栏与皮肤页同规格：返回在左且全页唯一、�
     assert.deepEqual([claimWidget._bottom, claimWidget._horizontalCenter], [127, 170]);
     assert.equal(
         compOf(nodeId('Unlock'), 'cc.Sprite')._spriteFrame.__uuid__,
-        frame('assets/resources/image/main/chest/chest_btn_gold.png.meta'),
-        '解锁按钮与一键领取同款胸箱按钮，仅用金色素材，不要换回 primary-gold',
+        frame('assets/resources/image/common/ui/button/btn_primary_yellow.png.meta'),
+        '解锁按钮复用公共九宫黄钮 btn_primary_yellow',
     );
-    assert.equal(compOf(nodeId('Claim'), 'cc.Sprite')._spriteFrame.__uuid__, frame('assets/resources/image/main/chest/chest_btn_green.png.meta'));
+    assert.equal(compOf(nodeId('Unlock'), 'cc.Sprite')._type, 1, '公共九宫按钮必须 SLICED');
+    assert.equal(compOf(nodeId('Claim'), 'cc.Sprite')._spriteFrame.__uuid__,
+        frame('assets/resources/image/common/ui/button/btn_secondary_green.png.meta'), '一键领取复用公共九宫绿钮');
+    assert.equal(compOf(nodeId('Claim'), 'cc.Sprite')._type, 1, '公共九宫按钮必须 SLICED');
     assert.deepEqual(
         [compOf(nodeId('Unlock'), 'cc.UITransform')._contentSize, compOf(nodeId('Claim'), 'cc.UITransform')._contentSize],
         [compOf(nodeId('Claim'), 'cc.UITransform')._contentSize, compOf(nodeId('Claim'), 'cc.UITransform')._contentSize],

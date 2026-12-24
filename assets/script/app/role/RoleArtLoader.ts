@@ -1,7 +1,7 @@
 import type { SpriteFrame } from 'cc';
 import { createSessionSpriteFrameCache } from '../common/SpriteFrameCache';
 import { EQUIP_ICON_ART_ROOT, spriteFramePathOf } from '../ArtPaths';
-import { loadItemIconArt } from '../itemdetail/ItemDetailArtLoader';
+import { loadItemIconArt, loadItemQualityFrame } from '../itemdetail/ItemDetailArtLoader';
 import { gemDetailHeaderKey, roleArtRelPath } from './RoleArt';
 import { RoleBagKind, type IRoleBagEntry } from './RoleTypes';
 
@@ -63,11 +63,9 @@ export function loadMilitiaTalentIcon(iconKey: string): Promise<SpriteFrame | nu
     return iconKey ? loadRoleBagIconSprite(RoleBagArtKind.Militia, iconKey) : Promise.resolve(null);
 }
 
-const ROLE_BAG_QUALITY_KEYS = ['bagQuality1', 'bagQuality2', 'bagQuality3', 'bagQuality4', 'bagQuality5'] as const;
-
+/** 物品品质框复用 RewardItem 那一套通用品质框（1..7 档统一为 `image/frame/common_img_pzk_0N`），不在 role 目录另存副本。 */
 export function loadRoleQualityFrame(quality: number): Promise<SpriteFrame | null> {
-    const index = Math.min(Math.max(Math.round(quality) || 1, 1), ROLE_BAG_QUALITY_KEYS.length) - 1;
-    return loadRoleArt(ROLE_BAG_QUALITY_KEYS[index]);
+    return loadItemQualityFrame(quality);
 }
 
 export function loadGemDetailHeader(quality: number): Promise<SpriteFrame | null> {

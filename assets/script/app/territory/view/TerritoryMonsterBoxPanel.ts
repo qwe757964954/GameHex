@@ -112,7 +112,7 @@ interface IButtonVisual {
     readonly dim: Color;
 }
 const SHINE_FRAME_PATH = 'image/showReward/shine/spriteFrame';
-const GOLD_UPGRADE_FRAME_PATH = 'image/main/chest/detail/btn_speed_up/spriteFrame';
+const GOLD_UPGRADE_FRAME_PATH = 'image/common/ui/button/btn_secondary_green/spriteFrame';
 
 const RESCUE_BUBBLE_PREFAB_PATH = 'ui/territory/TerritoryMonsterBubble';
 const RESCUE_BUBBLE_FRAME_PATH = TERRITORY_DECORATION_BUBBLE_FRAME_PATH;

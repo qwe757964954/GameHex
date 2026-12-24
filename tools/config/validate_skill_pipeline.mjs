@@ -196,6 +196,69 @@ function assertModifierScopes(rows, cards, armySkills, errors) {
 }
 
 /**
+ * 校验 `guideStep.json` 拓扑完整性（不限制物理行序，旁支步可按编号与主链交错排布）：
+ * - 非空、步骤号唯一、`firstLogin` 入口唯一；
+ * - 主链沿 `nextStep` 无悬空、无环、不指向 `event` 旁支、覆盖全部非 `event` 步；
+ * - 所有 `event` 旁支步的 `nextStep` 必须为 `end`。
+ */
+function assertGuideStepChain(rows, errors) {
+    if (!rows.length) {
+        errors.push('guideStep 表为空，无法启动引导');
+        return;
+    }
+    const byId = new Map();
+    const main = [];
+    for (const row of rows) {
+        const stepId = key(row.stepId);
+        if (!stepId) continue;
+        if (byId.has(stepId)) {
+            errors.push(`guideStep 存在重复步骤号：${stepId}`);
+            continue;
+        }
+        const triggerType = key(row.triggerType);
+        const nextStep = key(row.nextStep) || 'end';
+        const step = { stepId, triggerType, nextStep };
+        byId.set(stepId, step);
+        if (triggerType === 'event') {
+            if (nextStep !== 'end') errors.push(`guideStep 旁支步 ${stepId} 的 nextStep 必须是 end（实际：${nextStep}）`);
+            continue;
+        }
+        main.push(step);
+    }
+
+    const entries = main.filter((step) => step.triggerType === 'firstLogin');
+    if (entries.length !== 1) {
+        errors.push(`guideStep 表需要且只能有 1 个 firstLogin 入口，实际 ${entries.length} 个`);
+        return;
+    }
+
+    const visited = new Set();
+    let cursor = entries[0].stepId;
+    while (cursor && cursor !== 'end') {
+        const step = byId.get(cursor);
+        if (!step) {
+            errors.push(`guideStep.nextStep 指向不存在的步骤：${cursor}`);
+            return;
+        }
+        if (step.triggerType === 'event') {
+            errors.push(`guideStep 主链不能指向旁支步（event）：${cursor}`);
+            return;
+        }
+        if (visited.has(cursor)) {
+            errors.push(`guideStep 链上有环：${cursor}`);
+            return;
+        }
+        visited.add(cursor);
+        cursor = step.nextStep;
+    }
+
+    if (visited.size !== main.length) {
+        const unreachable = main.filter((step) => !visited.has(step.stepId)).map((step) => step.stepId);
+        errors.push(`guideStep 有主链步骤不在链上（永远走不到）：${unreachable.join(' / ')}`);
+    }
+}
+
+/**
  * 校验客户端导表结果中“卡牌技能升级 -> 修改器 -> PVP 单位/技能/状态”的完整引用链。
  * 返回结构化结果，供命令行、CI 或编辑器扩展复用。
  */
@@ -210,6 +273,10 @@ export function validateSkillPipeline(clientDirectory, options = {}) {
         ? readTable(directory, 'gemAttribute', true, errors, warnings)
         : [];
     validateGemModifiers(gems, tables.skillAttrModifier, errors, '客户端');
+    if (existsSync(resolve(directory, 'guideStep.json'))) {
+        tables.guideStep = readTable(directory, 'guideStep', true, errors, warnings);
+        assertGuideStepChain(tables.guideStep, errors);
+    }
     const guardIds = new Set(existsSync(resolve(directory, 'towerDefence.json'))
         ? readTable(directory, 'towerDefence', false, errors, warnings).map((row) => key(row.id)).filter(Boolean)
         : []);

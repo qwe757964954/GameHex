@@ -1,8 +1,7 @@
-import { _decorator, Button, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Button, Label, Node } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import { loadLeagueBannerFrames } from './LeagueBannerArt';
 import { leagueRepository, type ILeagueRepository, type LeagueRequestResult } from './LeagueRepository';
 import {
     buildLeagueInfoViewFromUnionView,
@@ -34,37 +33,31 @@ export class LeagueInfoPage extends PopupBase {
     @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
     header: PanelHeader = null!;
 
-    @property({ type: Sprite, tooltip: 'Banner/ColorIcon：旗面（按 icon 换图）' })
-    bannerColor: Sprite = null!;
-
-    @property({ type: Label, tooltip: 'LeagueName：联盟名' })
+    @property({ type: Label, tooltip: 'InfoCard/LeagueName：联盟名' })
     nameLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LeagueLv：等级（`6级`）' })
+    @property({ type: Label, tooltip: 'InfoCard/LevelBadge/Level：等级（`6级`）' })
     levelLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LeagueLeader：盟主（`盟主:xxx`）' })
+    @property({ type: Label, tooltip: 'InfoCard/LeaderLabel：盟主（`盟主：xxx`）' })
     leaderLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LeagueId：联盟 ID' })
+    @property({ type: Label, tooltip: 'InfoCard/IdLabel：联盟 ID' })
     idLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LeagueWx：联系微信号' })
+    @property({ type: Label, tooltip: 'InfoCard/WxLabel：联系微信号' })
     wxLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabUser：成员数（`成员:46/51`）' })
+    @property({ type: Label, tooltip: 'LabUser/MemberLabel：成员数（`成员:46/51`）' })
     memberLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'DecBox/Content：联盟宣言正文' })
+    @property({ type: Label, tooltip: 'DecBox/Box/Content：联盟宣言正文' })
     declarationLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'BtnJoin：加入' })
     joinButton: Node = null!;
 
     private view: ILeagueInfoView | null = null;
-
-    private bannerFrames: (SpriteFrame | null)[] | null = null;
-    private bannerRevision = 0;
 
     private busy = false;
 
@@ -107,18 +100,6 @@ export class LeagueInfoPage extends PopupBase {
         this.wxLabel.string = view.wxText;
         this.memberLabel.string = view.memberText;
         this.declarationLabel.string = view.declaration;
-        void this.applyBannerColor(view.icon);
-    }
-
-    private async applyBannerColor(colorIndex: number): Promise<void> {
-        const revision = ++this.bannerRevision;
-        if (!this.bannerFrames) {
-            const frames = await loadLeagueBannerFrames();
-            if (!this.alive || revision !== this.bannerRevision) return;
-            this.bannerFrames = frames;
-        }
-        const frame = this.bannerFrames[colorIndex] ?? null;
-        this.bannerColor.spriteFrame = frame;
     }
 
     private async onJoinClick(): Promise<void> {

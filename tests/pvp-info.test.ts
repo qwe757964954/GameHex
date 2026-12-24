@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { buildMatchProfileLookup } from '../assets/script/app/battle/BattleStartModel';
 import { applyPvpInfoToPlayerView, normalizePvpInfo } from '../assets/script/app/battle/PvpInfoModel';
 import type { ZCPvpInfo } from '../assets/script/app/battle/PvpInfoModel';
+import type * as PvpInfoServiceType from '../assets/script/app/battle/PvpInfoService';
+import { NetRequestStatus, sendGameRequest } from '../assets/script/app/net/RequestGuard';
 import type { MatchPlayerData } from '../assets/script/app/matching/MatchTypes';
 
 /**
@@ -78,4 +83,73 @@ test('applyPvpInfoToPlayerView：本接口没有的列一律保留本地值', ()
     assert.equal(out.artifactName, '本地神器', 'PVP 信息里没有神器');
     assert.equal(out.avatarIcon, 'img_people', 'PVP 信息里没有头像');
     assert.deepEqual(out.stats, BASE.stats, '连胜不硬塞进 stats —— 图标口径未定');
+});
+
+function loadPvpInfoService() {
+    const requests: Array<{
+        caller?: object;
+        reply: (rsp: unknown) => void;
+        finish: (ok: boolean) => void;
+        cancelled: boolean;
+    }> = [];
+    class RequestPvpInfo {
+        constructor(_body: object, readonly caller: object | undefined, readonly reply: (rsp: unknown) => void) {}
+    }
+    const transport = {
+        isConnected: true,
+        send(req: RequestPvpInfo) {
+            let finish!: (ok: boolean) => void;
+            const entry = { caller: req.caller, reply: req.reply, finish: (ok: boolean) => finish(ok), cancelled: false };
+            requests.push(entry);
+            return Object.assign(new Promise<boolean>(resolve => { finish = resolve; }), {
+                cancel() {
+                    entry.cancelled = true;
+                    finish(false);
+                },
+            });
+        },
+    };
+    const exports: Record<string, unknown> = {};
+    runInNewContext(ts.transpileModule(readFileSync('assets/script/app/battle/PvpInfoService.ts', 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    }).outputText, {
+        exports, console,
+        require(name: string) {
+            if (name.endsWith('/RequestPvpMsg')) return { RequestPvpInfo };
+            if (name.endsWith('/GameNet')) return { GameNet: { sendRequest: (make: () => unknown, options?: unknown) => sendGameRequest(transport, make, options) } };
+            if (name.endsWith('/RequestGuard')) return { NetRequestStatus };
+            if (name.endsWith('/PvpInfoModel')) return { normalizePvpInfo };
+            throw new Error(`unexpected dependency: ${name}`);
+        },
+    });
+    return { service: exports as unknown as typeof PvpInfoServiceType, requests, transport };
+}
+
+test('PvpInfoService：切号 clearLastPvpInfo 取消在途并丢弃迟到回包，不同 caller 互不共享取消', async () => {
+    const { service, requests } = loadPvpInfoService();
+    const ownerA = {};
+    const ownerB = {};
+
+    const firstA = service.fetchPvpInfo(ownerA);
+    assert.equal(service.fetchPvpInfo(ownerA), firstA, '同 caller 并发复用同一请求');
+    const firstB = service.fetchPvpInfo(ownerB);
+    assert.notEqual(firstA, firstB, '不同 caller 独立拥有请求，避免单方销毁拖垮另一方');
+    assert.equal(requests.length, 2);
+
+    requests[0].finish(false);
+    assert.equal(await firstA, null);
+    requests[1].reply({ info: { grade: 1002, score: 66, winCount: 2, gradeRewardTag: 1 } });
+    requests[1].finish(true);
+    assert.deepEqual(await firstB, { grade: 1002, score: 66, winCount: 2, gradeRewardTag: 1 });
+    assert.deepEqual(service.getLastPvpInfo(), { grade: 1002, score: 66, winCount: 2, gradeRewardTag: 1 });
+
+    const inflightBeforeSwitch = service.fetchPvpInfo(ownerA);
+    assert.equal(requests.length, 3);
+    service.clearLastPvpInfo();
+    assert.equal(service.getLastPvpInfo(), null);
+    assert.equal(requests[2].cancelled, true, '切号清理必须取消在途旧请求');
+    requests[2].reply({ info: { grade: 1009, score: 999, winCount: 9, gradeRewardTag: 9 } });
+    requests[2].finish(true);
+    assert.equal(await inflightBeforeSwitch, null, '切号前迟到回包不得覆盖新账号缓存');
+    assert.equal(service.getLastPvpInfo(), null);
 });

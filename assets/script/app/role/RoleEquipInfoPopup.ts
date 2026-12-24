@@ -133,6 +133,18 @@ export class RoleEquipInfoPopup extends PopupBase {
     @property({ type: Label, tooltip: '装备锻造按钮文字' })
     btnForgeTitle: Label = null!;
 
+    @property({ type: Button, tooltip: '背包装备分解按钮（有 bagUniqueId 时替代锻造按钮）' })
+    btnDecompose: Button = null!;
+
+    @property({ type: Label, tooltip: '背包装备分解按钮文字' })
+    btnDecomposeTitle: Label = null!;
+
+    @property({ type: Button, tooltip: '背包装备穿戴按钮（有 bagUniqueId 时替代锻造按钮）' })
+    btnWear: Button = null!;
+
+    @property({ type: Label, tooltip: '背包装备穿戴按钮文字' })
+    btnWearTitle: Label = null!;
+
     @property({ type: Button, tooltip: '宝石方案清空按钮' })
     btnDestroyGems: Button = null!;
 
@@ -178,6 +190,8 @@ export class RoleEquipInfoPopup extends PopupBase {
     private bindEvents(): void {
         this.btnClose.node.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.btnForge.node.on(Button.EventType.CLICK, this.onForgeClick, this);
+        this.btnDecompose.node.on(Button.EventType.CLICK, this.onDecomposeClick, this);
+        this.btnWear.node.on(Button.EventType.CLICK, this.onWearClick, this);
         this.btnDestroyGems.node.on(Button.EventType.CLICK, this.onDestroyOrDownClick, this);
         this.tabEquipBtn.node.on(Button.EventType.CLICK, this.onTabEquipClick, this);
         this.tabGemBtn.node.on(Button.EventType.CLICK, this.onTabGemClick, this);
@@ -216,10 +230,20 @@ export class RoleEquipInfoPopup extends PopupBase {
         this.btnDestroyGems.node.active = !isEquip;
         this.btnDestroyGemsTitle.string = ROLE_TEXTS.gemClearPlan;
 
-        this.btnForge.node.active = true;
+        const bagEquip = isEquip && !!this.currentBagId;
+        this.btnDecompose.node.active = bagEquip;
+        this.btnWear.node.active = bagEquip;
+        this.btnForge.node.active = !bagEquip;
         if (isEquip) {
-            this.btnForge.node.setPosition(-160, -294, 0);
-            this.btnForgeTitle.string = this.currentBagId ? ROLE_TEXTS.equipManage : ROLE_TEXTS.equipForge;
+            if (bagEquip) {
+                this.btnDecompose.node.setPosition(-310, -294, 0);
+                this.btnWear.node.setPosition(10, -294, 0);
+                this.btnDecomposeTitle.string = ROLE_TEXTS.equipDecompose;
+                this.btnWearTitle.string = ROLE_TEXTS.equipWear;
+            } else {
+                this.btnForge.node.setPosition(-160, -294, 0);
+                this.btnForgeTitle.string = ROLE_TEXTS.equipForge;
+            }
         } else {
             this.btnDestroyGems.node.setPosition(-280, -294, 0);
             this.btnForge.node.setPosition(-40, -294, 0);
@@ -385,14 +409,24 @@ export class RoleEquipInfoPopup extends PopupBase {
     }
 
     private onForgeClick(): void {
-        const bagId = this.currentBagId;
         const targetPart = this.currentPartId;
         this.close(PopupCloseReason.Manual);
-        if (bagId) {
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Equip, id: bagId, manage: true });
-        } else {
-            EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Forge, partId: targetPart });
-        }
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Forge, partId: targetPart });
+    }
+
+    private onDecomposeClick(): void {
+        this.emitBagAction('decompose');
+    }
+
+    private onWearClick(): void {
+        this.emitBagAction('wear');
+    }
+
+    private emitBagAction(action: 'decompose' | 'wear'): void {
+        const bagId = this.currentBagId;
+        if (!bagId) return;
+        this.close(PopupCloseReason.Manual);
+        EventMgr.instance.emit(RoleEvent.Intent, { kind: RoleIntent.Equip, id: bagId, action });
     }
 
     private async onDestroyOrDownClick(): Promise<void> {

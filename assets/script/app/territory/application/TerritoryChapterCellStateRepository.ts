@@ -104,6 +104,11 @@ export class TerritoryChapterCellStateRepository {
         return this.progress.isCellPassed(chapter, cellId);
     }
 
+    /** 已拉取章节的格子全量（章节列表的「通关格数」用服务端口径）；未拉取返回 `null`。 */
+    readCells(chapter: number): { readonly unlocked: readonly number[]; readonly passed: readonly number[] } | null {
+        return this.progress.readCells(chapter);
+    }
+
     private async fetchChapter(chapter: number, generation: number): Promise<void> {
         this.inFlight.add(chapter);
         try {

@@ -65,7 +65,7 @@ export const RD_CLIENT_VARS: Readonly<Record<string, RdClientVarSpec>> = Object.
     RDGiftOnce: { source: '同 RDGift（终身礼包页签）', impl: 'ready' },
     RDGiftWeek: { source: '同 RDGift（每周礼包页签）', impl: 'ready' },
     RDLeague: {
-        source: 'LeagueRepository.loadLeagueEntryRedDots（砍价 ∪ 任务 ∪ 北伐；老端 RDLeague.OnComputeResult）',
+        source: 'LeagueRepository.loadLeagueEntryRedDots（砍价 ∪ 任务 ∪ 北伐 ∪ 捐献；老端 RDLeague.OnComputeResult）',
         impl: 'ready',
     },
     RDEquipLevelUp: {

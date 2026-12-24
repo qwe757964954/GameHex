@@ -363,10 +363,10 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "391d5668-7ed7-4e1f-7194-63b6358eee09@f9941",
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -466,8 +466,8 @@
     "_id": "",
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 460,
-      "height": 98
+      "width": 420,
+      "height": 122
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -502,7 +502,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "21705280-2377-41d7-b0c5-0007cfe5e4a8@f9941",
+      "__uuid__": "39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -557,7 +557,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": 466,
+      "y": 462,
       "z": 0
     },
     "_lrot": {
@@ -603,7 +603,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 300,
-      "height": 64
+      "height": 54
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -632,23 +632,23 @@
     "_dstBlendFactor": 4,
     "_color": {
       "__type__": "cc.Color",
-      "r": 249,
-      "g": 241,
-      "b": 208,
+      "r": 255,
+      "g": 250,
+      "b": 235,
       "a": 255
     },
     "_string": "邮件",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
-    "_actualFontSize": 46,
-    "_fontSize": 46,
-    "_fontFamily": "Microsoft YaHei",
-    "_lineHeight": 56,
+    "_actualFontSize": 40,
+    "_fontSize": 40,
+    "_fontFamily": "Arial",
+    "_lineHeight": 50,
     "_overflow": 2,
     "_enableWrapText": false,
     "_font": null,
     "_isSystemFontUsed": true,
-    "_spacingX": 0,
+    "_spacingX": 4,
     "_isItalic": false,
     "_isBold": true,
     "_isUnderline": false,
@@ -657,13 +657,13 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 80,
-      "g": 48,
-      "b": 24,
+      "r": 92,
+      "g": 45,
+      "b": 12,
       "a": 255
     },
-    "_outlineWidth": 3,
-    "_enableShadow": true,
+    "_outlineWidth": 2,
+    "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
       "r": 46,
@@ -994,7 +994,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 540,
-      "height": 234
+      "height": 236
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",

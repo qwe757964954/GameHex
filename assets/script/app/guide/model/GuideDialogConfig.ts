@@ -19,20 +19,13 @@ export interface GuidePortraitAsset {
     readonly kind: 'sprite' | 'prefab';
     readonly asset: string;
     readonly side: 1 | -1;
-    /** 适配到立绘盒后的额外显示倍率（默认 1）。2026-12-22：男女主半身像统一放大 1.8 倍。 */
+    /** 适配到立绘盒后的额外显示倍率（默认 1，半身像放大以腰线贴合对话框上沿）。 */
     readonly scale?: number;
-    /** 纵向对齐：`foot`（默认）脚点沉入对话框 1/4；`center` 图片中心对齐对话框上边沿（半身像腰部压框沿）。 */
+    /** 纵向对齐：`foot`（默认）脚点沉入对话框 1/4；`center` 图片中心对齐对话框上边沿。 */
     readonly align?: GuidePortraitAlign;
 }
 
-/**
- * 对话立绘映射（2026-12-22 替换为男女主 / 篮球少年设定图）：
- * - 艾莉丝 / 埃莉斯 → 女主半身像 `guide_heroine`（左，1.8 倍、腰线对齐对话框上沿）
- * - 冒险家 → 男主半身像 `guide_hero`（右，1.8 倍、腰线对齐对话框上沿）
- * - 篮球少年（2026-12-22 新版 PVP-新手引导表的说话人）/ 豌豆游侠 / 卡牌系统 → 篮球少年 `guide_basketball`（左）
- * 旧资源 `guide_elis` / `guide_adventurer` 与骨骼 `skel/豌豆射手/豌豆射手` 均保留未删，
- * 回退步骤见 `docs/agent/新手引导立绘替换记录.md`。
- */
+/** 对话立绘资源与站位映射；回退旧版步骤见 `docs/agent/新手引导立绘替换记录.md`。 */
 const GUIDE_PORTRAITS = {
     艾莉丝: { kind: 'sprite', asset: 'image/guide/guide_heroine', side: -1, scale: 1.8, align: 'center' },
     埃莉斯: { kind: 'sprite', asset: 'image/guide/guide_heroine', side: -1, scale: 1.8, align: 'center' },

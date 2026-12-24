@@ -307,8 +307,8 @@ test('latest.json v2 解析：地址规范化 + 平台渠道门槛', () => {
 });
 
 test('主版本比较把"包内 / 已缓存 / 远端"排成单调序列', () => {
-    // releaseId 的时间戳前缀必须可比大小，否则 AssetsManager 会在
-    // "缓存清单 vs 包内清单谁更新"上判错，导致每次启动全量重下。
+    // releaseId 时间戳前缀用于 JS 侧版本判定；原生引擎比较的是发布脚本写入
+    // 清单的 4 段数字 version（如 20260918.190000.0.0），不要混用（见下一个用例）。
     assert.equal(parseReleaseStamp('20260918-190000-android'), 20260918190000);
     assert.equal(parseReleaseStamp('android-r1'), null);
     assert.equal(compareReleaseVersion('20260918-190000-android', '20260918-190000-android'), 0);

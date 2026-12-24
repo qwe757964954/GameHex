@@ -6,7 +6,7 @@ import { requestBattleStart, type IBattleStartRequest } from '../../battle/Battl
 import { GameNet } from '../../net/GameNet';
 import { NetFailureReason } from '../../net/RequestGuard';
 import { BIGMAP_BATTLE_TEXT } from '../model/BigMapBattle';
-import { BigMapOccupantKind, bigMapOccupantOf } from '../model/BigMapWorld';
+import { BigMapOccupantKind, bigMapHexDistance, bigMapOccupantOf } from '../model/BigMapWorld';
 import { normalizeBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
 import { BIGMAP_CAMP_MOVE_TEXT, BigMapCampMoveStatus, formatBigMapCampMoveMessage } from '../model/BigMapCampMove';
 import { formatBigMapSlgMessage, BigMapSlgResultStatus } from '../model/BigMapServerState';
@@ -50,6 +50,8 @@ export class BigMapController extends ControllerBase {
 
     private mainPlacementPrompted = false;
 
+    private battleSuspended = false;
+    private stopTick: (() => void) | null = null;
     private lastPublishedVersion = -1;
     private lastPublishedSecond = -Infinity;
     private ui: { -readonly [K in keyof IBigMapUiState]: IBigMapUiState[K] } = {
@@ -58,6 +60,7 @@ export class BigMapController extends ControllerBase {
         pendingBuildingId: 0, pendingMoveInstanceId: 0, baseActionPending: false,
         enteringBattle: false, buildMenuVisible: false,
         campRolesVisible: false, campRoleIndex: 0, campRoleId: '', confirmingPlayerAttack: false, pendingCampMoveId: 0,
+        campMoveTargetValid: false, selectedOtherBaseHexId: -1, otherBaseDefenseVisible: false,
     };
 
     constructor(private readonly model: BigMapModel, private readonly options: IBigMapControllerOptions) {
@@ -72,11 +75,42 @@ export class BigMapController extends ControllerBase {
         this.bindNetworkEvents();
         this.own(() => GameNet.instance.removeCaller(this));
         this.bindUiEvents();
+        this.startTick();
+        this.own(() => this.stopTick?.());
+    }
+
+    private startTick(): void {
         const schedule = this.options.schedule ?? ((callback: () => void, milliseconds: number) => {
             const timer = setInterval(callback, milliseconds);
             return () => clearInterval(timer);
         });
-        this.own(schedule(() => this.tick(), 500));
+        this.stopTick = schedule(() => this.tick(), 500);
+    }
+
+    suspendForBattle(): void {
+        this.battleSuspended = true;
+        this.stopTick?.();
+        this.stopTick = null;
+        EventMgr.instance.offTarget(this);
+        GameNet.instance.removeCaller(this);
+    }
+
+    resumeAfterBattle(returnHexId?: number): void {
+        this.battleSuspended = false;
+        this.ui.enteringBattle = false;
+        this.ui.baseActionPending = false;
+        this.clearSelection();
+        this.ui.mode = BigMapMode.World;
+        this.bindNetworkEvents();
+        this.bindUiEvents();
+        this.startTick();
+        this.publish();
+        if (returnHexId !== undefined) this.command({ kind: BigMapViewCommand.FocusWorld, hexId: returnHexId });
+        this.options.slgRepository?.invalidate(BigMapSlgInvalidateKind.Game);
+        this.options.campRepository?.invalidate(this.visibleCampIds);
+        this.visibleCampRefreshPending = true;
+        this.lastVisibleRefreshAt = -Infinity;
+        void this.refreshVisibleCamps();
     }
 
     initialize(): Promise<boolean> { return this.model.initializeSlg(); }
@@ -126,6 +160,7 @@ export class BigMapController extends ControllerBase {
         }
     }
     private publish(): void {
+        if (this.battleSuspended) return;
         this.ensureMainPlacement();
 
         if (this.ui.campRolesVisible) {
@@ -141,6 +176,7 @@ export class BigMapController extends ControllerBase {
         EventMgr.instance.emit(BigMapViewEvent.Render, { state: this.snapshot, scope: this.eventScope });
     }
     private command(command: BigMapViewCommandEvent): void {
+        if (this.battleSuspended) return;
         EventMgr.instance.emit(BigMapViewEvent.Command, { command, scope: this.eventScope });
     }
     private feedback(result: IBigMapActionFeedback): void {
@@ -228,7 +264,42 @@ export class BigMapController extends ControllerBase {
                     this.publish();
                 }
                 break;
+            case BigMapIntent.ViewBaseDefense:
+                if (this.ui.selectedOtherBaseHexId >= 0) {
+                    this.ui.otherBaseDefenseVisible = true;
+                    this.publish();
+                }
+                break;
+            case BigMapIntent.EnterOtherBase:
+                if (this.ui.selectedOtherBaseHexId >= 0) {
+                    this.switchMode(BigMapMode.Base);
+                    this.feedback({ ok: true, message: '进入基地视图（当前仅支持查看自己的基地）' });
+                }
+                break;
+            case BigMapIntent.AttackOtherBase: this.attackOtherBase(); break;
+            // 「迁城」按钮先弹通用确认弹窗，由页面消费；确定后另发 Primary 才执行请求。
+            case BigMapIntent.ConfirmCampMove: break;
         }
+    }
+    private attackOtherBase(): void {
+        const hexId = this.ui.selectedOtherBaseHexId;
+        if (hexId < 0) return;
+        const role = this.model.allCityViews().flatMap((city) => city.campRoles
+            .filter((entry) => entry.pos === hexId && entry.roleId !== this.model.selfRoleId)
+            .map((entry) => ({ cityId: city.cityId, roleId: entry.roleId })))[0];
+        if (role) {
+            this.startAttack(this.model.requestAttackPlayer(role.cityId, role.roleId));
+            return;
+        }
+        const cities = this.model.allCityViews().filter((city) => city.canAttack);
+        cities.sort((a, b) => bigMapHexDistance(this.model.world.rows, this.model.world.cols, hexId, a.hexId)
+            - bigMapHexDistance(this.model.world.rows, this.model.world.cols, hexId, b.hexId));
+        const nearest = cities[0];
+        if (!nearest) {
+            this.feedback({ ok: false, message: '该玩家据点暂未开放' });
+            return;
+        }
+        this.startAttack(this.model.requestAttackCity(nearest.cityId));
     }
 
     private ensureMainPlacement(): void {
@@ -263,20 +334,28 @@ export class BigMapController extends ControllerBase {
         this.ui.confirmingPlayerAttack = false;
         this.ui.campRoleIndex = 0;
         this.ui.pendingCampMoveId = 0;
+        this.ui.campMoveTargetValid = false;
         this.ui.pendingMoveInstanceId = 0;
         this.ui.aimPlotHexId = -1;
         this.ui.selectedCityId = 0;
         this.ui.selectedMonsterId = 0;
         this.ui.selectedPlotHexId = -1;
         this.ui.selectedBaseHexId = -1;
+        this.ui.selectedOtherBaseHexId = -1;
+        this.ui.otherBaseDefenseVisible = false;
     }
     private selectWorld(hexId: number): void {
         if (this.ui.pendingCampMoveId > 0) {
-            if (!this.model.canMoveToCampPos(this.ui.pendingCampMoveId, hexId)) {
-                this.feedback({ ok: false, message: BIGMAP_CAMP_MOVE_TEXT.invalidPosition });
+            // 橙色取消按钮与建筑虚影已移除，再点同一格即退出选点态。
+            if (hexId === this.ui.selectedBaseHexId) {
+                this.clearSelection();
+                this.publish();
                 return;
             }
+            // 任意空地块都进选点态：合法格描绿、非法格描灰并置灰「迁城」按钮，
+            // 不再点一下就 Toast 拒绝（用户口径：地块描绿，不可迁城按钮置灰）。
             this.ui.selectedBaseHexId = hexId;
+            this.ui.campMoveTargetValid = this.model.canMoveToCampPos(this.ui.pendingCampMoveId, hexId);
             this.publish();
             return;
         }
@@ -293,7 +372,8 @@ export class BigMapController extends ControllerBase {
             this.publish();
             return;
         }
-        if (occupant.kind === BigMapOccupantKind.City) {
+        if (occupant.kind === BigMapOccupantKind.City
+            && hexId === this.model.world.cities.get(occupant.cityId)?.anchorHexId) {
             this.ui.selectedCityId = occupant.cityId;
             this.publish();
             if (this.model.cityView(occupant.cityId)?.isServerCamp) void this.model.refreshCampDetail(occupant.cityId);
@@ -303,7 +383,22 @@ export class BigMapController extends ControllerBase {
         if (occupant.kind === BigMapOccupantKind.Monster) this.ui.selectedMonsterId = occupant.instanceId;
         if (occupant.kind === BigMapOccupantKind.Base) {
             if (occupant.base.isPlayer) { this.switchMode(BigMapMode.Base); this.feedback({ ok: true, message: '回到自己的基地' }); return; }
-            this.feedback({ ok: false, message: '该玩家据点暂未开放' });
+            this.ui.selectedOtherBaseHexId = hexId;
+        }
+        if (occupant.kind === BigMapOccupantKind.Empty || occupant.kind === BigMapOccupantKind.City) {
+            // 直接点空白格（含城池占地内非 anchor 格）即进入迁城选点态：只留地块描边 + 绿色迁城按钮，
+            // 目标据点优先取该格所属的可迁城据点，否则回退玩家据点或首个可迁城据点；
+            // 不在可迁城范围内的格仍选中，按钮置灰（由视图表达合法性）。
+            const region = this.model.territoryRegions().find((item) => item.hexIds.includes(hexId));
+            const campId = region && this.model.canMoveToCamp(region.id) ? region.id
+                : this.model.playerCampId > 0 && this.model.canMoveToCamp(this.model.playerCampId)
+                    ? this.model.playerCampId
+                    : this.model.allCityViews().find((city) => this.model.canMoveToCamp(city.cityId))?.cityId ?? 0;
+            if (campId > 0) {
+                this.ui.pendingCampMoveId = campId;
+                this.ui.selectedBaseHexId = hexId;
+                this.ui.campMoveTargetValid = this.model.canMoveToCampPos(campId, hexId);
+            }
         }
         this.publish();
     }
@@ -346,10 +441,12 @@ export class BigMapController extends ControllerBase {
         }
         const id = this.ui.pendingBuildingId;
         if (id === 0) return;
-        void this.runAction(() => this.model.requestBuild(hexId, id), () => {
+        const clearPlacement = (): void => {
             this.ui.pendingBuildingId = 0;
             this.ui.aimPlotHexId = -1;
-        });
+        };
+        // 成功或失败都退出摆放态：服务端拒绝（如建筑未解锁）时不能把玩家卡在落点确认里。
+        void this.runAction(() => this.model.requestBuild(hexId, id), clearPlacement, clearPlacement);
     }
 
     private beginMove(instanceId: number): void {
@@ -366,7 +463,8 @@ export class BigMapController extends ControllerBase {
         if (kind === -1) { void this.runAction(() => this.model.requestUnlockBuildQueue()); return; }
         const entry = this.model.buildMenu().find((row) => row.kind === kind);
         if (!entry) return;
-        if (!entry.unlocked || entry.buildingId === 0) { this.feedback({ ok: false, message: entry.reason }); return; }
+        // 未解锁建筑在建造列表里已置灰拦截（点击无反馈），这里只做防御性静默拒绝。
+        if (!entry.unlocked || entry.buildingId === 0) return;
         const picking = this.ui.pendingBuildingId === entry.buildingId;
         this.ui.pendingBuildingId = picking ? 0 : entry.buildingId;
         this.ui.buildMenuVisible = false;
@@ -378,8 +476,10 @@ export class BigMapController extends ControllerBase {
             const campId = this.ui.pendingCampMoveId;
             const pos = this.ui.selectedBaseHexId;
             if (!this.model.canMoveToCampPos(campId, pos)) return;
+            const campName = this.model.cityView(campId)?.name ?? '';
             void this.runAction(async () => {
                 const result = await this.model.requestMoveCamp(campId, pos);
+                if (result.ok) this.command({ kind: BigMapViewCommand.CampMoveBuilt, hexId: pos });
                 return {
                     ok: result.ok,
                     status: result.status === BigMapCampMoveStatus.Rejected
@@ -387,7 +487,7 @@ export class BigMapController extends ControllerBase {
                         : result.ok
                             ? BigMapSlgResultStatus.Ok
                             : BigMapSlgResultStatus.Failed,
-                    message: formatBigMapCampMoveMessage(result.status),
+                    message: formatBigMapCampMoveMessage(result.status, campName),
                 };
             }, () => this.clearSelection());
             return;
@@ -519,7 +619,11 @@ export class BigMapController extends ControllerBase {
         this.feedback({ ok: true, message: `${BIGMAP_SEARCH_MONSTER_FOUND}Lv.${target.level}` });
     }
 
-    private async runAction(action: () => Promise<IBigMapActionFeedback>, onSuccess?: () => void): Promise<void> {
+    private async runAction(
+        action: () => Promise<IBigMapActionFeedback>,
+        onSuccess?: () => void,
+        onFailure?: () => void,
+    ): Promise<void> {
         if (this.ui.baseActionPending || this.ui.enteringBattle) return;
         this.ui.baseActionPending = true;
         this.publish();
@@ -527,9 +631,13 @@ export class BigMapController extends ControllerBase {
             const result = await action();
             if (this.isDisposed) return;
             if (result.ok) onSuccess?.();
+            else onFailure?.();
             this.feedback(result);
         } catch {
-            if (!this.isDisposed) this.feedback({ ok: false, message: '操作失败，请重试' });
+            if (!this.isDisposed) {
+                onFailure?.();
+                this.feedback({ ok: false, message: '操作失败，请重试' });
+            }
         } finally {
             this.ui.baseActionPending = false;
             if (!this.isDisposed) this.publish();

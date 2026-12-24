@@ -5,8 +5,8 @@
  *
  *   A. **文案口径**（`LeagueTexts`）—— 标题 / 三颗按钮 / 剩余时间模板 / 开放时段模板 /
  *      擂鼓上限提示 / 两个子页的页签与表头 / 两态页签的字色。
- *   B. **美术口径**（`LeagueArt`）—— P6 的图名别名（与大厅 / 商店 / 任务共用哪几张）、
- *      **页签底图与字色「反着来」**、九宫格集合（木纹外板 + 羊皮纸内框进，`zg_pic02/03` 不进）。
+ *   B. **美术口径**（`LeagueArt`）—— 北伐段仍在用的共用图别名、
+ *      **页签底图与字色「反着来」**、九宫格集合（`panel_window_02_9gong` 进，旧 FGUI 图已清退）。
  *   C. **数据口径**（`LeagueTable`）—— `parseLeagueNorthConfig` / `isLeagueNorthOpen` /
  *      `parseLeagueActivity` / `parseLeagueGuanKaRows` / `parseLeagueMonsterRows` /
  *      `leagueNorthBossOf` / `parseLeagueRankRows` / `parseUnionRankAwardRows` /
@@ -20,8 +20,12 @@
  *
  * ## 口径真源
  *
- *   - 设计：`zarts/art/UIProject/trunk/UIProject/assets/主界面_联盟/副本/北伐中原/*.xml`
- *     （`组件_联盟_北伐中原` / `_排行` / `_排行Item` / `_奖励` / `_奖励Item` / `_排名` / `_文本`）、
+ *   - 主面板（`LeagueNorthExpedition.prefab`，2026-12-23 效果图改版）：
+ *     `alliance_boss_frost_dragon_mockup.png`（756×1344）+ `alliance_boss_slices/`
+ *     （`alliance_boss_*` 清洁切图）；辅以原 `组件_联盟_北伐中原.xml` 的节点职责。
+ *   - 排行 / 奖励 / 页签 / 行（仍按 FGUI）：
+ *     `zarts/art/UIProject/trunk/UIProject/assets/主界面_联盟/副本/北伐中原/*.xml`
+ *     （`组件_联盟_北伐中原_排行` / `_排行Item` / `_奖励` / `_奖励Item` / `_排名`）、
  *     `…/主界面_联盟/副本/北伐中原/组件_联盟_页签.xml`
  *   - 表：`assets/remoteRef/taskUnion.json`（33 行：1→8 / **2→20** / **3→5**）、
  *     `bfUnionRankAward.json`（5 行）、`guankaReward.json`（1632 行，**只有 10 关带 `tlBoss`**）、
@@ -32,9 +36,9 @@
  *
  * ## ⚠️ P6 里几条**刻意与直觉相反**的口径（回归点，别"顺手改对"）
  *
- *   ① **主面板背景是 `lm_bg03`（=`lianmeng_bg03`），不是 `lm_bg02`** —— 后者是大厅的。
- *   ② **属性区那 5 行文本是黑字**：FGUI 的 `组件_联盟_北伐中原文本` 没有 `color`
- *      ⇒ 吃工程默认 `#000000`，而它们落在**浅色羊皮纸**上；面板其它文本都在深色木纹上、显式米白。
+ *   ① 主面板 2026-12-23 已按效果图改版为 `alliance_boss_*` 清洁切图，旧 FGUI 的 `lm_bg03` 等底图已清退。
+ *   ② **旧 FGUI 主面板的属性区 5 行是黑字**（无 `color` ⇒ 吃工程默认 `#000000`）。
+ *      2026-12-23 主面板按效果图改版后全部显式配色；排行 / 奖励子面板与行仍按 FGUI 原点口径。
  *   ③ **排行协议的 `unionId` 字段填的是角色 id**（照抄老端，服务端就这么认）。
  *   ④ **擂鼓判据是 `CmdRoleUnion.todayDrumTimes`**，不是 `selfTimes`（那是挑战次数）。
  *   ⑤ **活动剩余时间的 `resetTime`（proto 是 ms）折成秒后 + 86400 秒**才是截止时刻
@@ -67,6 +71,7 @@ import {
     LEAGUE_ENTRANCES,
     LEAGUE_ENTRANCE_RED_DOT_SOURCE,
     LEAGUE_GUANKA_REWARD_TABLE,
+    LEAGUE_NORTH_BUFF_MAX_LAYER,
     LEAGUE_NORTH_CONFIG_DEFAULTS,
     LEAGUE_NORTH_CONFIG_KEYS,
     LEAGUE_NORTH_RANK_SHOW_NUM,
@@ -76,6 +81,7 @@ import {
     LEAGUE_UNION_RANK_AWARD_TABLE,
     LeagueUnionTaskType,
     leagueNorthBossOf,
+    leagueNorthBuffLayerText,
     leagueNorthBuffRemainSec,
     leagueNorthBuffText,
     leagueNorthHms,
@@ -179,25 +185,18 @@ test('A4 奖励页页签 + 三态按钮文案 + 「未上榜」', () => {
 // B. 美术
 // ============================================================
 
-test('B1 ⚠️ 主面板背景 = `lm_bg03`（`lianmeng_bg03`），不是大厅那张 `lm_bg02`', () => {
-    assert.equal(LEAGUE_NORTH_ART.northBg, 'lm_bg03');
-    // 面板自带宽幅木纹板 + 羊皮纸内框（不是公共弹窗骨架）
-    assert.equal(LEAGUE_NORTH_ART.northBoard, 'panel_window_02_9gong');
-    assert.equal(LEAGUE_NORTH_ART.northInnerFrame, 'frame_01_9gong');
-    // 木牌标题 + 标题金边横幅
-    assert.equal(LEAGUE_NORTH_ART.northBoardTitle, 'zg_pic03');
-    assert.equal(LEAGUE_NORTH_ART.northTitleDeco, 'zg_pic02');
+test('B1 ⚠️ 主面板骨架复用 `common/ui/panel/bg`（旧 FGUI `lm_bg03` / `panel_window_02_9gong` 已清退）', () => {
+    assert.equal(LEAGUE_NORTH_ART.northBoard, 'bg');
+    for (const legacy of ['northBg', 'northInnerFrame', 'northBoardTitle', 'northTitleDeco',
+        'northBottomBar', 'northHelp', 'northRowBg', 'northAttrBg', 'northSweepBtn',
+        'northRankTabIcon', 'northRewardTabIcon']) {
+        assert.equal(legacy in LEAGUE_NORTH_ART, false, `旧常量 ${legacy} 已移除`);
+    }
 });
 
-test('B2 图名别名：与大厅 / 商店 / 任务共用哪几张（别以为 FGUI 用了新图）', () => {
-    // 底栏 / 返回 / 帮助 都是全工程通用的那三张
-    assert.equal(LEAGUE_NORTH_ART.northBottomBar, LEAGUE_HALL_ART.bottomBar);
-    assert.equal(LEAGUE_NORTH_ART.northBottomBar, 'diban_BG');
-    assert.equal(LEAGUE_NORTH_ART.northBack, 'common/ui/button/cu_btn_fan_hui');
-    assert.equal(LEAGUE_NORTH_ART.northHelp, 'zx_btn01');
-    // 行底框 = 大厅等级行底框（frame_Zhikuang05 / 我的名次底板 frame_Zhikuang01）
-    assert.equal(LEAGUE_NORTH_ART.northRowBg, 'frame_Zhikuang05');
-    assert.equal(LEAGUE_NORTH_ART.northAttrBg, 'frame_Zhikuang04');
+test('B2 图名别名：当前仍在用的共用图（返回 / 行底框 / 进度条 / 按钮 / 页签）', () => {
+    assert.equal(LEAGUE_NORTH_ART.northBack, 'common/ui/button/btn_back');
+    // 我的名次底板 / 排行行底 / 奖励行底 = 联盟弹窗等级行底框（frame_Zhikuang01）
     assert.equal(LEAGUE_NORTH_ART.northRankRowBg, LEAGUE_POPUP_ART.levelRowBg);
     assert.equal(LEAGUE_NORTH_ART.northRankMineBg, LEAGUE_POPUP_ART.levelRowBg);
     assert.equal(LEAGUE_NORTH_ART.northRewardRowBg, LEAGUE_POPUP_ART.levelRowBg);
@@ -209,35 +208,22 @@ test('B2 图名别名：与大厅 / 商店 / 任务共用哪几张（别以为 F
     // 进度条 = 大厅经验条（bg 九宫格 / fill 靠改宽度）
     assert.equal(LEAGUE_NORTH_ART.northProgressBg, LEAGUE_HALL_ART.progressBg);
     assert.equal(LEAGUE_NORTH_ART.northProgressFill, LEAGUE_HALL_ART.progressFill);
-    // 三颗按钮：擂鼓 = 通用按钮 / 挑战 = **TY_btn23** / 扫荡 = TY_btn24
+    // 按钮：擂鼓复用公共蓝钮；领取复用公共黄钮；挑战仍 TY_btn23
     assert.equal(LEAGUE_NORTH_ART.northDrumBtn, LEAGUE_POPUP_ART.opsBtn);
-    // ⚠️ 「挑战」**不是** P5 那颗 `TY_btn06`（`LEAGUE_ART_BTN_JOIN`）。
-    //    依据 `组件_联盟_北伐中原.xml`：
-    //      <Button title="挑战" icon="ui://w3m64m877ws21yxnalz"/>  ← `yxnalz` = TY_btn23
-    //    `TY_btn06`（`n44q1yxnakh`）在本页只用在「擂鼓 / 领取」那颗（= `LEAGUE_ART_OPS_BTN` 那族的
-    //    另一张，见 F 段），跟挑战按钮无关。别凭「挑战 = 加入同义」猜图名。
+    assert.equal(LEAGUE_NORTH_ART.northDrumBtn, 'common/ui/button/btn_cancel_blue');
+    assert.equal(LEAGUE_NORTH_ART.northRewardBtn, 'common/ui/button/btn_primary_yellow');
     assert.equal(LEAGUE_NORTH_ART.northChallengeBtn, 'TY_btn23');
-    assert.notEqual(LEAGUE_NORTH_ART.northChallengeBtn, LEAGUE_POPUP_ART.btnJoin, 'TY_btn23 ≠ TY_btn06');
-    assert.equal(LEAGUE_NORTH_ART.northSweepBtn, 'TY_btn24');
-    // 奖励行那颗「领取」= 通用按钮
-    assert.equal(LEAGUE_NORTH_ART.northRewardBtn, LEAGUE_POPUP_ART.opsBtn);
-    // 物品框 / 头像框 / 战力条 / 已领取印章
+    // 物品框 / 头像框 / 已领取印章
     assert.equal(LEAGUE_NORTH_ART.northGoodsFrame, 'common_img_pzk_01');
     assert.equal(LEAGUE_NORTH_ART.northHeadFrame, 'img_Touxiang_01');
     assert.equal(LEAGUE_NORTH_ART.northDoneTag, 'common/act_taken_stamp');
-    // 左侧两个入口图标（排行 / 奖励）
-    assert.equal(LEAGUE_NORTH_ART.northRankTabIcon, 'ph');
-    assert.equal(LEAGUE_NORTH_ART.northRewardTabIcon, 'jl');
 });
 
 test('B3 ⚠️ 页签两态：底图与字色**反着来**（未选中 = 亮底暗字；选中 = 暗底亮字）', () => {
     // `gearIcon pages="0,1,2,3" values="…TY_btn23|…TY_btn20|…TY_btn23|…TY_btn20"`
-    // ⚠️ 未选中底图 = `TY_btn23`，**与「挑战」按钮同一张**（≠ P5 的 `TY_btn06`）。
-    //    这里断言「等于挑战按钮的图」而不是「等于 TY_btn06」：两者同源同图，
-    //    绑在一起改才不会各改一半。
+    // 未选中底图 = `TY_btn23`，与「挑战」按钮同一张。
     assert.equal(LEAGUE_NORTH_ART.northTabNormal, LEAGUE_NORTH_ART.northChallengeBtn); // TY_btn23（亮）
     assert.equal(LEAGUE_NORTH_ART.northTabNormal, 'TY_btn23');
-    assert.notEqual(LEAGUE_NORTH_ART.northTabNormal, LEAGUE_POPUP_ART.btnJoin, 'TY_btn23 ≠ TY_btn06');
     assert.equal(LEAGUE_NORTH_ART.northTabSelected, 'TY_btn20'); // 暗
     // `gearColor pages="0,…" values="#b6af95,#160e08|#fcf0d6,#502010|…"`
     assert.deepEqual([...LEAGUE_NORTH_ART.northTabTextNormal], [0xb6, 0xaf, 0x95]); // 暗字
@@ -251,15 +237,10 @@ test('B3 ⚠️ 页签两态：底图与字色**反着来**（未选中 = 亮底
     assert.ok(selectedLum > normalLum, '选中态字色应当比未选中更亮');
 });
 
-test('B4 九宫格集合：木纹外板 + 羊皮纸内框进；`zg_pic02/03` / `bb_pic11` 等**不进**', () => {
-    // 进集合 ⇒ prefab 必须 `_type = 1`（720×660 横向拉宽 + 680×545 双向都不变形）
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northBoard), 'panel_window_02_9gong 必须九宫格');
+test('B4 九宫格集合：公共面板/蓝色/黄色按钮进；其余引用沿用大厅/弹窗底色与 SIMPLE 图', () => {
+    // 进集合 ⇒ prefab 必须 `_type = 1`
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northBoard), '公共底板 bg 必须九宫格');
     assert.equal(leagueSpriteType(LEAGUE_NORTH_ART.northBoard), COMMON_SPRITE_TYPE.SLICED);
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northInnerFrame), 'frame_01_9gong 必须九宫格');
-    assert.equal(leagueSpriteType(LEAGUE_NORTH_ART.northInnerFrame), COMMON_SPRITE_TYPE.SLICED);
-    // 两块小底板 / 属性区片 也是九宫格（FGUI `公用0` 的 05 与 `主界面_联盟` 的 04 都标了 scale9grid）
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northRowBg), 'frame_Zhikuang05 必须九宫格');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_NORTH_ART.northAttrBg), 'frame_Zhikuang04 必须九宫格');
     // 行/底板/进度条沿用大厅那几张（已在集合里）
     for (const art of [
         LEAGUE_NORTH_ART.northRankRowBg, LEAGUE_NORTH_ART.northRankMineBg,
@@ -270,23 +251,18 @@ test('B4 九宫格集合：木纹外板 + 羊皮纸内框进；`zg_pic02/03` / `
     }
     // 不进集合 ⇒ `_type = 0`
     for (const art of [
-        LEAGUE_NORTH_ART.northBg, // lm_bg03：整屏底图，直接铺满
-        LEAGUE_NORTH_ART.northTitleDeco, // zg_pic02：FGUI 没标 scale9grid（实例也无 size）
-        LEAGUE_NORTH_ART.northBoardTitle, // zg_pic03
         LEAGUE_NORTH_ART.northProgressFill, // bar_bg_01_hong：靠改宽度
-        LEAGUE_NORTH_ART.northSweepBtn, // TY_btn24（原稿 224×79，一格不拉）
         LEAGUE_NORTH_ART.northTabSelected, // TY_btn20
-        LEAGUE_NORTH_ART.northChallengeBtn, // ⚠️ TY_btn23（≠ P5 的 TY_btn06）
+        LEAGUE_NORTH_ART.northChallengeBtn, // TY_btn23
         LEAGUE_NORTH_ART.northTabNormal, // 同上，与挑战按钮同图
         LEAGUE_NORTH_ART.northDoneTag, LEAGUE_NORTH_ART.northHeadFrame, LEAGUE_NORTH_ART.northGoodsFrame,
     ]) {
         assert.ok(!LEAGUE_HALL_ART.sliced.has(art), `${art} 不该在九宫格集合里`);
         assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应按 SIMPLE 用`);
     }
-    // ⚠️ 页签的**未选中底图**与「挑战」按钮是**同一张** `TY_btn23`（不是 P5 的 `TY_btn06`）
+    // 页签的**未选中底图**与「挑战」按钮是**同一张** `TY_btn23`
     assert.equal(LEAGUE_NORTH_ART.northTabNormal, LEAGUE_NORTH_ART.northChallengeBtn);
     assert.equal(LEAGUE_NORTH_ART.northChallengeBtn, 'TY_btn23');
-    assert.notEqual(LEAGUE_NORTH_ART.northChallengeBtn, LEAGUE_POPUP_ART.btnJoin, 'TY_btn23 ≠ TY_btn06');
 });
 
 // ============================================================
@@ -598,6 +574,12 @@ test('C15 三条数值化：`leagueNorthBuffText` / `leagueNorthTimesText` / 两
     assert.equal(leagueNorthHms(3661), '01:01:01');
     assert.equal(leagueNorthHms(-5), '00:00:00');
     assert.equal(leagueNorthHms(Number.NaN), '00:00:00');
+
+    // 共鸣层数：效果图「3/10层」；上限是设计常量（配置无此字段）
+    assert.equal(LEAGUE_NORTH_BUFF_MAX_LAYER, 10);
+    assert.equal(leagueNorthBuffLayerText(3), '3/10层');
+    assert.equal(leagueNorthBuffLayerText(0), '0/10层');
+    assert.equal(leagueNorthBuffLayerText(Number.NaN), '0/10层', '非法值按 0 层兜底');
 });
 
 test('C16 真表探针：`taskUnion` 33 行 = 1→8 / 2→20 / 3→5', () => {
@@ -929,15 +911,20 @@ const near = (a: number, b: number, eps = 0.05): boolean => Math.abs(a - b) <= e
  *    而不是等到某个 `assertSprites` 给出一个看不懂的 uuid diff。
  */
 const U: Readonly<Record<string, string>> = {
+    // 全屏底色板（白图染色）
+    white: 'fbe1f245-51ca-46cb-a726-e3bda54f8dd6@f9941',
     // 页签两态底图
     TY_btn23: 'ab3d4c52-d694-4b26-8e55-daec483290f2@f9941',
     TY_btn20: '55afd73b-2bfd-43fa-b91a-9e5b2a6b2751@f9941',
-    // 行底框 / 属地板 / 两块小底板（都是大厅那套 frame_Zhikuang*）
-    frame_Zhikuang01: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941',
-    frame_Zhikuang04: 'a22d22a0-bbb8-4a17-be83-63764afd1662@f9941',
-    frame_Zhikuang05: '1294f020-2331-4758-a112-494654974d0d@f9941',
-    // 行标题衬底 / 表头底条
-    BB_img03: 'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941',
+    // 行底框 / 属地板 / 两块小底板：统一复用 common/ui/panel/frame_tan
+    frame_tan: '7c02e8a5-d329-46a7-a830-27cce84b9a70@f9941',
+    // 行标题衬底 / 表头底条：统一复用 common/ui/panel/chip_cream
+    chip_cream: '7f531c21-863d-46a3-bd26-0df430536574@f9941',
+    // 主面板底板：复用 common/ui/panel/bg
+    bg: 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941',
+    // 公共黄/蓝按钮
+    btn_primary_yellow: '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941',
+    btn_cancel_blue: 'bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941',
     // 物品框品质底（静态兜底 1 档；其余档运行时换图）
     common_img_pzk_01: '0f3d4145-0e38-4010-9a5a-b72eb2ad483b@f9941',
     // 头像框（⚠️ 用 gameui 那份，不是 image/league 里的同名图）
@@ -950,25 +937,30 @@ const U: Readonly<Record<string, string>> = {
     bar_bg_01_hong: '3da2c83a-3976-4d13-95a0-3cef532cb52e@f9941',
     // 「已领取」印章
     act_taken_stamp: 'beef72dd-2333-4933-a1c1-5fef0880588c@f9941',
-    // 主面板骨架
-    lm_bg03: 'b154f463-d193-4d57-83a0-6358178aab9f@f9941',
-    zg_pic02: '72734013-c67a-43ca-8769-6cad7c865f70@f9941',
-    zg_pic03: '689faa78-760a-4c5a-b0f2-290680e7cf17@f9941',
-    panel_window_02_9gong: '34749ccd-f624-4b0c-bc0d-3f9c617af574@f9941',
-    frame_01_9gong: '01e77661-6b59-4238-a493-0177016f71a1@f9941',
-    zx_btn01: 'aed42e26-d9f4-4985-a6d3-fbc985c1a71b@f9941',
-    TY_btn07: '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941',
-    TY_btn24: 'e9e34bdf-0a43-4854-9a7b-bccd2596b5e1@f9941',
-    diban_BG: '9f8dde9a-b493-4c50-bf04-a6d220683183@f9941',
-    cu_btn_fan_hui: 'aff3b867-b143-4bb3-9502-d13fd7fd04ed@f9941',
-    // 左侧两个入口图标
-    jl: '34ff3110-7d4d-4813-af85-410be95b8b68@f9941',
-    ph: '381b93a0-63a4-4d26-bcbd-ac31f2d96b65@f9941',
-    // 公共弹窗骨架（与 P2~P5 面板同一套）
-    panel_window_01_9gong: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
-    title_01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
-    title_02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    btn_close: 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
+    // 主面板 2026-12-23 改版：`alliance_boss_*` 清洁切图（key 直接等于磁盘 png 文件名，D0 校验）
+    alliance_boss_btn_back: 'f98d1152-c010-402d-8a27-2789fc7fe6ce@f9941',
+    alliance_boss_btn_challenge_bg: '8d6c61b4-f6df-4d52-9302-211afe371687@f9941',
+    alliance_boss_btn_drum_bg: '7fba65bf-f5c9-4dbd-8d2f-ade6e25b8fa8@f9941',
+    alliance_boss_btn_help: 'da43b89b-b42d-4045-91e5-fec758b50c94@f9941',
+    alliance_boss_btn_rank: '0b879fe9-6195-4a06-9116-c45b0f2c9c39@f9941',
+    alliance_boss_btn_reward: 'd8356641-6c6e-4078-88c7-5e6494ccb811@f9941',
+    alliance_boss_btn_sweep_bg: 'da274a52-aad2-42cb-8900-66cf97a84a2b@f9941',
+    alliance_boss_buff_pill: 'fd765f9d-343d-4944-88b4-45bc84dfdccf@f9941',
+    alliance_boss_card_resonance: 'e4f07c3a-0c18-4d14-b959-fb68617a5dd6@f9941',
+    alliance_boss_card_small: '67a106d2-c1a2-45ed-8493-448ea16bc9bf@f9941',
+    alliance_boss_damage_gauge_bg: 'd69e6b53-c6f7-4dc1-87c3-4921f5193100@f9941',
+    alliance_boss_damage_gauge_fill: '1d31b636-00ad-4bf6-8a66-0cb911f7bedd@f9941',
+    alliance_boss_dock_frame: '55ca3ad9-f153-4b3e-824e-cc5313691fce@f9941',
+    alliance_boss_energy_bar_bg: '38011161-1176-4451-ae51-232a0d77600f@f9941',
+    alliance_boss_energy_cell: 'd3b06848-2bad-4ae3-b3c3-6dccd7d1b1da@f9941',
+    alliance_boss_energy_cell_glow: '733c7bc3-ee6a-4a75-a731-6ad7fae84513@f9941',
+    alliance_boss_footer_bar: 'ede62a81-5699-4f2e-ad62-a56be675edfe@f9941',
+    alliance_boss_icon_drum: 'a3adf53f-eb91-4d91-ba77-1da90ae98552@f9941',
+    alliance_boss_icon_swords: 'cab648f3-995b-41b4-9c5d-3592eda9d691@f9941',
+    alliance_boss_pill_attempts: 'b5e75e73-ff4b-47c5-b49d-e36c1acda02f@f9941',
+    alliance_boss_stage_bg: 'f5fc3827-4d84-4f38-ad9d-85f6b45b1589@f9941',
+    alliance_boss_timer_bar: '58741c21-7572-48e7-ad4d-fb707b0682d9@f9941',
+    alliance_boss_title_banner: '121e1827-5746-42e8-a88b-d705e7789796@f9941',
 };
 
 interface Box {
@@ -1129,7 +1121,8 @@ function assertSprites(doc: PrefabDoc, rows: readonly SpriteRow[], tag: string):
             assert.equal(sp!._type, 0, `${tag}：${p} 空图槽 type 应为 SIMPLE`);
         } else {
             assert.equal(uuid, U[art], `${tag}：${p} 的图应为「${art}」（${U[art]}）`);
-            assert.equal(sp!._type, leagueSpriteType(art),
+            const artKey = art.startsWith('btn_') ? `common/ui/button/${art}` : art;
+            assert.equal(sp!._type, leagueSpriteType(artKey),
                 `${tag}：${p} 的九宫格 type 必须跟随 LEAGUE_ART_SLICED（${art}）`);
         }
     }
@@ -1292,9 +1285,8 @@ test('D3 节点树规模 + 根上只挂本页脚本；自定义 cid 集合恰好
     assert.deepEqual([...rewardRowDoc.customCids].sort(), [cidOf(REWARD_ROW_TS), cidOf(SLOT_TS)].sort());
 
     assert.equal(mainDoc.rootName, 'LeagueNorthExpedition');
-    // 49 = 根 + 顶层 29 + 五行 10 + 两个物品框 4（Icon/Count ×2）+ 三颗按钮的文案 3
-    //   + 红点实例 2（奖励入口 `RewardRedDot` + 挑战按钮 `ChallengeBtn/RedDot`）
-    assert.equal(mainDoc.nodes.length, 49, `LeagueNorthExpedition 节点数变了（实得 ${mainDoc.nodes.length}）`);
+    // 62 = 根 + 全屏底色 Backdrop + 顶层 15 + 各容器子节点与嵌套红点实例壳 45
+    assert.equal(mainDoc.nodes.length, 62, `LeagueNorthExpedition 节点数变了（实得 ${mainDoc.nodes.length}）`);
     assert.deepEqual([...mainDoc.customCids].sort(), [cidOf(PAGE_TS), cidOf(SLOT_TS)].sort());
 
     assert.equal(rankPopDoc.rootName, 'LeagueNorthRank');
@@ -1328,7 +1320,7 @@ test('D4 全 UI_2D（`create` 会把根 layer 重置成 DEFAULT，不报错但�
     }
 });
 
-test('D5 顶层渲染序（= FGUI `displayList` 序，含几个「反直觉」的相邻关系）', () => {
+test('D5 顶层渲染序（= 效果图/displayList 序，主面板自下而上）', () => {
     const kids = (doc: PrefabDoc): string[] =>
         ((doc.P('')!.node._children ?? []) as unknown[])
             .map((ref) => doc.refPath(ref)!.slice(doc.rootName.length + 1));
@@ -1339,16 +1331,13 @@ test('D5 顶层渲染序（= FGUI `displayList` 序，含几个「反直觉」�
     assert.deepEqual(kids(rewardRowDoc),
         ['RowBg', 'TitleBar', 'NameLabel', 'RewardSlot', 'Progress', 'DoneTag', 'ClaimBtn']);
 
-    // ⚠️ 主面板里两处「和阅读顺序相反」的：
-    //   ① `DailySlot1`（(534,945)）画在 `DailyBg` 之后、`BuffBg` **之前**
-    //      —— FGUI displayList 是「底板 → 右格子 → 左头框 → 左格子」，别按坐标排；
-    //   ② `RewardRedDot` 在 `EndTimeLabel` 之后（红点压在入口按钮上）。
+    // 主面板（2026-12-23 效果图改版）：背景 → 标题 → 伤害条 → 计时条 → 左侧入口 →
+    // 底板 → 共鸣卡 → 双卡 → 次数条 → 双按钮 → 底栏 → 返回。
     assert.deepEqual(kids(mainDoc), [
-        'Bg', 'TitleBanner', 'Board', 'InnerFrame', 'BoardTitle', 'AttrBg',
-        'Attr0', 'Attr1', 'Attr2', 'Attr3', 'Attr4',
-        'DailyBg', 'DailySlot1', 'BuffBg', 'DailySlot0', 'BuffTitle', 'DailyTitle', 'SectionTitle',
-        'TimesLabel', 'HelpBtn', 'DrumBtn', 'ChallengeBtn', 'SweepBtn',
-        'MonsterLabel', 'EndTimeLabel', 'RewardRedDot', 'RankBtn', 'RewardBtn', 'BottomBg', 'BackBtn',
+        'Backdrop', 'Bg', 'TitleBanner', 'DamageGauge', 'TimerBar',
+        'RewardBtn', 'RankBtn', 'DockFrame', 'ResonanceCard',
+        'PowerCard', 'RewardCard', 'AttemptsPill',
+        'SweepBtn', 'ChallengeBtn', 'BottomBg', 'BackBtn',
     ]);
 
     // 两个弹窗：两页表头组（`HeaderRank` / `HeaderProgress`）垫在最后 —— 它们靠页签切显隐
@@ -1364,7 +1353,7 @@ test('D5 顶层渲染序（= FGUI `displayList` 序，含几个「反直觉」�
 test('D6 图 uuid + 九宫格 type：页签 / 两行 / 主面板', () => {
     assertSprites(tabDoc, [['Bg', 'TY_btn23']], 'LeagueNorthTab');
     assertSprites(rankRowDoc, [
-        ['RowBg', 'frame_Zhikuang01'],
+        ['RowBg', 'frame_tan'],
         ['RankFields/RewardSlot', 'common_img_pzk_01'],
         ['RankFields/RewardSlot/Icon', null],
         ['RankFields/RewardSlot1', 'common_img_pzk_01'],
@@ -1375,37 +1364,64 @@ test('D6 图 uuid + 九宫格 type：页签 / 两行 / 主面板', () => {
         ['ProgressFields/PowerBar2', 'bb_pic13'],
     ], 'LeagueNorthRankRow');
     assertSprites(rewardRowDoc, [
-        ['RowBg', 'frame_Zhikuang01'],
-        ['TitleBar', 'BB_img03'],
+        ['RowBg', 'frame_tan'],
+        ['TitleBar', 'chip_cream'],
         ['RewardSlot', 'common_img_pzk_01'],
         ['RewardSlot/Icon', null],
         ['Progress/ProgressBg', 'bar_bg_01'],
         ['Progress/ProgressFill', 'bar_bg_01_hong'],
         ['DoneTag', 'act_taken_stamp'],
-        ['ClaimBtn', 'TY_btn07'],
+        ['ClaimBtn', 'btn_primary_yellow'],
     ], 'LeagueNorthRewardRow');
     assertSprites(mainDoc, [
-        ['Bg', 'lm_bg03'],
-        ['TitleBanner', 'zg_pic02'],
-        ['Board', 'panel_window_02_9gong'],
-        ['InnerFrame', 'frame_01_9gong'],
-        ['BoardTitle', 'zg_pic03'],
-        ['AttrBg', 'frame_Zhikuang04'],
-        ['DailyBg', 'frame_Zhikuang05'],
-        ['BuffBg', 'frame_Zhikuang05'],
-        ['HelpBtn', 'zx_btn01'],
-        ['DrumBtn', 'TY_btn07'],
-        ['ChallengeBtn', 'TY_btn23'],
-        ['SweepBtn', 'TY_btn24'],
-        ['RankBtn', 'ph'],
-        ['RewardBtn', 'jl'],
-        ['BottomBg', 'diban_BG'],
-        ['BackBtn', 'cu_btn_fan_hui'],
-        ['DailySlot0', 'common_img_pzk_01'],
-        ['DailySlot0/Icon', null],
-        ['DailySlot1', 'common_img_pzk_01'],
-        ['DailySlot1/Icon', null],
+        ['Backdrop', 'white'],
+        ['Bg', 'alliance_boss_stage_bg'],
+        ['TitleBanner', 'alliance_boss_title_banner'],
+        ['DamageGauge', 'alliance_boss_damage_gauge_bg'],
+        ['DamageGauge/BarFill', 'alliance_boss_damage_gauge_fill'],
+        ['TimerBar', 'alliance_boss_timer_bar'],
+        ['RewardBtn', 'alliance_boss_btn_reward'],
+        ['RankBtn', 'alliance_boss_btn_rank'],
+        ['ResonanceCard', 'alliance_boss_card_resonance'],
+        ['ResonanceCard/HelpBtn', 'alliance_boss_btn_help'],
+        ['ResonanceCard/EnergyBar', 'alliance_boss_energy_bar_bg'],
+        ['ResonanceCard/EnergyBar/Cells/Cell0', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell1', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell2', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell3', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell4', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell5', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell6', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell7', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Cell8', 'alliance_boss_energy_cell'],
+        ['ResonanceCard/EnergyBar/Cells/Glow', 'alliance_boss_energy_cell_glow'],
+        ['ResonanceCard/BuffPill', 'alliance_boss_buff_pill'],
+        ['ResonanceCard/DrumBtn', 'alliance_boss_btn_drum_bg'],
+        ['ResonanceCard/DrumBtn/Icon', 'alliance_boss_icon_drum'],
+        ['PowerCard', 'alliance_boss_card_small'],
+        ['PowerCard/Icon', 'alliance_boss_icon_swords'],
+        ['RewardCard', 'alliance_boss_card_small'],
+        ['RewardCard/DailySlot0', 'common_img_pzk_01'],
+        ['RewardCard/DailySlot0/Icon', null],
+        ['RewardCard/DailySlot1', 'common_img_pzk_01'],
+        ['RewardCard/DailySlot1/Icon', null],
+        ['AttemptsPill', 'alliance_boss_pill_attempts'],
+        ['SweepBtn', 'alliance_boss_btn_sweep_bg'],
+        ['ChallengeBtn', 'alliance_boss_btn_challenge_bg'],
+        ['ChallengeBtn/Icon', 'alliance_boss_icon_swords'],
+        ['BackBtn', 'alliance_boss_btn_back'],
     ], 'LeagueNorthExpedition');
+    // DockFrame / BottomBg 是改版九宫格切片（不进老 `SLICED_ART_NAMES`，单独核 type=SLICED）
+    for (const [p, art] of [
+        ['DockFrame', 'alliance_boss_dock_frame'],
+        ['BottomBg', 'alliance_boss_footer_bar'],
+    ] as const) {
+        const sp = mainDoc.comp(p, 'cc.Sprite');
+        assert.ok(sp, `LeagueNorthExpedition：${p} 上没有 cc.Sprite`);
+        assert.equal((sp!._spriteFrame as { __uuid__?: string } | null)?.__uuid__, U[art],
+            `LeagueNorthExpedition：${p} 的图应为「${art}」（${U[art]}）`);
+        assert.equal(sp!._type, COMMON_SPRITE_TYPE.SLICED, `LeagueNorthExpedition：${p} 应为 SLICED 九宫格`);
+    }
 });
 
 test('D7 页签几何：207×105 里一枚 224×79 的底图（**故意溢出右缘 17px**）+ 30×30 红点', () => {
@@ -1493,82 +1509,78 @@ test('D9 奖励行几何：`_奖励Item` 逐条（含 156 宽进度条填充）'
     ], 'LeagueNorthRewardRow');
 });
 
-test('D10 主面板几何：整屏骨架 + 五行属性 + 两个物品框 + 三颗按钮（对 `组件_联盟_北伐中原.xml`）', () => {
+test('D10 主面板几何：2026-12-23 效果图改版（720×1280 基准，按 756→720 比例 S=0.95238 换算）', () => {
     assertBoxes(mainDoc, [
-        // bg (0,0) 720×1280
-        { p: 'Bg', x: 0, y: 0, w: 720, h: 1280 },
-        // n24 zg_pic02 (171,35) 原生 362×112 ⇒ 中心 (352,91) ⇒ (−8, 549)
-        { p: 'TitleBanner', x: -8, y: 549, w: 362, h: 112 },
-        // n1 panel_window_02_9gong (0,543) 720×660 ⇒ 中心 (360,873) ⇒ (0, −233)
-        { p: 'Board', x: 0, y: -233, w: 720, h: 660 },
-        // n3 frame_01_9gong (19,624) 680×545 ⇒ 中心 (359,896.5) ⇒ (−1, −256.5)
-        { p: 'InnerFrame', x: -1, y: -256.5, w: 680, h: 545 },
-        // n2 zg_pic03 (172,516) 原生 359×93 ⇒ 中心 (351.5,562.5) ⇒ (−8.5, 77.5)
-        { p: 'BoardTitle', x: -8.5, y: 77.5, w: 359, h: 93 },
-        // n49 frame_Zhikuang04 (64,748) 600×187 ⇒ 中心 (364,841.5) ⇒ (4, −201.5)
-        { p: 'AttrBg', x: 4, y: -201.5, w: 600, h: 187 },
-        // n17 组 layout=vt lineGap=2：五行 600×35，行距 37 ⇒ 中心 y = 640−(749+35/2)−37i
-        { p: 'Attr0', x: 0, y: -126.5, w: 600, h: 35 },
-        { p: 'Attr1', x: 0, y: -163.5, w: 600, h: 35 },
-        { p: 'Attr2', x: 0, y: -200.5, w: 600, h: 35 },
-        { p: 'Attr3', x: 0, y: -237.5, w: 600, h: 35 },
-        { p: 'Attr4', x: 0, y: -274.5, w: 600, h: 35 },
-        //   行内 `title` (36,0) 241×34 / `value` (379,0) 197×34（**相对行盒左上角**）
-        //   ⇒ dx = 60+36+120.5 − 360 = −143.5 / 60+379+98.5 − 360 = 177.5
-        //   ⇒ dy = 766.5 − (749+0+17) = +0.5（行盒 35 高、组件原生 34 高 ⇒ 半像素差）
-        { p: 'Attr0/Title', x: -143.5, y: 0.5, w: 241, h: 34 },
-        { p: 'Attr0/Value', x: 177.5, y: 0.5, w: 197, h: 34 },
-        { p: 'Attr4/Title', x: -143.5, y: 0.5, w: 241, h: 34 },
-        { p: 'Attr4/Value', x: 177.5, y: 0.5, w: 197, h: 34 },
-        // n50 frame_Zhikuang05 (66,939) 600×87 ⇒ 中心 (366,982.5) ⇒ (6, −342.5)
-        { p: 'DailyBg', x: 6, y: -342.5, w: 600, h: 87 },
-        // n36 com_goods1 (534,945) **无 pivot** scale .6 ⇒ 视觉盒 (534,945)-(606,1017)
-        //    ⇒ 视觉中心 (570,981) ⇒ (210, −341)
-        { p: 'DailySlot1', x: 210, y: -341, w: 120, h: 120, sx: 0.6 },
-        // n48 frame_Zhikuang05 (64,660) 600×87 ⇒ 中心 (364,703.5) ⇒ (4, −63.5)
-        { p: 'BuffBg', x: 4, y: -63.5, w: 600, h: 87 },
-        // n35 com_goods (456,945) 同上 ⇒ 视觉中心 (492,981) ⇒ (132, −341)
-        { p: 'DailySlot0', x: 132, y: -341, w: 120, h: 120, sx: 0.6 },
-        //   物品框内部（`物品框` 三件套）：Icon 与容器同尺寸叠 0.8；Count 右缘钉住
-        { p: 'DailySlot0/Icon', x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
-        { p: 'DailySlot0/Count', x: 58.8, y: -23, ax: 1, ay: 0.5 },
-        { p: 'DailySlot1/Icon', x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
-        { p: 'DailySlot1/Count', x: 58.8, y: -23, ax: 1, ay: 0.5 },
-        // n21 英雄共鸣 (89,685) 144×42 ⇒ 中心 (161,706) ⇒ (−199, −66)
-        { p: 'BuffTitle', x: -199, y: -66, w: 144, h: 42 },
-        // n9 今日挑战奖励 (86,966) 154×34 ⇒ 中心 (163,983) ⇒ (−197, −343)
-        { p: 'DailyTitle', x: -197, y: -343, w: 154, h: 34 },
-        // n7 战况 (274,530) 144×69 ⇒ 中心 (346,564.5) ⇒ (−14, 75.5)
-        { p: 'SectionTitle', x: -14, y: 75.5, w: 144, h: 69 },
-        // n6 lab_times (434,1021) 155×36 ⇒ 中心 (511.5,1039) ⇒ (151.5, −399)
-        //   ⚠️ **不查宽高**：FGUI 没写 `autoSize` ⇒ 落成 `overflow NONE(0)`，引擎按文本
-        //      把 contentSize 重写成实际尺寸（实测 151.37×54.4）。位置才是真值。
-        { p: 'TimesLabel', x: 151.5, y: -399 },
-        // n19 btn_help (258,680) 60×64 **无 pivot** scale .8 ⇒ 视觉中心 (282,705.6) ⇒ (−78, −65.6)
-        { p: 'HelpBtn', x: -78, y: -65.6, w: 60, h: 64, sx: 0.8 },
-        // n22 按钮_擂鼓 (524,678) 114×54 ⇒ 中心 (581,705) ⇒ (221, −65)
-        { p: 'DrumBtn', x: 221, y: -65, w: 114, h: 54 },
-        { p: 'DrumBtn/Label', x: 0, y: 1, w: 114, h: 66 },
-        // n5 按钮_挑战 (397,1055) 224×79 ⇒ 中心 (509,1094.5) ⇒ (149, −454.5)
-        { p: 'ChallengeBtn', x: 149, y: -454.5, w: 224, h: 79 },
-        { p: 'ChallengeBtn/Label', x: 0, y: 1, w: 224, h: 66 },
-        // n4 按钮_扫荡 (112,1056) 224×79 ⇒ 中心 (224,1095.5) ⇒ (−136, −455.5)
-        { p: 'SweepBtn', x: -136, y: -455.5, w: 224, h: 79 },
-        { p: 'SweepBtn/Label', x: 0, y: 1, w: 224, h: 66 },
-        // n25 lab_monster (229,69) 250×46 ⇒ 中心 (354,92) ⇒ (−6, 548)
-        { p: 'MonsterLabel', x: -6, y: 548, w: 250, h: 46 },
-        // n27 lab_endtime (163,139) 360×36 ⇒ 中心 (343,157) ⇒ (−17, 483)
-        { p: 'EndTimeLabel', x: -17, y: 483, w: 360, h: 36 },
-        // n44 组件_公用_红点 (73,196) 30×30 ⇒ 中心 (88,211) ⇒ (−272, 429)；嵌套实例壳 ⇒ 不查尺寸
-        { p: 'RewardRedDot', x: -272, y: 429 },
-        // n52 btn_rank (29,302) 90×100 ⇒ 中心 (74,352) ⇒ (−286, 288)
-        { p: 'RankBtn', x: -286, y: 288, w: 90, h: 100 },
-        // n53 btn_reward (29,200) 90×100 ⇒ 中心 (74,250) ⇒ (−286, 390)
-        { p: 'RewardBtn', x: -286, y: 390, w: 90, h: 100 },
-        // n54 diban_BG (0,1160) 720×120 ⇒ 中心 (360,1220) ⇒ (0, −580)
-        { p: 'BottomBg', x: 0, y: -580, w: 720, h: 120 },
-        // 按钮_返回 (0,1164) 原生 132×116 ⇒ 中心 (66,1222) ⇒ (−294, −582)
-        { p: 'BackBtn', x: -294, y: -582, w: 132, h: 116 },
+        // 全屏底色（Widget 四边拉伸，设计态 720×1280）
+        { p: 'Backdrop', x: 0, y: 0, w: 720, h: 1280 },
+        // 背景 / 标题横幅 / 怪物名
+        { p: 'Bg', x: 0, y: 268, w: 720, h: 744 },
+        { p: 'TitleBanner', x: 0, y: 554.3, w: 442.86, h: 125.71 },
+        { p: 'TitleBanner/MonsterLabel', x: 0, y: 0.5, w: 380, h: 86 },
+        // 顶部伤害条：填充左锚点、文案前缀右锚点、数值左锚点
+        { p: 'DamageGauge', x: 0, y: 455.2, w: 407.62, h: 74.29 },
+        { p: 'DamageGauge/BarFill', x: -181.9, y: -10.9, w: 266.67, h: 18.1, ax: 0, ay: 0.5 },
+        { p: 'DamageGauge/Prefix', x: 56, y: 18, w: 200, h: 28, ax: 1, ay: 0.5 },
+        { p: 'DamageGauge/Value', x: 59, y: 18, w: 130, h: 28, ax: 0, ay: 0.5 },
+        // 计时条：青色数值横向略压缩到与效果图同宽（scaleX 0.88）
+        { p: 'TimerBar', x: 0, y: 406.7, w: 234.29, h: 38.1 },
+        { p: 'TimerBar/Prefix', x: 5, y: 1, w: 110, h: 28, ax: 1, ay: 0.5 },
+        { p: 'TimerBar/Value', x: 6, y: 1, w: 110, h: 28, sx: 0.88, sy: 1, ax: 0, ay: 0.5 },
+        // 左侧两个入口（奖励 / 排行）与各自红点壳
+        { p: 'RewardBtn', x: -292.4, y: 359, w: 92.38, h: 90.48 },
+        { p: 'RewardBtn/RewardRedDot', x: 30, y: 32 },
+        { p: 'RankBtn', x: -292.4, y: 261.9, w: 92.38, h: 93.33 },
+        // 下半底板
+        { p: 'DockFrame', x: 0, y: -307.6, w: 693.3, h: 440 },
+        // 英雄共鸣卡：标题 / 帮助 / 能量条（9 格 + 最高层高亮）/ 层数 / Buff 药丸 / 剩余时间 / 擂鼓
+        { p: 'ResonanceCard', x: 0, y: -186.7, w: 628.57, h: 132.38 },
+        { p: 'ResonanceCard/Title', x: -245.7, y: 42.8, w: 130, h: 32 },
+        { p: 'ResonanceCard/HelpBtn', x: -178.1, y: 42.9, w: 32.38, h: 33.33 },
+        { p: 'ResonanceCard/EnergyBar', x: -101.9, y: -2.8, w: 380.95, h: 38.1 },
+        { p: 'ResonanceCard/EnergyBar/Cells', x: 0, y: 0, w: 380.95, h: 38.1 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell0', x: -166.19, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell1', x: -133.33, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell2', x: -99.05, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell3', x: -67.14, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell4', x: -33.81, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell5', x: -0.95, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell6', x: 33.81, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell7', x: 64.76, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Cell8', x: 97.14, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/Cells/Glow', x: -99.05, y: 0, w: 29.52, h: 26.67 },
+        { p: 'ResonanceCard/EnergyBar/LayerLabel', x: 149, y: 0, w: 80, h: 28 },
+        { p: 'ResonanceCard/BuffPill', x: -239, y: -39, w: 105.71, h: 31.43 },
+        { p: 'ResonanceCard/BuffPill/Label', x: 0, y: 0, w: 104, h: 26 },
+        { p: 'ResonanceCard/BuffTime', x: 23, y: -36, w: 150, h: 28 },
+        { p: 'ResonanceCard/BuffTime/Prefix', x: -44, y: 0, w: 44, h: 28 },
+        { p: 'ResonanceCard/BuffTime/Value', x: 21, y: 0, w: 88, h: 28 },
+        { p: 'ResonanceCard/DrumBtn', x: 199, y: -2.8, w: 185.71, h: 80.95 },
+        { p: 'ResonanceCard/DrumBtn/Icon', x: -35.7, y: -2.4, w: 45.71, h: 50.48 },
+        { p: 'ResonanceCard/DrumBtn/Label', x: 31, y: -2.4, w: 100, h: 42 },
+        // 双卡：今日个人伤害 / 今日挑战奖励
+        { p: 'PowerCard', x: -159, y: -325.7, w: 310.48, h: 134.29 },
+        { p: 'PowerCard/Title', x: 0, y: 45.5, w: 260, h: 34 },
+        { p: 'PowerCard/Icon', x: -56, y: -15.3, w: 46.1, h: 45.05 },
+        { p: 'PowerCard/Value', x: 26.5, y: -15.5, w: 160, h: 48 },
+        { p: 'RewardCard', x: 159, y: -325.7, w: 310.48, h: 134.29 },
+        { p: 'RewardCard/Title', x: 0, y: 45.5, w: 260, h: 34 },
+        { p: 'RewardCard/DailySlot0', x: -40, y: -16.2, w: 120, h: 120, sx: 0.58 },
+        { p: 'RewardCard/DailySlot0/Icon', x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
+        { p: 'RewardCard/DailySlot0/Count', x: 52, y: -26, w: 84, h: 36, ax: 1, ay: 0.5 },
+        { p: 'RewardCard/DailySlot1', x: 38.1, y: -16.2, w: 120, h: 120, sx: 0.58 },
+        { p: 'RewardCard/DailySlot1/Icon', x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
+        { p: 'RewardCard/DailySlot1/Count', x: 52, y: -26, w: 84, h: 36, ax: 1, ay: 0.5 },
+        // 挑战次数条 + 扫荡 / 挑战按钮 + 底栏 / 返回
+        { p: 'AttemptsPill', x: 141.9, y: -414.3, w: 169.52, h: 37.14 },
+        { p: 'AttemptsPill/TimesLabel', x: 0, y: 1, w: 160, h: 28 },
+        { p: 'SweepBtn', x: -139, y: -463.8, w: 244.76, h: 68.57 },
+        { p: 'SweepBtn/Label', x: 0, y: 3, w: 200, h: 42 },
+        { p: 'ChallengeBtn', x: 142.9, y: -459, w: 262.86, h: 76.19 },
+        { p: 'ChallengeBtn/Icon', x: -36.2, y: 0.9, w: 46.1, h: 45.05 },
+        { p: 'ChallengeBtn/Label', x: 18.4, y: -1.2, w: 110, h: 44 },
+        { p: 'ChallengeBtn/RedDot', x: 109, y: 24 },
+        { p: 'BottomBg', x: 0, y: -583.8, w: 720, h: 112.38 },
+        { p: 'BackBtn', x: -288.6, y: -588.6, w: 117.14, h: 86.67 },
     ], 'LeagueNorthExpedition');
 });
 
@@ -1636,7 +1648,7 @@ test('D11 两个弹窗骨架：popBg **不在画布中心**（`n4` 组只占它�
     ], 'LeagueNorthReward');
 });
 
-test('D12 Label 排版：字号 / 颜色（含 5 行黑字）/ 对齐 / 描边 / 按钮文案', () => {
+test('D12 Label 排版：字号 / 颜色 / 对齐 / 描边 / 按钮文案', () => {
     assertLabels(tabDoc, [
         { p: 'Title', text: '联盟排名', size: 30, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
     ], 'LeagueNorthTab');
@@ -1663,31 +1675,32 @@ test('D12 Label 排版：字号 / 颜色（含 5 行黑字）/ 对齐 / 描边 /
         { p: 'ClaimBtn/Label', text: '领取', size: 26, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
         { p: 'RewardSlot/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
     ], 'LeagueNorthRewardRow');
+    // 主面板（2026-12-23 效果图改版）：全部显式配色；数值类文案在 prefab 里给设计态样例。
     assertLabels(mainDoc, [
-        { p: 'MonsterLabel', text: '巫妖王*阿尔萨斯', size: 31, color: [231, 226, 196], align: 1, vAlign: 1, outline: 2 },
-        // vAlign = 上（FGUI 没写 vAlign ⇒ 默认上）
-        { p: 'EndTimeLabel', text: '活动剩余时间:08:15:38', size: 24, color: [237, 211, 122], align: 1, vAlign: 0, outline: 2 },
-        { p: 'SectionTitle', text: '战况', size: 38, color: [245, 234, 172], align: 1, vAlign: 1, outline: 4 },
-        { p: 'BuffTitle', text: '英雄共鸣', size: 30, color: [254, 238, 176], align: 1, vAlign: 1, outline: 2 },
-        // `n9` 给了 strokeColor 但**没给 strokeSize** ⇒ FGUI 默认 1
-        { p: 'DailyTitle', text: '今日挑战奖励', size: 24, color: [254, 239, 177], align: 0, vAlign: 0, outline: 1 },
-        { p: 'TimesLabel', text: '挑战次数:0/0', size: 26, color: [196, 197, 194], align: 0, vAlign: 0, outline: 2 },
-        { p: 'DrumBtn/Label', text: '擂鼓', size: 26, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        { p: 'ChallengeBtn/Label', text: '挑战', size: 38, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        { p: 'SweepBtn/Label', text: '扫荡', size: 38, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        // ⚠️ 五行属性是**黑字**：`组件_联盟_北伐中原文本` 的 title / value 都没有 color
-        //    ⇒ 吃工程默认 #000000，而它们的底板 `frame_Zhikuang04` 是浅羊皮纸（实测内部
-        //    rgb(155,137,106)，对比度约 6:1）。面板其它文本都在深色木纹上、显式米白。
-        { p: 'Attr0/Title', text: '今日联盟累计伤害', size: 24, color: [0, 0, 0], align: 0, vAlign: 1 },
-        { p: 'Attr0/Value', text: '0', size: 24, color: [0, 0, 0], align: 1, vAlign: 1 },
-        { p: 'Attr1/Title', text: '今日累计伤害', size: 24, color: [0, 0, 0], align: 0, vAlign: 1 },
-        { p: 'Attr2/Title', text: 'Buff剩余时间', size: 24, color: [0, 0, 0], align: 0, vAlign: 1 },
-        { p: 'Attr2/Value', text: '00:00:00', size: 24, color: [0, 0, 0], align: 1, vAlign: 1 },
-        { p: 'Attr3/Title', text: '叠加层数', size: 24, color: [0, 0, 0], align: 0, vAlign: 1 },
-        { p: 'Attr4/Title', text: '属性加成', size: 24, color: [0, 0, 0], align: 0, vAlign: 1 },
-        { p: 'Attr4/Value', text: '攻击+0', size: 24, color: [0, 0, 0], align: 1, vAlign: 1 },
-        { p: 'DailySlot0/Count', text: '0', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
-        { p: 'DailySlot1/Count', text: '0', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
+        { p: 'TitleBanner/MonsterLabel', text: '冰霜巨龙', size: 64, color: [215, 240, 255], align: 1, vAlign: 1, outline: 4 },
+        // 伤害条：前缀右锚点贴数值、整体居中对齐
+        { p: 'DamageGauge/Prefix', text: '今日联盟累计伤害：', size: 21, color: [255, 255, 255], align: 2, vAlign: 1 },
+        { p: 'DamageGauge/Value', text: '128.5万', size: 21, color: [255, 255, 255], align: 0, vAlign: 1 },
+        // 计时条：前缀米白，数值冰青（tick 只写 HH:MM:SS）
+        { p: 'TimerBar/Prefix', text: '剩余时间：', size: 18, color: [240, 250, 255], align: 2, vAlign: 1 },
+        { p: 'TimerBar/Value', text: '06:42:32', size: 18, color: [98, 228, 255], align: 0, vAlign: 1 },
+        // 英雄共鸣卡
+        { p: 'ResonanceCard/Title', text: '英雄共鸣', size: 24, color: [255, 255, 255], align: 1, vAlign: 1, outline: 2 },
+        { p: 'ResonanceCard/EnergyBar/LayerLabel', text: '3/10层', size: 20, color: [255, 255, 255], align: 1, vAlign: 1 },
+        { p: 'ResonanceCard/BuffPill/Label', text: '攻击+15%', size: 19, color: [255, 255, 255], align: 1, vAlign: 1 },
+        { p: 'ResonanceCard/BuffTime/Prefix', text: '剩余', size: 19, color: [45, 35, 24], align: 1, vAlign: 1 },
+        { p: 'ResonanceCard/BuffTime/Value', text: '01:25:00', size: 19, color: [45, 35, 24], align: 1, vAlign: 1 },
+        { p: 'ResonanceCard/DrumBtn/Label', text: '擂鼓', size: 30, color: [255, 246, 224], align: 1, vAlign: 1, outline: 3 },
+        // 双卡
+        { p: 'PowerCard/Title', text: '今日个人伤害', size: 22, color: [255, 255, 255], align: 1, vAlign: 1, outline: 2 },
+        { p: 'PowerCard/Value', text: '36.2万', size: 38, color: [255, 205, 64], align: 1, vAlign: 1, outline: 2 },
+        { p: 'RewardCard/Title', text: '今日挑战奖励', size: 22, color: [255, 255, 255], align: 1, vAlign: 1, outline: 2 },
+        { p: 'RewardCard/DailySlot0/Count', text: '0', size: 32, color: [255, 255, 255], align: 2, vAlign: 1, outline: 2 },
+        { p: 'RewardCard/DailySlot1/Count', text: '0', size: 32, color: [255, 255, 255], align: 2, vAlign: 1, outline: 2 },
+        // 次数条 + 双按钮
+        { p: 'AttemptsPill/TimesLabel', text: '挑战次数:2/2', size: 18, color: [236, 244, 255], align: 1, vAlign: 1 },
+        { p: 'SweepBtn/Label', text: '扫荡', size: 28, color: [246, 252, 255], align: 1, vAlign: 1, outline: 3 },
+        { p: 'ChallengeBtn/Label', text: '挑战', size: 28, color: [255, 246, 224], align: 1, vAlign: 1, outline: 3 },
     ], 'LeagueNorthExpedition');
     assertLabels(rankPopDoc, [
         { p: 'Title', text: '排名', size: 30, color: [255, 246, 196], align: 1, vAlign: 1, outline: 3 },
@@ -1740,8 +1753,8 @@ test('D13 虚拟列表装配 + 嵌套实例（页签 / 行模板 / 红点）+ Bu
     assert.deepEqual(rel(tabDoc, dotUuid), ['RedDot']);
     assert.deepEqual(
         rel(mainDoc, dotUuid).sort(),
-        ['ChallengeBtn/RedDot', 'RewardRedDot'].sort(),
-        '主面板应有两颗红点：奖励入口（老端 `btn_reward_com_rd`）+ 挑战按钮（老端 `按钮_挑战.组件_红点`）',
+        ['ChallengeBtn/RedDot', 'RewardBtn/RewardRedDot'].sort(),
+        '主面板应有两颗红点：奖励入口（RewardBtn/RewardRedDot）+ 挑战按钮（ChallengeBtn/RedDot）',
     );
     // 三个叶子组件里不该有别的嵌套实例
     assert.deepEqual(rel(rankRowDoc, dotUuid), []);
@@ -1749,7 +1762,7 @@ test('D13 虚拟列表装配 + 嵌套实例（页签 / 行模板 / 红点）+ Bu
 
     // 按钮按下态：FGUI `downEffect="scale" 0.9`（`按钮_公共_通用` 与 `按钮_公共_关闭` 都是）
     const scaleBtns: readonly (readonly [PrefabDoc, string])[] = [
-        [mainDoc, 'BackBtn'], [mainDoc, 'HelpBtn'], [mainDoc, 'DrumBtn'],
+        [mainDoc, 'BackBtn'], [mainDoc, 'ResonanceCard/HelpBtn'], [mainDoc, 'ResonanceCard/DrumBtn'],
         [mainDoc, 'ChallengeBtn'], [mainDoc, 'SweepBtn'], [mainDoc, 'RankBtn'], [mainDoc, 'RewardBtn'],
         [rewardRowDoc, 'ClaimBtn'],
         [rankPopDoc, 'CloseBtn'], [rewardPopDoc, 'CloseBtn'],
@@ -1762,29 +1775,41 @@ test('D13 虚拟列表装配 + 嵌套实例（页签 / 行模板 / 红点）+ Bu
     }
 });
 
-test('D14 `@property` 逐条：主面板 18 + 排行页 9 + 奖励页 4 + 两行各 14/8 + 页签 3', () => {
+test('D14 `@property` 逐条：主面板 21 + 排行页 9 + 奖励页 4 + 两行各 14/8 + 页签 3', () => {
     assertBinds(mainDoc, PAGE_TS, '', [
         ['backButton', 'BackBtn'],
-        ['helpButton', 'HelpBtn'],
+        ['helpButton', 'ResonanceCard/HelpBtn'],
         ['rewardButton', 'RewardBtn'],
         ['rankButton', 'RankBtn'],
-        ['rewardRedDot', 'RewardRedDot'],
-        ['drumButton', 'DrumBtn'],
+        ['rewardRedDot', 'RewardBtn/RewardRedDot'],
+        ['drumButton', 'ResonanceCard/DrumBtn'],
         ['challengeButton', 'ChallengeBtn'],
+        ['challengeRedDot', 'ChallengeBtn/RedDot'],
         ['sweepButton', 'SweepBtn'],
-        ['monsterLabel', 'MonsterLabel'],
-        ['endTimeLabel', 'EndTimeLabel'],
-        ['timesLabel', 'TimesLabel'],
-        // ⚠️ 五条属性绑的是行内的 **Value** 子节点（不是行节点本身）
-        ['attrLeaguePower', 'Attr0/Value'],
-        ['attrPower', 'Attr1/Value'],
-        ['attrTime', 'Attr2/Value'],
-        ['attrAdd', 'Attr3/Value'],
-        ['attrBuff', 'Attr4/Value'],
+        ['monsterLabel', 'TitleBanner/MonsterLabel'],
+        ['endTimeLabel', 'TimerBar/Value'],
+        ['timesLabel', 'AttemptsPill/TimesLabel'],
+        ['attrLeaguePower', 'DamageGauge/Value'],
+        ['attrPower', 'PowerCard/Value'],
+        ['attrTime', 'ResonanceCard/BuffTime/Value'],
+        ['attrAdd', 'ResonanceCard/EnergyBar/LayerLabel'],
+        ['attrBuff', 'ResonanceCard/BuffPill/Label'],
         // 物品框是 `LeagueRewardSlot.prefab` 实例 ⇒ 绑**节点**、运行时 `getComponent`
-        ['dailySlot0', 'DailySlot0'],
-        ['dailySlot1', 'DailySlot1'],
+        ['dailySlot0', 'RewardCard/DailySlot0'],
+        ['dailySlot1', 'RewardCard/DailySlot1'],
     ], 'LeagueNorthExpeditionPage');
+    // 能量格是 Node 数组（`assertBinds` 只支持单引用），逐项核 9 格 + 高亮格
+    const pageComp = mainDoc.comp('', cidOf(PAGE_TS));
+    assert.ok(pageComp, 'LeagueNorthExpedition 根节点上没挂 LeagueNorthExpeditionPage');
+    const cells = pageComp!.energyCells;
+    assert.ok(Array.isArray(cells), 'energyCells 应为 Node 数组');
+    assert.equal((cells as unknown[]).length, 9, 'energyCells 应绑定 9 个能量格');
+    (cells as unknown[]).forEach((ref, i) => {
+        assert.equal(mainDoc.refPath(ref), `${mainDoc.rootName}/ResonanceCard/EnergyBar/Cells/Cell${i}`,
+            `energyCells[${i}] 应绑到 EnergyBar/Cells/Cell${i}`);
+    });
+    assert.equal(mainDoc.refPath(pageComp!.energyGlow),
+        `${mainDoc.rootName}/ResonanceCard/EnergyBar/Cells/Glow`, 'energyGlow 应绑到 EnergyBar/Cells/Glow');
 
     assertBinds(rankPopDoc, RANK_PAGE_TS, '', [
         ['header', 'TitleBg'],
@@ -1843,10 +1868,133 @@ test('D14 `@property` 逐条：主面板 18 + 排行页 9 + 奖励页 4 + 两行
     for (const [doc, slots, tag] of [
         [rankRowDoc, ['RankFields/RewardSlot', 'RankFields/RewardSlot1'], 'LeagueNorthRankRow'],
         [rewardRowDoc, ['RewardSlot'], 'LeagueNorthRewardRow'],
-        [mainDoc, ['DailySlot0', 'DailySlot1'], 'LeagueNorthExpedition'],
+        [mainDoc, ['RewardCard/DailySlot0', 'RewardCard/DailySlot1'], 'LeagueNorthExpedition'],
     ] as const) {
         for (const slot of slots) {
             assertBinds(doc, SLOT_TS, slot, [['icon', `${slot}/Icon`], ['countLabel', `${slot}/Count`]], `${tag}/${slot}`);
         }
     }
+});
+
+test('D15 主面板适配：全屏 Widget（顶部组贴顶 / 底部组贴底 / 背景纵向拉伸，不留空）', () => {
+    const rootWidget = mainDoc.comp('', 'cc.Widget');
+    assert.ok(rootWidget, '根节点缺 Widget（全屏适配入口）');
+    assert.equal(rootWidget!._alignFlags, 45, '根 Widget 应四边拉伸到弹层可见屏');
+    for (const key of ['_left', '_right', '_top', '_bottom']) {
+        assert.equal(rootWidget![key], 0, `根 Widget ${key} 应为 0`);
+    }
+
+    // 原 15 个顶层节点全部直接挂根，各自带 Widget 跟随根拉伸；不再有 Stage/Backdrop
+    const designOrder = [
+        'Backdrop', 'Bg', 'TitleBanner', 'DamageGauge', 'TimerBar',
+        'RewardBtn', 'RankBtn', 'DockFrame', 'ResonanceCard',
+        'PowerCard', 'RewardCard', 'AttemptsPill',
+        'SweepBtn', 'ChallengeBtn', 'BottomBg', 'BackBtn',
+    ];
+    const rootKids = ((mainDoc.P('')!.node._children ?? []) as unknown[])
+        .map((ref) => mainDoc.refPath(ref)!.slice(mainDoc.rootName.length + 1));
+    assert.deepEqual(rootKids, designOrder);
+    assert.ok(!mainDoc.P('Stage'), '全屏适配不应再保留 Stage 缩放容器');
+    for (const p of designOrder) {
+        assert.ok(mainDoc.comp(p, 'cc.Widget'), `${p} 缺 cc.Widget`);
+    }
+
+    const box = (p: string) => mainDoc.P(p)!;
+    const widget = (p: string) => mainDoc.comp(p, 'cc.Widget')!;
+    const checkTop = (p: string) => {
+        const b = box(p);
+        const w = widget(p);
+        assert.equal(w._alignFlags & 1, 1, `${p} 应贴顶`);
+        assert.equal(w._alignFlags & 4, 0, `${p} 不应同时贴底`);
+        assert.ok(near(w._top, 640 - (b.y + b.h / 2), 0.02), `${p} 顶边距应等于设计态距顶 ${640 - (b.y + b.h / 2)}`);
+    };
+    const checkBottom = (p: string) => {
+        const b = box(p);
+        const w = widget(p);
+        assert.equal(w._alignFlags & 4, 4, `${p} 应贴底`);
+        assert.equal(w._alignFlags & 1, 0, `${p} 不应同时贴顶`);
+        assert.ok(near(w._bottom, 640 + (b.y - b.h / 2), 0.02), `${p} 底边距应等于设计态距底 ${640 + (b.y - b.h / 2)}`);
+    };
+
+    // 顶部组：标题 / 伤害条 / 计时条贴顶居中；奖励 / 排行贴顶贴左
+    for (const p of ['TitleBanner', 'DamageGauge', 'TimerBar']) {
+        checkTop(p);
+        const w = widget(p);
+        assert.equal(w._alignFlags, 17, `${p} 应为 TOP|CENTER`);
+        assert.ok(near(w._horizontalCenter, 0, 0.02), `${p} 水平居中`);
+    }
+    for (const p of ['RewardBtn', 'RankBtn']) {
+        checkTop(p);
+        const b = box(p);
+        const w = widget(p);
+        assert.equal(w._alignFlags, 9, `${p} 应为 TOP|LEFT`);
+        assert.ok(near(w._left, 360 + b.x - b.w / 2, 0.02), `${p} 左边距应保持设计位置`);
+    }
+
+    // 底部组：DockFrame / 卡片 / 次数条 / 按钮贴底居中，BackBtn 贴底贴左
+    for (const p of ['DockFrame', 'ResonanceCard', 'PowerCard', 'RewardCard', 'AttemptsPill', 'SweepBtn', 'ChallengeBtn']) {
+        checkBottom(p);
+        const b = box(p);
+        const w = widget(p);
+        assert.equal(w._alignFlags, 20, `${p} 应为 BOTTOM|CENTER`);
+        assert.ok(near(w._horizontalCenter, b.x, 0.02), `${p} 水平偏移应保持设计位置 ${b.x}`);
+    }
+    checkBottom('BackBtn');
+    assert.equal(widget('BackBtn')._alignFlags, 12, 'BackBtn 应为 BOTTOM|LEFT');
+    assert.ok(near(widget('BackBtn')._left, 360 + box('BackBtn').x - box('BackBtn').w / 2, 0.02));
+
+    // 全屏底色：四边拉伸铺满整屏，填 DockFrame 两侧与底栏底色
+    const backdropW = widget('Backdrop');
+    assert.equal(backdropW._alignFlags, 45, 'Backdrop 应四边拉伸');
+    for (const key of ['_left', '_right', '_top', '_bottom']) {
+        assert.equal(backdropW[key], 0, `Backdrop ${key} 应为 0`);
+    }
+    // 背景：左/右/顶/底四边拉伸；设计态底边距 536（744 高），长屏只向下拉长到 DockFrame 后，不露空
+    const bgW = widget('Bg');
+    assert.equal(bgW._alignFlags, 45, 'Bg 应四边拉伸');
+    assert.deepEqual([bgW._left, bgW._right, bgW._top, bgW._bottom], [0, 0, 0, 536]);
+    // 底栏：左右贴边贴底，高 112.38
+    const footerW = widget('BottomBg');
+    assert.equal(footerW._alignFlags, 44, 'BottomBg 应 BOTTOM|LEFT|RIGHT');
+    assert.ok(near(footerW._bottom, 0, 0.02), 'BottomBg 应贴屏底');
+    assert.equal(footerW._left, 0);
+    assert.equal(footerW._right, 0);
+
+    // 任意可见高度（720 宽 fit width）：从屏顶到屏底每一段都被 Bg / DockFrame / BottomBg 覆盖，且顶部组与底部组不重叠
+    const topGroupBottomFromTop = Math.max(
+        ...['TitleBanner', 'DamageGauge', 'TimerBar', 'RewardBtn', 'RankBtn'].map((p) => {
+            const b = box(p);
+            return 640 - (b.y + b.h / 2) + b.h;
+        }),
+    );
+    for (const viewH of [1280, 1515.69, 1559.04, 1600]) {
+        const designRoot = 1280;
+        // Widget 对齐后的纵向世界（以屏顶为 0 向下，单位 design）
+        const bgTop = 0;
+        const bgBottom = viewH - 536; // top 0, bottom 536
+        const dockTop = viewH - (112.4 + 440);
+        const dockBottom = viewH - 112.4;
+        const footerTop = viewH - 112.39;
+        const footerBottom = viewH;
+        assert.equal(viewH - designRoot >= 0, true);
+        assert.ok(bgTop <= 0.001, 'Bg 必须贴住屏顶');
+        assert.ok(bgBottom >= dockTop - 0.02, `H=${viewH}: Bg 底边 ${bgBottom} 应伸到 DockFrame 顶 ${dockTop} 之后，不能留横向空带`);
+        assert.ok(dockBottom >= footerTop - 0.02, `H=${viewH}: DockFrame 与 BottomBg 之间不能留空`);
+        assert.ok(footerBottom >= viewH - 0.02, 'BottomBg 必须贴住屏底');
+        // 顶部组（最大底边）不能撞到底部 DockFrame
+        assert.ok(topGroupBottomFromTop < dockTop, `H=${viewH}: 顶部组底边 ${topGroupBottomFromTop} 与 Dock 顶 ${dockTop} 不应重叠`);
+        // 1280 设计屏时各节点位置/尺寸保持效果图原样（Widget 边距由设计态盒反推）
+        if (viewH === 1280) {
+            assert.ok(near(bgBottom, 744, 0.02), '设计屏 Bg 应保持 720×744');
+        }
+    }
+
+    // 页面不再做脚本缩放/安全区换算，也不存在 stage 属性；全屏交给 prefab Widget
+    const page = mainDoc.comp('', cidOf(PAGE_TS))!;
+    assert.ok(page, '根节点缺 LeagueNorthExpeditionPage');
+    assert.ok(!('stage' in page!), '全屏 Widget 方案不需要 stage 绑定');
+    assert.deepEqual(page.contentNodes, [], 'contentNodes 应为空：全屏弹层不靠点空白关闭');
+    const code = readFileSync(PAGE_TS, 'utf8');
+    assert.ok(!code.includes('applyStageLayout') && !code.includes('SIZE_CHANGED'),
+        '页面不应再保留 Stage 缩放适配逻辑');
 });

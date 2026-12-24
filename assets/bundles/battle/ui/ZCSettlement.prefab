@@ -6038,6 +6038,8 @@
       "__id__": 242
     },
     "key": "BattleResult/BtnOk",
+    "hideHand": true,
+    "hideRing": true,
     "_id": ""
   },
   {

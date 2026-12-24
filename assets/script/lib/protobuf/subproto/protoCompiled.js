@@ -111254,6 +111254,268 @@ $root.com = (function() {
                     return CmdSlgCampBattleResultInfo;
                 })();
 
+                cmd.CmdSlgBaseBattleResultInfo = (function() {
+
+                    /**
+                     * Properties of a CmdSlgBaseBattleResultInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdSlgBaseBattleResultInfo
+                     * @property {number} win CmdSlgBaseBattleResultInfo win
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdGoods>|null} [cmdGoods] CmdSlgBaseBattleResultInfo cmdGoods
+                     */
+
+                    /**
+                     * Constructs a new CmdSlgBaseBattleResultInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdSlgBaseBattleResultInfo.
+                     * @implements ICmdSlgBaseBattleResultInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdSlgBaseBattleResultInfo=} [properties] Properties to set
+                     */
+                    function CmdSlgBaseBattleResultInfo(properties) {
+                        this.cmdGoods = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdSlgBaseBattleResultInfo win.
+                     * @member {number} win
+                     * @memberof com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo
+                     * @instance
+                     */
+                    CmdSlgBaseBattleResultInfo.prototype.win = 0;
+
+                    /**
+                     * CmdSlgBaseBattleResultInfo cmdGoods.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdGoods>} cmdGoods
+                     * @memberof com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo
+                     * @instance
+                     */
+                    CmdSlgBaseBattleResultInfo.prototype.cmdGoods = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdSlgBaseBattleResultInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdSlgBaseBattleResultInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo} CmdSlgBaseBattleResultInfo instance
+                     */
+                    CmdSlgBaseBattleResultInfo.create = function create(properties) {
+                        return new CmdSlgBaseBattleResultInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdSlgBaseBattleResultInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo} message CmdSlgBaseBattleResultInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdSlgBaseBattleResultInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.win);
+                        if (message.cmdGoods != null && message.cmdGoods.length)
+                            for (var i = 0; i < message.cmdGoods.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdGoods.encode(message.cmdGoods[i], writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdSlgBaseBattleResultInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo} CmdSlgBaseBattleResultInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdSlgBaseBattleResultInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.win = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    if (!(message.cmdGoods && message.cmdGoods.length))
+                                        message.cmdGoods = [];
+                                    message.cmdGoods.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("win"))
+                            throw $util.ProtocolError("missing required 'win'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdSlgBaseBattleResultInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdSlgBaseBattleResultInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo";
+                    };
+
+                    return CmdSlgBaseBattleResultInfo;
+                })();
+
+                cmd.CmdBaseBattleResultInfo = (function() {
+
+                    /**
+                     * Properties of a CmdBaseBattleResultInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdBaseBattleResultInfo
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdGoods>|null} [cmdGoods] CmdBaseBattleResultInfo cmdGoods
+                     */
+
+                    /**
+                     * Constructs a new CmdBaseBattleResultInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdBaseBattleResultInfo.
+                     * @implements ICmdBaseBattleResultInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdBaseBattleResultInfo=} [properties] Properties to set
+                     */
+                    function CmdBaseBattleResultInfo(properties) {
+                        this.cmdGoods = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdBaseBattleResultInfo cmdGoods.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdGoods>} cmdGoods
+                     * @memberof com.xkhy.tafang.cmd.CmdBaseBattleResultInfo
+                     * @instance
+                     */
+                    CmdBaseBattleResultInfo.prototype.cmdGoods = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdBaseBattleResultInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdBaseBattleResultInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdBaseBattleResultInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdBaseBattleResultInfo} CmdBaseBattleResultInfo instance
+                     */
+                    CmdBaseBattleResultInfo.create = function create(properties) {
+                        return new CmdBaseBattleResultInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdBaseBattleResultInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdBaseBattleResultInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdBaseBattleResultInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdBaseBattleResultInfo} message CmdBaseBattleResultInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdBaseBattleResultInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.cmdGoods != null && message.cmdGoods.length)
+                            for (var i = 0; i < message.cmdGoods.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdGoods.encode(message.cmdGoods[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdBaseBattleResultInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdBaseBattleResultInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdBaseBattleResultInfo} CmdBaseBattleResultInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdBaseBattleResultInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdBaseBattleResultInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.cmdGoods && message.cmdGoods.length))
+                                        message.cmdGoods = [];
+                                    message.cmdGoods.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdBaseBattleResultInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdBaseBattleResultInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdBaseBattleResultInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdBaseBattleResultInfo";
+                    };
+
+                    return CmdBaseBattleResultInfo;
+                })();
+
                 cmd.CmdBattleFrameInfo = (function() {
 
                     /**
@@ -134246,6 +134508,489 @@ $root.com = (function() {
                     return CmdAutoJoinBroMsg;
                 })();
 
+                cmd.CmdItemBattleInfo = (function() {
+
+                    /**
+                     * Properties of a CmdItemBattleInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdItemBattleInfo
+                     * @property {number} type CmdItemBattleInfo type
+                     * @property {number} level CmdItemBattleInfo level
+                     */
+
+                    /**
+                     * Constructs a new CmdItemBattleInfo.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdItemBattleInfo.
+                     * @implements ICmdItemBattleInfo
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleInfo=} [properties] Properties to set
+                     */
+                    function CmdItemBattleInfo(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdItemBattleInfo type.
+                     * @member {number} type
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfo
+                     * @instance
+                     */
+                    CmdItemBattleInfo.prototype.type = 0;
+
+                    /**
+                     * CmdItemBattleInfo level.
+                     * @member {number} level
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfo
+                     * @instance
+                     */
+                    CmdItemBattleInfo.prototype.level = 0;
+
+                    /**
+                     * Creates a new CmdItemBattleInfo instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleInfo=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleInfo} CmdItemBattleInfo instance
+                     */
+                    CmdItemBattleInfo.create = function create(properties) {
+                        return new CmdItemBattleInfo(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdItemBattleInfo message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdItemBattleInfo.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfo
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdItemBattleInfo} message CmdItemBattleInfo message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdItemBattleInfo.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        writer.uint32(/* id 1, wireType 0 =*/8).uint32(message.type);
+                        writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.level);
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdItemBattleInfo message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfo
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleInfo} CmdItemBattleInfo
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdItemBattleInfo.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleInfo();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.type = reader.uint32();
+                                    break;
+                                }
+                            case 2: {
+                                    message.level = reader.uint32();
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("type"))
+                            throw $util.ProtocolError("missing required 'type'", { instance: message });
+                        if (!message.hasOwnProperty("level"))
+                            throw $util.ProtocolError("missing required 'level'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdItemBattleInfo
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfo
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdItemBattleInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleInfo";
+                    };
+
+                    return CmdItemBattleInfo;
+                })();
+
+                cmd.CmdItemBattleInfoReqMsg = (function() {
+
+                    /**
+                     * Properties of a CmdItemBattleInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdItemBattleInfoReqMsg
+                     */
+
+                    /**
+                     * Constructs a new CmdItemBattleInfoReqMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdItemBattleInfoReqMsg.
+                     * @implements ICmdItemBattleInfoReqMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleInfoReqMsg=} [properties] Properties to set
+                     */
+                    function CmdItemBattleInfoReqMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * Creates a new CmdItemBattleInfoReqMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleInfoReqMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg} CmdItemBattleInfoReqMsg instance
+                     */
+                    CmdItemBattleInfoReqMsg.create = function create(properties) {
+                        return new CmdItemBattleInfoReqMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdItemBattleInfoReqMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg} message CmdItemBattleInfoReqMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdItemBattleInfoReqMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdItemBattleInfoReqMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg} CmdItemBattleInfoReqMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdItemBattleInfoReqMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdItemBattleInfoReqMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdItemBattleInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg";
+                    };
+
+                    return CmdItemBattleInfoReqMsg;
+                })();
+
+                cmd.CmdItemBattleInfoRspMsg = (function() {
+
+                    /**
+                     * Properties of a CmdItemBattleInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdItemBattleInfoRspMsg
+                     * @property {Array.<com.xkhy.tafang.cmd.CmdItemBattleInfo>|null} [items] CmdItemBattleInfoRspMsg items
+                     */
+
+                    /**
+                     * Constructs a new CmdItemBattleInfoRspMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdItemBattleInfoRspMsg.
+                     * @implements ICmdItemBattleInfoRspMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleInfoRspMsg=} [properties] Properties to set
+                     */
+                    function CmdItemBattleInfoRspMsg(properties) {
+                        this.items = [];
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdItemBattleInfoRspMsg items.
+                     * @member {Array.<com.xkhy.tafang.cmd.CmdItemBattleInfo>} items
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg
+                     * @instance
+                     */
+                    CmdItemBattleInfoRspMsg.prototype.items = $util.emptyArray;
+
+                    /**
+                     * Creates a new CmdItemBattleInfoRspMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleInfoRspMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg} CmdItemBattleInfoRspMsg instance
+                     */
+                    CmdItemBattleInfoRspMsg.create = function create(properties) {
+                        return new CmdItemBattleInfoRspMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdItemBattleInfoRspMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg} message CmdItemBattleInfoRspMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdItemBattleInfoRspMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        if (message.items != null && message.items.length)
+                            for (var i = 0; i < message.items.length; ++i)
+                                $root.com.xkhy.tafang.cmd.CmdItemBattleInfo.encode(message.items[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdItemBattleInfoRspMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg} CmdItemBattleInfoRspMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdItemBattleInfoRspMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    if (!(message.items && message.items.length))
+                                        message.items = [];
+                                    message.items.push($root.com.xkhy.tafang.cmd.CmdItemBattleInfo.decode(reader, reader.uint32(), undefined, long + 1));
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdItemBattleInfoRspMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdItemBattleInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg";
+                    };
+
+                    return CmdItemBattleInfoRspMsg;
+                })();
+
+                cmd.CmdItemBattleSyncBroMsg = (function() {
+
+                    /**
+                     * Properties of a CmdItemBattleSyncBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @interface ICmdItemBattleSyncBroMsg
+                     * @property {com.xkhy.tafang.cmd.CmdItemBattleInfo} info CmdItemBattleSyncBroMsg info
+                     */
+
+                    /**
+                     * Constructs a new CmdItemBattleSyncBroMsg.
+                     * @memberof com.xkhy.tafang.cmd
+                     * @classdesc Represents a CmdItemBattleSyncBroMsg.
+                     * @implements ICmdItemBattleSyncBroMsg
+                     * @constructor
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleSyncBroMsg=} [properties] Properties to set
+                     */
+                    function CmdItemBattleSyncBroMsg(properties) {
+                        if (properties)
+                            for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                                if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                                    this[keys[i]] = properties[keys[i]];
+                    }
+
+                    /**
+                     * CmdItemBattleSyncBroMsg info.
+                     * @member {com.xkhy.tafang.cmd.CmdItemBattleInfo} info
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg
+                     * @instance
+                     */
+                    CmdItemBattleSyncBroMsg.prototype.info = null;
+
+                    /**
+                     * Creates a new CmdItemBattleSyncBroMsg instance using the specified properties.
+                     * @function create
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.ICmdItemBattleSyncBroMsg=} [properties] Properties to set
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg} CmdItemBattleSyncBroMsg instance
+                     */
+                    CmdItemBattleSyncBroMsg.create = function create(properties) {
+                        return new CmdItemBattleSyncBroMsg(properties);
+                    };
+
+                    /**
+                     * Encodes the specified CmdItemBattleSyncBroMsg message. Does not implicitly {@link com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg.verify|verify} messages.
+                     * @function encode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg
+                     * @static
+                     * @param {com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg} message CmdItemBattleSyncBroMsg message or plain object to encode
+                     * @param {$protobuf.Writer} [writer] Writer to encode to
+                     * @returns {$protobuf.Writer} Writer
+                     */
+                    CmdItemBattleSyncBroMsg.encode = function encode(message, writer, q) {
+                        if (!writer)
+                            writer = $Writer.create();
+                        if (q === undefined)
+                            q = 0;
+                        if (q > $util.recursionLimit)
+                            throw Error("max depth exceeded");
+                        $root.com.xkhy.tafang.cmd.CmdItemBattleInfo.encode(message.info, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+                        return writer;
+                    };
+
+                    /**
+                     * Decodes a CmdItemBattleSyncBroMsg message from the specified reader or buffer.
+                     * @function decode
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg
+                     * @static
+                     * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+                     * @param {number} [length] Message length if known beforehand
+                     * @returns {com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg} CmdItemBattleSyncBroMsg
+                     * @throws {Error} If the payload is not a reader or valid buffer
+                     * @throws {$protobuf.util.ProtocolError} If required fields are missing
+                     */
+                    CmdItemBattleSyncBroMsg.decode = function decode(reader, length, error, long) {
+                        if (!(reader instanceof $Reader))
+                            reader = $Reader.create(reader);
+                        if (long === undefined)
+                            long = 0;
+                        if (long > $Reader.recursionLimit)
+                            throw Error("maximum nesting depth exceeded");
+                        var end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg();
+                        while (reader.pos < end) {
+                            var tag = reader.uint32();
+                            if (tag === error)
+                                break;
+                            switch (tag >>> 3) {
+                            case 1: {
+                                    message.info = $root.com.xkhy.tafang.cmd.CmdItemBattleInfo.decode(reader, reader.uint32(), undefined, long + 1);
+                                    break;
+                                }
+                            default:
+                                reader.skipType(tag & 7, long);
+                                break;
+                            }
+                        }
+                        if (!message.hasOwnProperty("info"))
+                            throw $util.ProtocolError("missing required 'info'", { instance: message });
+                        return message;
+                    };
+
+                    /**
+                     * Gets the default type url for CmdItemBattleSyncBroMsg
+                     * @function getTypeUrl
+                     * @memberof com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg
+                     * @static
+                     * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+                     * @returns {string} The default type url
+                     */
+                    CmdItemBattleSyncBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+                        if (typeUrlPrefix === undefined) {
+                            typeUrlPrefix = "type.googleapis.com";
+                        }
+                        return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg";
+                    };
+
+                    return CmdItemBattleSyncBroMsg;
+                })();
+
                 /**
                  * MessageId enum.
                  * @name com.xkhy.tafang.cmd.MessageId
@@ -134397,6 +135142,7 @@ $root.com = (function() {
                  * @property {number} CmdHeroOpenRspMsg=1722636353 CmdHeroOpenRspMsg value
                  * @property {number} CmdHeroUnlockGetInfoRspMsg=647497073 CmdHeroUnlockGetInfoRspMsg value
                  * @property {number} CmdHeroUnlockRewardRspMsg=2024711478 CmdHeroUnlockRewardRspMsg value
+                 * @property {number} CmdItemBattleInfoRspMsg=1572442986 CmdItemBattleInfoRspMsg value
                  * @property {number} CmdItemUseRspMsg=486417821 CmdItemUseRspMsg value
                  * @property {number} CmdItemBoxUseRspMsg=522720460 CmdItemBoxUseRspMsg value
                  * @property {number} CmdItemComposRspMsg=1879302909 CmdItemComposRspMsg value
@@ -134587,6 +135333,7 @@ $root.com = (function() {
                  * @property {number} CmdFriendAgreeOneKeyBroMsg=831238063 CmdFriendAgreeOneKeyBroMsg value
                  * @property {number} CmdFriendRefuseOneKeyBroMsg=1287890183 CmdFriendRefuseOneKeyBroMsg value
                  * @property {number} CmdGranaryUpdateBroMsg=789546177 CmdGranaryUpdateBroMsg value
+                 * @property {number} CmdItemBattleSyncBroMsg=901577634 CmdItemBattleSyncBroMsg value
                  * @property {number} CmdItemRewardBroMsg=283150558 CmdItemRewardBroMsg value
                  * @property {number} CmdRefreshLimitedTimeBundleBroMsg=1678727286 CmdRefreshLimitedTimeBundleBroMsg value
                  * @property {number} CmdBuyLimitedTimeBundleBroMsg=937248641 CmdBuyLimitedTimeBundleBroMsg value
@@ -134773,6 +135520,7 @@ $root.com = (function() {
                     values[valuesById[1722636353] = "CmdHeroOpenRspMsg"] = 1722636353;
                     values[valuesById[647497073] = "CmdHeroUnlockGetInfoRspMsg"] = 647497073;
                     values[valuesById[2024711478] = "CmdHeroUnlockRewardRspMsg"] = 2024711478;
+                    values[valuesById[1572442986] = "CmdItemBattleInfoRspMsg"] = 1572442986;
                     values[valuesById[486417821] = "CmdItemUseRspMsg"] = 486417821;
                     values[valuesById[522720460] = "CmdItemBoxUseRspMsg"] = 522720460;
                     values[valuesById[1879302909] = "CmdItemComposRspMsg"] = 1879302909;
@@ -134963,6 +135711,7 @@ $root.com = (function() {
                     values[valuesById[831238063] = "CmdFriendAgreeOneKeyBroMsg"] = 831238063;
                     values[valuesById[1287890183] = "CmdFriendRefuseOneKeyBroMsg"] = 1287890183;
                     values[valuesById[789546177] = "CmdGranaryUpdateBroMsg"] = 789546177;
+                    values[valuesById[901577634] = "CmdItemBattleSyncBroMsg"] = 901577634;
                     values[valuesById[283150558] = "CmdItemRewardBroMsg"] = 283150558;
                     values[valuesById[1678727286] = "CmdRefreshLimitedTimeBundleBroMsg"] = 1678727286;
                     values[valuesById[937248641] = "CmdBuyLimitedTimeBundleBroMsg"] = 937248641;

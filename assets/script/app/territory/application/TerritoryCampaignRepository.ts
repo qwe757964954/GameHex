@@ -6,7 +6,11 @@ import {
     readTerritoryIdleRewardMaxHours,
     readTerritoryLevelAutoStart,
 } from '../model/TerritoryCampaignConfig';
-import { GAME_CONFIG_TABLE, ITEM_TABLE, LEVEL_INFO_TABLE, PVP_CARD_TABLE, PVP_SKILL_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
+import { CHAPTER_NAME_TABLE, GAME_CONFIG_TABLE, ITEM_TABLE, LEVEL_INFO_TABLE, PVP_CARD_TABLE, PVP_SKILL_TABLE, ROLE_PROPERTY_TABLE } from '../../../core/config/TableNames';
+import {
+    readChapterNameCollectRow,
+    type IChapterNameCollectRow,
+} from '../model/TerritoryChapterCollectProgress';
 import {
     lowestGradeOf,
     readTerritoryMonsterBoxGroups,
@@ -48,6 +52,7 @@ export interface ITerritoryCampaignData {
     previewRules: readonly ITerritoryPreviewRule[];
     chestRescueRules: ReadonlyMap<number, ITerritoryChestRescueRule>;
     treasureChests: readonly ITerritoryChapterChest[];
+    chapterCollect: IChapterNameCollectRow | null;
 }
 
 export function loadTerritoryCampaign(chapterId: number): Promise<ITerritoryCampaignData> {
@@ -62,7 +67,7 @@ export function loadTerritoryCampaign(chapterId: number): Promise<ITerritoryCamp
 }
 
 async function fetchTerritoryCampaign(chapterId: number): Promise<ITerritoryCampaignData> {
-    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, pvpSkills, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues, firstPassRewards] = await Promise.all([
+    const [levels, monsters, teams, cards, defenceWaves, items, roleProperties, pvpSkills, gameConfig, monsterBoxes, itemBoxPros, previews, chestRescues, treasureBoxes, treasureQueues, firstPassRewards, chapterNames] = await Promise.all([
         RefUtil.instance.getRefAllAsync(LEVEL_INFO_TABLE),
         RefUtil.instance.getRefAllAsync('monsterCard'),
         RefUtil.instance.getRefAllAsync('npcTeam'),
@@ -80,6 +85,7 @@ async function fetchTerritoryCampaign(chapterId: number): Promise<ITerritoryCamp
         RefUtil.instance.getRefAllAsync(TREASURE_BOX_QUEUE_TABLE).catch(() => []),
         // 同上：缺首通奖励展示表只让关卡空格不显示奖励图标，不阻断整章加载。
         RefUtil.instance.getRefAllAsync('levelFirstPassReward').catch(() => []),
+        RefUtil.instance.getRefAllAsync(CHAPTER_NAME_TABLE).catch(() => []),
     ]);
     const monsterBoxGroups = readTerritoryMonsterBoxGroups(monsterBoxes);
     return {
@@ -92,6 +98,7 @@ async function fetchTerritoryCampaign(chapterId: number): Promise<ITerritoryCamp
         previewRules: readTerritoryPreviewRules(previews),
         chestRescueRules: readTerritoryChestRescueRules(chestRescues),
         treasureChests: readTerritoryChapterChests(treasureBoxes, treasureQueues, chapterId),
+        chapterCollect: readChapterNameCollectRow(chapterNames, chapterId),
     };
 }
 

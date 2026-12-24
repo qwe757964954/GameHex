@@ -15,7 +15,7 @@
     │   ├─ Pedestal              (90,315)  540×283 stage_pedestal（光环中心 y≈419）
     │   ├─ HeroSpine             (center)  382×326 sp.Skeleton scale=0.25（脚底落在光环中心 y≈496）
     │   ├─ SkillWidget           (0,466)   148×136 widget_skill_frame + icon_skill_fist + 播放角标 + 技能名
-    │   ├─ MainButton            (232,636) 256×74  btn_green_base / btn_yellow_base + icon_check + 文案
+    │   ├─ MainButton            (232,636) 256×74  btn_green_base / btn_yellow_base + check_green + 文案
     │   ├─ SkinPanel             (0,740)   720×424 bg_bottom_panel 9-slice（底边贴底栏上沿）
     │   │   └─ CardList          (32,778)  656×302 Layout 横向 3 列，间距 22
     │   │       └─ CardTemplate 204×302    RoleSkinCard（品质底/名称/星级/缩略图/锁/底部状态/选中框）
@@ -43,6 +43,7 @@ CARD_META = os.path.join(ROOT, 'assets/script/app/role/RoleSkinCard.ts.meta')
 ART_DIR = os.path.join(ROOT, 'assets/bundles/main-pages/image/roleSkin')
 TABBAR_DIR = os.path.join(ROOT, 'assets/bundles/main-pages/image/tabbar')
 BACK_FRAME_META = os.path.join(ROOT, 'assets/resources/image/common/ui/button/btn_back.png.meta')
+CHECK_FRAME_META = os.path.join(ROOT, 'assets/resources/image/common/ui/icon/check_green.png.meta')
 
 UI_2D_LAYER = 33554432
 ROOT_SIZE = (720, 1280)
@@ -320,6 +321,7 @@ def build() -> list:
 
     art = lambda name: sprite_frame_uuid(os.path.join(ART_DIR, f'{name}.png.meta'))
     tab = lambda name: sprite_frame_uuid(os.path.join(TABBAR_DIR, f'{name}.png.meta'))
+    check_frame = sprite_frame_uuid(CHECK_FRAME_META)
 
     # ---- 0 asset header ----
     add({
@@ -472,7 +474,7 @@ def build() -> list:
 
     equip_check_node = make_node('equip:check', 'CheckIcon', equip, (-54, 1))
     uitransform(equip_check_node, 'equip:check:uitransform', (44, 44))
-    sprite(equip_check_node, 'equip:check:sprite', art('icon_check'))
+    sprite(equip_check_node, 'equip:check:sprite', check_frame)
     attach(equip, equip_check_node)
 
     equip_text_node = make_node('equip:text', 'Action', equip, (22, 1))
@@ -544,7 +546,7 @@ def build() -> list:
 
     status_check = make_node('card:statusCheck', 'CheckIcon', status_group, (-36, 0))
     uitransform(status_check, 'card:statusCheck:uitransform', (28, 28))
-    sprite(status_check, 'card:statusCheck:sprite', art('icon_check'))
+    sprite(status_check, 'card:statusCheck:sprite', check_frame)
     attach(status_group, status_check)
 
     status_node = make_node('card:status', 'StatusLabel', status_group, (15, 0))

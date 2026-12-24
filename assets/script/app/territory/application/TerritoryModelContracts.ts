@@ -20,6 +20,7 @@ import type {
     TerritoryWallet,
 } from '../model/TerritorySaveStore';
 import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
+import type { IChapterNameCollectRow } from '../model/TerritoryChapterCollectProgress';
 import type { TerritoryCellFetchResult, TerritoryStartBattleResult } from './TerritoryCellRepository';
 import { TerritoryModelOutput } from './TerritoryEvents';
 import type { ITerritoryBattleArt } from './TerritoryPageAssets';
@@ -39,6 +40,7 @@ export interface ITerritoryChapterBundle {
         readonly previewRules?: readonly ITerritoryPreviewRule[];
         readonly chestRescueRules?: ReadonlyMap<number, ITerritoryChestRescueRule>;
         readonly treasureChests?: readonly ITerritoryChapterChest[];
+        readonly chapterCollect?: IChapterNameCollectRow | null;
     };
     readonly art: ITerritoryBattleArt;
 }
@@ -139,6 +141,8 @@ export interface ITerritoryNavigateBattlePayload {
 
 export interface ITerritoryShowTipPayload {
     readonly text: string;
+    /** 资源不足提示：对应的顶栏资源栏 key（如银币 `gold`），供 HUD 让那一格闪红跳动。 */
+    readonly shortageKey?: string;
 }
 
 export interface ITerritoryShowRewardsPayload {
@@ -264,6 +268,8 @@ export interface ITerritoryViewState {
     readonly chapterCleared: boolean;
     readonly chapterClearPending: boolean;
     readonly mainRoadCells?: ReadonlySet<number>;
+    readonly chapterCollect?: IChapterNameCollectRow | null;
+    readonly chapterCollectClaimedIndexes?: readonly number[];
     readonly hud: ITerritoryHudRender | null;
     readonly detail: ITerritoryDetailState;
 }
@@ -275,4 +281,5 @@ export type TerritoryModelOutputEvent =
     | { readonly kind: TerritoryModelOutput.Rewards; readonly payload: ITerritoryShowRewardsPayload }
     | { readonly kind: TerritoryModelOutput.Busy; readonly payload: ITerritorySetBusyPayload }
     | { readonly kind: TerritoryModelOutput.ChapterSwitch; readonly fromChapterId: number; readonly toChapterId: number }
-    | { readonly kind: TerritoryModelOutput.FocusCell; readonly cellId: number; readonly notice?: boolean };
+    | { readonly kind: TerritoryModelOutput.FocusCell; readonly cellId: number; readonly notice?: boolean }
+    | { readonly kind: TerritoryModelOutput.CellsPassed; readonly chapterId: number; readonly cellIds: readonly number[] };

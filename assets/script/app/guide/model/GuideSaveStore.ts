@@ -1,5 +1,5 @@
 import { GuideProgress, type GuideDialogProgress, type GuideProgressData } from './GuideProgress';
-import { GUIDE_STEP_END, isGuideEventStep, type GuideStep } from './GuideStepConfig';
+import { GUIDE_STEP_END, resolveGuideMainChain, type GuideStep } from './GuideStepConfig';
 
 export const GUIDE_SAVE_VERSION = 1;
 
@@ -174,16 +174,20 @@ export function remoteCursorToData(
     steps: readonly GuideStep[],
 ): GuideProgressData | null {
     if (!cursor || (cursor.step1 === 0 && cursor.step2 === 0)) return null;
+    let mainChain: readonly GuideStep[];
+    try {
+        mainChain = resolveGuideMainChain(steps);
+    } catch {
+        return null;
+    }
     const stepId = `${cursor.step1}-${cursor.step2}`;
-    const index = steps.findIndex((step) => step.stepId === stepId);
+    const index = mainChain.findIndex((step) => step.stepId === stepId);
     if (index < 0) return null;
 
-    const next = steps[index].nextStep;
-    if (next !== GUIDE_STEP_END && !steps.some((step) => step.stepId === next)) return null;
-
+    const next = mainChain[index].nextStep;
     return {
         currentStepId: next === GUIDE_STEP_END ? '' : next,
-        completedSteps: steps.slice(0, index + 1).filter((step) => !isGuideEventStep(step)).map((step) => step.stepId),
+        completedSteps: mainChain.slice(0, index + 1).map((step) => step.stepId),
         grantedSteps: [],
         skipped: false,
     };

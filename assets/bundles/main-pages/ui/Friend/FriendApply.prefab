@@ -194,7 +194,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "4d620537-45be-445d-bb33-bb30b7f57e03@f9941",
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -296,8 +296,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 440,
-      "height": 113
+      "width": 420,
+      "height": 122
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -333,7 +333,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "21705280-2377-41d7-b0c5-0007cfe5e4a8@f9941",
+      "__uuid__": "39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -433,7 +433,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 300,
-      "height": 56
+      "height": 54
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -464,8 +464,8 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 255,
-      "b": 255,
+      "g": 250,
+      "b": 235,
       "a": 255
     },
     "_string": "好友申请",
@@ -474,12 +474,12 @@
     "_actualFontSize": 40,
     "_fontSize": 40,
     "_fontFamily": "Arial",
-    "_lineHeight": 44,
+    "_lineHeight": 50,
     "_overflow": 2,
     "_enableWrapText": false,
     "_font": null,
     "_isSystemFontUsed": true,
-    "_spacingX": 0,
+    "_spacingX": 4,
     "_isItalic": false,
     "_isBold": true,
     "_isUnderline": false,
@@ -488,12 +488,12 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 58,
-      "g": 34,
-      "b": 18,
+      "r": 92,
+      "g": 45,
+      "b": 12,
       "a": 255
     },
-    "_outlineWidth": 3,
+    "_outlineWidth": 2,
     "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",

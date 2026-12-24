@@ -888,7 +888,7 @@
       "__uuid__": "33ef7fb0-c54b-4601-9bc4-b5b5a181ddf5@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -1246,7 +1246,7 @@
       "__uuid__": "97d9fbdc-4307-4d10-9e83-f5f2d1b79c2e@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {
@@ -2855,7 +2855,7 @@
       "__uuid__": "6bf38443-d58c-449e-ade2-ff34291df6e6@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 0,
+    "_type": 1,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {

@@ -83,8 +83,12 @@ export function requestGuideEventStep(dialogId: string): void {
 
 let eventStepPlayedQuery: ((dialogId: string) => boolean) | null = null;
 
-export function bindGuideEventPlayedQuery(query: ((dialogId: string) => boolean) | null): void {
+export function bindGuideEventPlayedQuery(query: ((dialogId: string) => boolean) | null): () => void {
     eventStepPlayedQuery = query;
+    if (!query) return () => {};
+    return () => {
+        if (eventStepPlayedQuery === query) eventStepPlayedQuery = null;
+    };
 }
 
 export function isGuideEventStepPlayed(dialogId: string): boolean {

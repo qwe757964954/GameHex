@@ -13,6 +13,10 @@ export const EQUIP_TABLE = 'equip';
 export const LEVEL_TABLE = 'level';
 
 export const LEVEL_INFO_TABLE = 'levelInfo';
+export const ITEM_BATTLE_CONFIG_TABLE = 'itemBattleConfig';
+export const NPC_TEAM_TABLE = 'npcTeam';
+export const DEFENCE_MOD_WAVE_TABLE = 'defenceModWave';
+export const MONSTER_CARD_TABLE = 'monsterCard';
 export const PVP_CARD_TABLE = 'pvpCard';
 export const PVP_BOND_TABLE = 'pvpBond';
 export const PVP_SKILL_ATTR_MODIFIER_TABLE = 'skillAttrModifier';

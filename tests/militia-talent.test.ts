@@ -21,8 +21,13 @@ import {
     talentIconKeyOf,
     talentStateOf,
 } from '../assets/script/app/role/MilitiaTable';
+import * as MilitiaTable from '../assets/script/app/role/MilitiaTable';
+import * as MilitiaTypes from '../assets/script/app/role/MilitiaTypes';
 import type { IMilitiaLevelRow } from '../assets/script/app/role/MilitiaTypes';
 import { LEAD_LEVEL_ID } from '../assets/script/app/role/MilitiaTypes';
+import { UpgradeHeroResult, type UpgradeHeroResultEvent } from '../assets/script/app/card/CardUpgradeResults';
+import { NetRequestStatus, toCount } from '../assets/script/app/net/RequestGuard';
+import { loadTsModule } from './helpers/cc-sandbox';
 
 /** 列式表（`{k, v, c:1}`）→ 行对象数组（与 `RefUtil.compressKeyRefDataFix` 同形）。 */
 function rowsOf(relPath: string): Array<Record<string, unknown>> {
@@ -163,4 +168,97 @@ test('总览：描述列表取 modifyDesc（只含有 modify 的行）', () => {
     const descs = talentDescsOf(fixture(), 3);
     assert.deepEqual(descs, ['僵尸种族：攻击+3%，生命+3%'], '只有 2 级有 modify');
     assert.deepEqual(talentDescsOf(fixture(), 1), [], '1 级还没解锁任何 modify');
+});
+
+test('仓库：天赋等级与升级走 PVP 英雄 1001（leadLevel + CmdPvpHeroUpLevelReqMsg）', async () => {
+    let heroLevel: number | null = null;
+    const loadedHeroIds: number[] = [];
+    const upgraded: Array<{ heroId: number; caller: object }> = [];
+    const applied: Array<{ heroId: number; level: number }> = [];
+    let upgradeResult: UpgradeHeroResultEvent = { kind: UpgradeHeroResult.Success, heroId: LEAD_LEVEL_ID, level: 2 };
+    const leadRows = [
+        { id: LEAD_LEVEL_ID, level: 1, costGoldCnt: 80, costItemID: 18001, costItemNum: 10, modifyDesc: '', attrList: [], icon: '图标_民兵天赋_21', modify: [] },
+        { id: LEAD_LEVEL_ID, level: 2, costGoldCnt: 85, costItemID: 18002, costItemNum: 12, modifyDesc: '僵尸种族：攻击+3%，生命+3%', attrList: [], icon: '图标_民兵天赋_7', modify: [26610107] },
+        { id: LEAD_LEVEL_ID, level: 3, costGoldCnt: 90, costItemID: 18003, costItemNum: 15, modifyDesc: '', attrList: [26610101], icon: '图标_民兵天赋_1', modify: [] },
+    ];
+    const modifierRows = rowsOf('assets/remoteRef/skillAttrModifier.json');
+    const bag = new Map<string, number>([['18001', 15], ['18002', 0]]);
+    const { exports, unresolved } = loadTsModule<{
+        militiaRepository: {
+            loadTables(): Promise<void>;
+            level(): number;
+            snapshot(): ReturnType<typeof buildMilitiaSnapshot>;
+            overview(): { attrs: string[]; descs: string[] };
+            detailOf(level: number): ReturnType<typeof talentDetailOf>;
+            requestLevelUp(caller: object, heroId?: number): Promise<NetRequestStatus>;
+        };
+    }>('assets/script/app/role/MilitiaRepository.ts', {
+        modules: {
+            '/RefUtil': {
+                RefUtil: {
+                    instance: {
+                        getRefAllAsync: async (table: string) => (table === 'leadLevel' ? leadRows : modifierRows),
+                    },
+                },
+            },
+            '/CardRepository': {
+                cardRepository: {
+                    loadHeroLevel: async (heroId: number) => {
+                        loadedHeroIds.push(heroId);
+                        return heroLevel;
+                    },
+                    getCachedHeroLevel: (heroId: number) => (heroId === LEAD_LEVEL_ID ? heroLevel : null),
+                    upgradeHero: async (heroId: number, caller: object) => {
+                        upgraded.push({ heroId, caller });
+                        return upgradeResult;
+                    },
+                    applyHeroLevel: (heroId: number, level: number) => {
+                        applied.push({ heroId, level });
+                        if (heroId === LEAD_LEVEL_ID) heroLevel = level;
+                    },
+                },
+            },
+            '/CardUpgradeResults': { UpgradeHeroResult },
+            '/ItemBag': { readItemCounts: () => bag },
+            '/CacheMgr': {
+                CacheMgr: {
+                    instance: {
+                        getTlCmdRole: () => [{ gold: 100 }],
+                        getCmdArmyLevel: () => {
+                            throw new Error('不应再读取老民兵 CmdArmyLevel');
+                        },
+                    },
+                },
+            },
+            '/RequestGuard': { NetRequestStatus, toCount },
+            '/MilitiaTable': MilitiaTable,
+            '/MilitiaTypes': MilitiaTypes,
+        },
+    });
+    assert.deepEqual(unresolved, []);
+    const repo = exports.militiaRepository;
+
+    await repo.loadTables();
+    assert.deepEqual(loadedHeroIds, [LEAD_LEVEL_ID]);
+    assert.equal(repo.level(), 1, '英雄列表未含 1001 时按 1 级起步');
+    assert.equal(repo.snapshot().redDot, 1, '1 级升 2 级材料足够时应亮红点');
+
+    const lv2Detail = repo.detailOf(2)!;
+    assert.equal(lv2Detail.activatable, true, '默认 1 级时 2 级必须可激活');
+    assert.equal(lv2Detail.itemId, 18001, '消耗道具取上一级（1 级行）配置');
+    assert.equal(lv2Detail.itemOwned, 15, '持有数按上一级 costItemID 查背包');
+    assert.equal(lv2Detail.canAfford, true);
+
+    const caller = {};
+    assert.equal(await repo.requestLevelUp(caller), NetRequestStatus.Ok);
+    assert.deepEqual(upgraded, [{ heroId: LEAD_LEVEL_ID, caller }]);
+    assert.deepEqual(applied, [{ heroId: LEAD_LEVEL_ID, level: 2 }]);
+    assert.equal(repo.level(), 2);
+    assert.deepEqual(repo.overview().descs, ['僵尸种族：攻击+3%，生命+3%']);
+
+    upgradeResult = { kind: UpgradeHeroResult.Offline };
+    assert.equal(await repo.requestLevelUp(caller), NetRequestStatus.Offline);
+    upgradeResult = { kind: UpgradeHeroResult.Failed };
+    assert.equal(await repo.requestLevelUp(caller), NetRequestStatus.Failed);
+    assert.equal(applied.length, 1, '离线或失败时不得写回缓存等级');
 });

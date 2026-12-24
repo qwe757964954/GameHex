@@ -264,29 +264,33 @@ test('常量与老客户端对齐', () => {
 // 品质框（真实 bug 的回归保护）
 // ============================================================
 
-test('qualityFrameName 把品质档线性压到 4 档，封顶 04', () => {
-    assert.equal(qualityFrameName(0), 'common_img_pzk_01');
-    assert.equal(qualityFrameName(1), 'common_img_pzk_01');
-    assert.equal(qualityFrameName(2), 'common_img_pzk_01', '最低两档共用 01');
-    assert.equal(qualityFrameName(3), 'common_img_pzk_02');
-    assert.equal(qualityFrameName(4), 'common_img_pzk_03');
-    assert.equal(qualityFrameName(5), 'common_img_pzk_04');
-    assert.equal(qualityFrameName(9), 'common_img_pzk_04', '封顶');
-    assert.equal(qualityFrameName(2.9), 'common_img_pzk_01');
+test('qualityFrameName 按品质颜色映射 7 档（灰白/绿/蓝/紫/金/红/彩）', () => {
+    assert.equal(qualityFrameName(0), 'common_img_pzk_05');
+    assert.equal(qualityFrameName(1), 'common_img_pzk_05');
+    assert.equal(qualityFrameName(2), 'common_img_pzk_03');
+    assert.equal(qualityFrameName(3), 'common_img_pzk_04');
+    assert.equal(qualityFrameName(4), 'common_img_pzk_02');
+    assert.equal(qualityFrameName(5), 'common_img_pzk_01');
+    assert.equal(qualityFrameName(6), 'common_img_pzk_06');
+    assert.equal(qualityFrameName(7), 'common_img_pzk_07');
+    assert.equal(qualityFrameName(9), 'common_img_pzk_07', '封顶');
+    assert.equal(qualityFrameName(2.9), 'common_img_pzk_03');
 });
 
-test('QUALITY_FRAME_NAMES 是 qualityFrameName 的完整值域，恰好 4 张', () => {
-    assert.equal(QUALITY_FRAME_NAMES.length, 4);
-    assert.equal(new Set(QUALITY_FRAME_NAMES).size, 4, '不能有重复 —— 重复就意味着漏了一张');
+test('QUALITY_FRAME_NAMES 是 qualityFrameName 的完整值域，恰好 7 张', () => {
+    assert.equal(QUALITY_FRAME_NAMES.length, 7);
+    assert.equal(new Set(QUALITY_FRAME_NAMES).size, 7, '不能有重复 —— 重复就意味着漏了一张');
     assert.deepEqual(
         Array.from(QUALITY_FRAME_NAMES),
-        ['common_img_pzk_01', 'common_img_pzk_02', 'common_img_pzk_03', 'common_img_pzk_04'],
+        [
+            'common_img_pzk_01', 'common_img_pzk_02', 'common_img_pzk_03', 'common_img_pzk_04',
+            'common_img_pzk_05', 'common_img_pzk_06', 'common_img_pzk_07',
+        ],
     );
 
-    //  ★ 这里是那个真实 bug 的防线：
-    //  曾经写成 `[qualityFrameName(1), qualityFrameName(2), qualityFrameName(3), qualityFrameName(4)]`，
-    //  因为品质 1 和 2 都映射到 `01`，列出来只有 `01/01/02/03` —— `pzk_04` 永远不被预加载，
-    //  高品级道具就**保留上一张框**（残影）。任何 `qualityFrameName()` 的结果都必须落在预加载集合里。
+    //  ★ 这里是「残影」真实 bug 的防线：
+    //  曾经按品质档枚举（只列 qualityFrameName(1..4)）漏掉了不被任何档命中的框，
+    //  道具就**保留上一张框**。任何 `qualityFrameName()` 的结果都必须落在预加载集合里。
     for (let quality = 0; quality <= 12; quality++) {
         assert.ok(
             QUALITY_FRAME_NAMES.includes(qualityFrameName(quality)),

@@ -58,9 +58,10 @@ export interface ILeagueRedDotLike {
     readonly discount?: boolean;
     readonly task?: boolean;
     readonly north?: boolean;
+    readonly donate?: boolean;
 }
 
 export function leagueRedDot(input: ILeagueRedDotLike | null | undefined): boolean {
     if (!input) return false;
-    return input.discount === true || input.task === true || input.north === true;
+    return input.discount === true || input.task === true || input.north === true || input.donate === true;
 }

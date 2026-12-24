@@ -7,7 +7,14 @@ import { readRefRows } from '../common/TableRead';
 import { CacheMgr } from '../cache/CacheMgr';
 import { GameNet } from '../net/GameNet';
 import { toIdString, NetRequestStatus } from '../net/RequestGuard';
-import { LEAGUE_AD_TYPE_UNION_TASK, leagueAdLimit, leagueAdPlaybackAvailable, leagueAdRest } from './LeagueAd';
+import {
+    LEAGUE_AD_TYPE_UNION_DONATE,
+    LEAGUE_AD_TYPE_UNION_TASK,
+    leagueAdLimit,
+    leagueAdPlaybackAvailable,
+    leagueAdRest,
+    leagueAdUsed,
+} from './LeagueAd';
 import {
     buildLeagueCostView,
     buildLeagueDiscountRows,
@@ -24,6 +31,7 @@ import {
     findMyUnion,
     findSelfMember,
     hasLeagueDiscountRedDot,
+    hasLeagueDonateRedDot,
     hasLeagueNorthChallengeRedDot,
     hasLeagueNorthRedDot,
     isLeagueNorthOpen,
@@ -63,6 +71,7 @@ import {
     LEAGUE_UNION_COIN_RES_ID,
     LEAGUE_UNION_CONTRI_RES_ID,
     LEAGUE_UNION_DISCOUNT_TABLE,
+    LEAGUE_UNION_GOLD_RES_ID,
     LEAGUE_UNION_LEVEL_TABLE,
     LEAGUE_UNION_OFFICIAL_TABLE,
     LEAGUE_UNION_RANK_AWARD_TABLE,
@@ -189,6 +198,8 @@ export interface ILeagueRewardResult {
 export interface ILeagueStoreSnapshot {
     readonly rows: readonly ILeagueStoreRowView[];
     readonly hasRedDot: boolean;
+    readonly silverBalance: number;
+    readonly goldBalance: number;
     readonly items: ReadonlyMap<number, ILeagueGoodsInfo>;
     readonly resources: ReadonlyMap<number, ILeagueGoodsInfo>;
 }
@@ -197,6 +208,8 @@ export interface ILeagueDonateSnapshot {
     readonly config: ILeagueP4Config;
     readonly todayDonateTimes: number;
     readonly todayDonateAdvTimes: number;
+    readonly adLimit: number;
+    readonly adRest: number;
     readonly remain: number;
     readonly remainText: string;
     readonly coinNameText: string;
@@ -286,6 +299,8 @@ export interface ILeagueEntryRedDots {
     readonly north: boolean;
 
     readonly northOpen: boolean;
+
+    readonly donate: boolean;
 }
 
 export interface ILeagueRepository {
@@ -536,16 +551,24 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const propertyOf = new Map<number, { key: string }>();
         for (const property of properties) propertyOf.set(property.resId, property);
 
+        const ownedOf = (resId: number): number => {
+            const property = propertyOf.get(resId);
+            if (!property) return 0;
+            return rolePropertyAmount(self, property.key).value;
+        };
         const views = buildLeagueStoreRowViews(rows, {
             buyTimesOf: (id) => leagueShopBuyTimesOf(goods, id),
-            ownedOf: (resId) => {
-                const property = propertyOf.get(resId);
-                if (!property) return 0;
-                return rolePropertyAmount(self, property.key).value;
-            },
+            ownedOf,
         });
         const { items, resources } = await this.loadIconTables();
-        return { rows: views, hasRedDot: hasLeagueStoreRedDot(views), items, resources };
+        return {
+            rows: views,
+            hasRedDot: hasLeagueStoreRedDot(views),
+            silverBalance: ownedOf(LEAGUE_UNION_COIN_RES_ID),
+            goldBalance: ownedOf(LEAGUE_UNION_GOLD_RES_ID),
+            items,
+            resources,
+        };
     }
 
     async buyStoreGoods(id: number, caller?: object): Promise<ILeagueRewardResult> {
@@ -563,9 +586,12 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
 
     async loadDonate(): Promise<ILeagueDonateSnapshot> {
         const config = parseLeagueP4Config(await readRows(GAME_CONFIG_TABLE));
+        const adRows = await readRows('ad');
         const roleUnion = this.readMyRoleUnionRow();
         const todayDonateTimes = countOf(roleUnion?.todayDonateTimes);
-        const todayDonateAdvTimes = countOf(roleUnion?.todayDonateAdvTimes);
+        const adLimit = leagueAdLimit(adRows, LEAGUE_AD_TYPE_UNION_DONATE);
+        const todayDonateAdvTimes = leagueAdUsed(LEAGUE_AD_TYPE_UNION_DONATE);
+        const adRest = Math.max(0, adLimit - todayDonateAdvTimes);
 
         const owned = await this.ownedResourceOf(LEAGUE_COIN_RES_ID);
 
@@ -577,6 +603,8 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
             config,
             todayDonateTimes,
             todayDonateAdvTimes,
+            adLimit,
+            adRest,
             remain,
             remainText: `${LEAGUE_TEXTS.donate.countPrefix}${remain}/${maxCount}`,
             coinNameText: `${LEAGUE_TEXTS.donate.coinPrefix}${LEAGUE_TEXTS.goodsCountSep}${config.donateGainCoin}`,
@@ -591,8 +619,14 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
     }
 
     async requestDonate(adv: boolean, caller?: object): Promise<ILeagueRewardResult> {
+        if (adv) {
+            return this.sendWithRewards<CmdRoleWatchAdvertRspMsg>(
+                (onRsp) => new RequestRoleWatchAdvert({ type: LEAGUE_AD_TYPE_UNION_DONATE }, caller, onRsp),
+                (rsp) => rsp.tlCmdGoods ?? [],
+            );
+        }
         return this.sendWithRewards<CmdUnionDonateRspMsg>(
-            (onRsp) => new RequestUnionDonate({ adv: adv === true }, caller, onRsp),
+            (onRsp) => new RequestUnionDonate({ adv: false }, caller, onRsp),
             (rsp) => {
                 if (!rsp.ret) return null;
                 const gain = this.donateGain;
@@ -652,6 +686,7 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
         const northRows = parseNorthTaskUnionRows(await readRows(LEAGUE_TASK_UNION_TABLE));
         const northConfig = parseLeagueNorthConfig(await readRows(GAME_CONFIG_TABLE));
         const northAct = parseLeagueActivity(this.readUnionActivity(LeagueACT_TYPE.NORTHERN_EXPEDITION));
+        const adRows = await readRows('ad');
 
         return {
             discount: joined
@@ -672,6 +707,11 @@ export class RuntimeLeagueRepository implements ILeagueRepository {
                     cmds,
                 ),
             northOpen: joined && isLeagueNorthOpen(new Date().getHours(), northConfig),
+            donate: joined
+                && hasLeagueDonateRedDot(
+                    leagueAdUsed(LEAGUE_AD_TYPE_UNION_DONATE),
+                    leagueAdLimit(adRows, LEAGUE_AD_TYPE_UNION_DONATE),
+                ),
         };
     }
 

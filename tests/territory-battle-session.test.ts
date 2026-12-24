@@ -88,6 +88,8 @@ function fixture(failure = false, battleReturnChapterId?: number) {
         './TerritoryChapterInfoGateway': {
             GameNetTerritoryChapterInfoGateway: class {},
         },
+        './ChapterTitleRewardGateway': { ChapterTitleRewardGateway: class {} },
+        '../../showReward/ShowRewardLauncher': { showRewardQueued() {} },
         '../model/TerritoryChapterInfo': { resolveSelectedChapter },
         './TerritorySaveStoreAdapter': {
             TerritorySaveStoreAdapter: class {},

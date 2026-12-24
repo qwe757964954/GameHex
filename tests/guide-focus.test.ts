@@ -253,5 +253,37 @@ test('弹窗焦点绑定各自的实际面板或按钮，不使用节点路径�
         const anchor = data.find(item => item.key === key);
         assert.ok(anchor, path);
         assert.equal(data[anchor.node.__id__]._name, name);
+        if (key === 'BattleResult/BtnOk') {
+            assert.equal(anchor.hideHand, true, '4-6 结算确定按钮不展示手指');
+            assert.equal(anchor.hideRing, true, '4-6 结算确定按钮同时隐藏光圈点击效果');
+        }
     }
+});
+
+test('指示动画（手指 / 光圈 / 文字提示）独立成层插在 Popup 之前，弹窗永远压在它上面', () => {
+    const view = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
+    const overlay = readFileSync('assets/script/app/guide/ui/GuideFocusOverlay.ts', 'utf8');
+    assert.match(overlay, /const INDICATOR_LAYER_NAME = 'GuideIndicatorLayer'/, '指示层节点名必须是独立常量');
+    assert.match(overlay, /const POPUP_ROOT_NAME = 'Popup'/, '弹窗容器按场景固定名 Popup 定位');
+    assert.match(overlay, /parent\.insertChild\(layer, popup\.getSiblingIndex\(\)\)/,
+        '指示层必须插在 Popup 兄弟位之前（弹窗层在它之上）');
+    assert.match(overlay, /this\.adoptIndicatorNode\(this\.host\.focusRing\)/, '光圈必须移入指示层');
+    assert.match(overlay, /this\.adoptIndicatorNode\(this\.host\.focusHand\)/, '手指必须移入指示层');
+    assert.match(overlay, /this\.adoptIndicatorNode\(this\.host\.mapHint\)/, '文字提示必须移入指示层');
+    assert.match(view, /protected onEnable\(\): void \{\s*this\.focusOverlay\?\.syncIndicatorLayerActive\(true\);/, 'onEnable 必须显示指示层');
+    assert.match(view, /protected onDisable\(\): void \{\s*this\.focusOverlay\?\.syncIndicatorLayerActive\(false\);/, 'onDisable 必须隐藏指示层');
+    assert.match(overlay, /const parent = this\.indicatorParent\(\);/, '孔点击区必须挂到 focusRing 所在层');
+    assert.match(overlay, /this\.indicatorLayer\.destroy\(\)/, '销毁时回收独立层');
+});
+
+test('焦点落在弹窗内时指示层抬到 GuideDialog 之上，普通焦点仍压在 Popup 之下', () => {
+    const view = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
+    const overlay = readFileSync('assets/script/app/guide/ui/GuideFocusOverlay.ts', 'utf8');
+    assert.match(overlay, /isPopupFocusNode\(node: Node \| null\): boolean/, '需要按焦点节点祖先识别弹窗内焦点');
+    assert.match(view, /overlay\?\.syncIndicatorLayerOrder\(overlay\.isPopupFocusNode\(focusNode\)\)/,
+        'placeFocusRing 每次定位都要同步指示层顺位');
+    assert.match(overlay, /layer\.setSiblingIndex\(this\.host\.rootNode\.getSiblingIndex\(\) \+ 1\)/,
+        '弹窗内焦点：指示层抬到 GuideDialog（含四块遮罩）之后');
+    assert.match(overlay, /layer\.setSiblingIndex\(popup\.getSiblingIndex\(\)\)/,
+        '普通焦点：指示层回到 Popup 之前，保持弹窗压住指示动画');
 });

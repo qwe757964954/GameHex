@@ -398,7 +398,8 @@ test('★★装配：序列帧不预载，地图按本章 buildingId 懒加载�
     assert.match(PAGE_ASSETS_SRC, /territorySeriesBuildingPrefabPath\(buildId\)/, '按清单查路径（别在页面里手写 69009）');
     assert.match(PAGE_ASSETS_SRC, /序列帧建筑预制体加载失败，退回静态图/, '失败必须退回静态图');
     assert.doesNotMatch(PAGE_ASSETS_SRC, /seriesPrefabs\.set\(/, '页面不再逐行预载序列帧预制体');
-    assert.match(MAIN_MAP_SRC, /seriesBuildingIdsOf\(state\.map\)/, '地图扫本章实际 buildingId');
+    assert.match(MAIN_MAP_SRC, /seriesBuildingIdsOf\(state\)/, '地图扫本章实际 buildingId');
+    assert.match(MAIN_MAP_SRC, /for \(const cell of state\.stageBuildings \?\? \[\]\) add\(cell\.buildingId\)/, '关卡展示建筑也进序列帧懒加载');
     assert.match(MAIN_MAP_SRC, /loadTerritorySeriesBuilding\(this\.assets, buildId\)/, '只加载出现的建筑');
     assert.match(MAIN_MAP_SRC, /private requestLazySeries\(buildId: number\): void/);
 });

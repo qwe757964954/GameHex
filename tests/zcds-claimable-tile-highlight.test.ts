@@ -2,14 +2,15 @@
  * 新手引导 `4-4`「点击地块抽取卡牌，占领全部地块的玩家获胜」：**全盘空地一起亮白边**。
  *
  * 需求（用户 2026-12-07 截图，2026-12-11 复述并定案）：出现这一步引导时，整个战斗地图上
- * 还没归属的空地边缘一起高亮 —— 白色边缘发光 2~3px 的呼吸闪烁，整个引导对话期间循环播放，
- * 对话关掉（`4-4 → 4-5`）同步收。
+ * 还没归属的空地边缘一起高亮 —— 白色边缘发光呼吸闪烁，整个引导对话期间循环播放，
+ * 对话关掉（`4-4 → 4-5`）同步收。2026-12-23 加强：峰值更亮、线宽 +2px，且呼吸改写到笔画
+ * 颜色（Graphics 不认 UIOpacity，之前只有满亮没有亮灭）。
  *
  * 三个层次各锁一遍：
- * - 曲线（`zcClaimableTileHighlightAlpha`）：`1 ↔ 0.35`、周期 1.2s、进场最亮、非法值 0；
+ * - 曲线（`zcClaimableTileHighlightAlpha`）：`1 ↔ 0.2`、周期 1.2s、进场最亮、非法值 0；
  * - 集合（`zcIsClaimableTile`）：只按归属判「空地」，**不认** `canDevelop`；
- *   集合没变不重画几何；
- * - 通道（`setClaimableTileHighlight`）：画布挂棋盘最上层、呼吸只改 `UIOpacity`、关掉即收。
+ *   集合与亮度都没变不重画；
+ * - 通道（`setClaimableTileHighlight`）：画布挂棋盘最上层、呼吸改笔画 alpha、关掉即收。
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -23,14 +24,15 @@ import {
     ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA,
 } from '../assets/script/app/zcds/view/ZCGameViewUtil';
 
-test('★曲线：1 ↔ 0.35 呼吸，1.2s 一个来回，进场即最亮', () => {
+test('★曲线：1 ↔ 0.2 呼吸，1.2s 一个来回，进场即最亮', () => {
     assert.equal(zcClaimableTileHighlightAlpha(0), 1, '进场第一拍就是最亮（cos 相位）');
     const dip = zcClaimableTileHighlightAlpha(ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS * 0.5);
     assert.ok(Math.abs(dip - ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA) < 1e-9, `谷值 = 下限，实际 ${dip}`);
     assert.ok(Math.abs(zcClaimableTileHighlightAlpha(ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS) - 1) < 1e-9,
         '一个整周期回到最亮');
-    // 下限不能太低：白边只有 2~3px，退到金矿提示的 0.15 会整条消失。
-    assert.ok(ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA >= 0.3, '细白边的呼吸下限要比粗绿线高一档');
+    // 下限要压到肉眼能看出亮灭，但仍保留轮廓：0.2 时核心白线 alpha≈51，不会整条消失。
+    assert.ok(ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA <= 0.25 && ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA >= 0.15,
+        '呼吸谷值要明显变暗但别消失');
     // 越界一律 0（调用方「看到 0 就先别画」，与金矿提示同口径）。
     assert.equal(zcClaimableTileHighlightAlpha(-1), 0);
     assert.equal(zcClaimableTileHighlightAlpha(Number.NaN), 0);
@@ -122,7 +124,9 @@ test('★集合：全盘空地一起圈，非空地一律不圈，集合不变�
     assert.equal(strokes().length, 2, '同色同宽合成一笔：整片只 2 次 stroke');
     assert.equal(moves().length, 24, '2 笔 × 2 格 × 6 边；`canDevelop` 为假也照圈');
     const widths = strokes().map((c: any) => c.lineWidth);
-    assert.deepEqual(widths, [5, 2.5], '外层 5px 淡光 + 内层 2.5px 实白（视觉核心 2~3px）');
+    assert.deepEqual(widths, [7, 3.5], '外层 7px 强光晕（范围 +2px）+ 内层 3.5px 实白');
+    const peakAlphas = strokes().map((c: any) => c.color.a);
+    assert.deepEqual(peakAlphas, [150, 255], '峰值光晕更亮，核心纯白');
     for (const stroke of strokes()) {
         assert.deepEqual({ r: stroke.color.r, g: stroke.color.g, b: stroke.color.b }, { r: 255, g: 255, b: 255 },
             '要求是白色边缘（不是金矿提示的绿色）');
@@ -169,31 +173,37 @@ test('★集合：全盘空地一起圈，非空地一律不圈，集合不变�
     );
 });
 
-test('★呼吸：几何画一次，亮度只改 UIOpacity；关掉即收画布', () => {
+test('★呼吸：亮度写进笔画 alpha（Graphics 不认 UIOpacity）；关掉即收画布', () => {
     const { world } = makeWorld();
     const frame = makeFrame([{ id: 1, x: 100, y: 50, playable: true }]);
     world.setClaimableTileHighlight(true);
     world.stepClaimableTileHighlight(frame);
 
-    const opacity = world.claimableTileHighlightOpacity;
-    assert.ok(opacity, '呼吸要挂在 `UIOpacity` 上');
-    const first = opacity.opacity;
-    assert.ok(first > 200, `进场那一拍接近满亮，实际 ${first}`);
-
-    // 把起点往前拨半个周期：亮度必须掉到下限附近（同一份几何，不重画）。
     const graphics = world.claimableTileHighlightGraphics;
-    const before = graphics.commands;
+    const strokeAlphas = (): number[] => graphics.commands
+        .filter((c: any) => c.kind === 'stroke')
+        .map((c: any) => c.color.a);
+    assert.deepEqual(strokeAlphas(), [150, 255], '进场那一拍是峰值亮度');
+    const peakMoves = graphics.commands.filter((c: any) => c.kind === 'moveTo').length;
+
+    // 把起点往前拨半个周期：亮度必须掉到下限附近，顶点几何不变但笔画颜色变暗。
     world.claimableTileHighlightStartedAt -= ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS * 500;
     world.stepClaimableTileHighlight(frame);
-    const dim = opacity.opacity;
-    assert.ok(dim < first, `半周期后要变暗：${first} → ${dim}`);
-    assert.ok(Math.abs(dim / 255 - ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA) < 0.03, `谷值应贴近下限，实际 ${dim / 255}`);
-    assert.equal(graphics.commands, before, '🔴 呼吸不许重建几何（否则每帧上传整片顶点缓冲）');
+    const dim = strokeAlphas();
+    assert.ok(dim[0] < 150 && dim[1] < 255, `半周期后要变暗：${JSON.stringify(dim)}`);
+    assert.ok(Math.abs(dim[1] / 255 - ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA) < 0.03,
+        `核心谷值应贴近下限，实际 ${dim[1] / 255}`);
+    assert.equal(graphics.commands.filter((c: any) => c.kind === 'moveTo').length, peakMoves,
+        '呼吸只换颜色，几何点数量不变');
 
-    // 关掉：清空 + 收起 + 透明度归零，全部幂等。
+    // 同一拍重复渲染不重画（亮度未变）。
+    const before = graphics.commands;
+    world.stepClaimableTileHighlight(frame);
+    assert.equal(graphics.commands, before, '亮度与集合都没变就不重画');
+
+    // 关掉：清空 + 收起，全部幂等。
     world.setClaimableTileHighlight(false);
     assert.equal(graphics.enabled, false);
-    assert.equal(opacity.opacity, 0);
     assert.equal(graphics.commands.length, 0);
     world.setClaimableTileHighlight(false);
     assert.equal(graphics.enabled, false);

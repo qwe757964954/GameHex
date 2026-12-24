@@ -237,15 +237,21 @@ test('A6 时间 / 区服 / 摘要 / 气泡尺寸口径', () => {
 const ART_NAMES = Object.freeze(
     Object.values(CHAT_ART).filter((name) => name !== CHAT_ART.emojiPrefix && name !== CHAT_ART.headFrameName),
 );
+const COMMON_BUTTON_ART = new Set<string>([CHAT_ART.yellowBtn, CHAT_ART.greenBtn]);
 
-test('B1 CHAT_ART 恰好映射 33 张 ASCII 切图，均在 image/chat 且带 SpriteFrame 元数据', () => {
-    assert.equal(ART_NAMES.length, 33);
-    assert.equal(new Set(ART_NAMES).size, 33);
+test('B1 CHAT_ART 恰好映射 32 张 ASCII 切图，公共面板/标题归 image/common/ui/panel、黄/绿按钮归 image/common/ui/button，其余归 image/chat', () => {
+    assert.equal(ART_NAMES.length, 32);
+    assert.equal(new Set(ART_NAMES).size, 32);
     for (const name of ART_NAMES) {
         assert.match(name, /^[a-z0-9_]+$/, `${name} 必须为 ASCII`);
-        assert.equal(CHAT_ART_DIRS[name], 'image/chat', `${name} 应归属 image/chat`);
-        assert.ok(existsSync(assetPath(`image/chat/${name}.png`)), `缺少 ${name}.png`);
-        const metaPath = assetPath(`image/chat/${name}.png.meta`);
+        const dir = name === CHAT_ART.panelBg || name === CHAT_ART.headerWood
+            ? 'image/common/ui/panel'
+            : COMMON_BUTTON_ART.has(name)
+                ? 'image/common/ui/button'
+                : 'image/chat';
+        assert.equal(CHAT_ART_DIRS[name], dir, `${name} 应归属 ${dir}`);
+        assert.ok(existsSync(assetPath(`${dir}/${name}.png`)), `缺少 ${dir}/${name}.png`);
+        const metaPath = assetPath(`${dir}/${name}.png.meta`);
         const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
             uuid: string;
             subMetas: Record<string, { uuid: string; userData: Record<string, unknown> }>;
@@ -257,10 +263,11 @@ test('B1 CHAT_ART 恰好映射 33 张 ASCII 切图，均在 image/chat 且带 Sp
     assert.ok(existsSync(assetPath('image/league/img_Touxiang_01.png')), '头像占位图需存在');
 });
 
-test('B2 九宫格 20 项 meta 边框全部 > 0，SIMPLE 项边框为 0', () => {
-    assert.equal(CHAT_ART_SLICED.size, 20);
+test('B2 九宫格 18 项 meta 边框全部 > 0，SIMPLE 项边框为 0', () => {
+    assert.equal(CHAT_ART_SLICED.size, 18);
     for (const name of ART_NAMES) {
-        const metaPath = assetPath(`image/chat/${name}.png.meta`);
+        const dir = CHAT_ART_DIRS[name];
+        const metaPath = assetPath(`${dir}/${name}.png.meta`);
         const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
             subMetas: Record<string, { userData: Record<string, number> }>;
         };
@@ -414,7 +421,8 @@ test('C2 脚本 cid 全部可解析，旧 ChatPrivateBubble 已从 prefab 移除
 
 test('C3 换皮贴图 uuid 与 meta 对齐，关闭钮沿用 btn_close_red', () => {
     const frameUuidOf = (name: string): string => {
-        const meta = JSON.parse(readFileSync(assetPath(`image/chat/${name}.png.meta`), 'utf8')) as {
+        const dir = CHAT_ART_DIRS[name] ?? 'image/chat';
+        const meta = JSON.parse(readFileSync(assetPath(`${dir}/${name}.png.meta`), 'utf8')) as {
             uuid: string;
         };
         return `${meta.uuid}@f9941`;
@@ -426,7 +434,7 @@ test('C3 换皮贴图 uuid 与 meta 对齐，关闭钮沿用 btn_close_red', () 
         return String(sprite?._spriteFrame?.__uuid__ ?? '');
     };
     assert.equal(spriteUuidAt('PanelBg'), frameUuidOf(CHAT_ART.panelBg));
-    assert.equal(spriteUuidAt('ContentBg'), frameUuidOf(CHAT_ART.panelShell));
+    assert.equal(compOf(nodeOfPath('ContentBg'), 'cc.Sprite')?._enabled, false);
     assert.equal(spriteUuidAt('ContentBg/RecessBg'), frameUuidOf(CHAT_ART.contentBg));
     assert.equal(spriteUuidAt('TitleBg'), frameUuidOf(CHAT_ART.headerWood));
     assert.equal(spriteUuidAt('CloseBtn'), '25830478-5b3e-489c-81ca-848e1d152794@f9941');
@@ -436,6 +444,11 @@ test('C3 换皮贴图 uuid 与 meta 对齐，关闭钮沿用 btn_close_red', () 
     assert.equal(closeUi._contentSize.height, 64);
     assert.equal(closeNode._lpos.x, 283);
     assert.equal(closeNode._lpos.y, 452);
+    assert.equal(spriteUuidAt('InputBar/SendBtn'), frameUuidOf(CHAT_ART.yellowBtn));
+    assert.equal(spriteUuidAt('PrivateInputBar/SendBtn'), frameUuidOf(CHAT_ART.yellowBtn));
+    assert.equal(spriteUuidAt('PrivateFindBar/FindBtn'), frameUuidOf(CHAT_ART.yellowBtn));
+    assert.equal(spriteUuidAt('PlayerMenu/PrivateBtn'), frameUuidOf(CHAT_ART.yellowBtn));
+    assert.equal(spriteUuidAt('ApplyList/content/RowTemplate/JoinBtn'), frameUuidOf(CHAT_ART.greenBtn));
 });
 
 test('C4 面板 / 列表 / 输入条 / 弹窗关键几何与效果稿一致', () => {
@@ -447,11 +460,19 @@ test('C4 面板 / 列表 / 输入条 / 弹窗关键几何与效果稿一致', ()
         const node = nodeOfPath(path);
         return { x: node._lpos.x, y: node._lpos.y };
     };
-    assert.deepEqual(sizeOf('PanelBg'), { w: 624, h: 942 });
-    assert.deepEqual(sizeOf('ContentBg'), { w: 586, h: 864 });
+    assert.deepEqual(sizeOf('PanelBg'), { w: 624, h: 953 });
+    assert.deepEqual(posOf('PanelBg'), { x: 0, y: -5.5 });
+    assert.deepEqual(sizeOf('ContentBg'), { w: 578, h: 854 });
+    assert.deepEqual(posOf('ContentBg'), { x: 0, y: -30 });
     assert.deepEqual(sizeOf('ContentBg/RecessBg'), { w: 540, h: 632 });
-    assert.deepEqual(sizeOf('TitleBg'), { w: 460, h: 100 });
-    assert.equal(nodeOfPath('Title')._lpos.y, 471);
+    assert.equal(posOf('ContentBg/RecessBg').y, -2);
+    assert.deepEqual(sizeOf('TitleBg'), { w: 420, h: 122 });
+    assert.deepEqual(posOf('TitleBg'), { x: 0, y: 464.5 });
+    assert.equal(nodeOfPath('TitleBg')._euler.z, 0);
+    assert.equal(nodeOfPath('TitleBg')._lrot.z, 0);
+    assert.equal(nodeOfPath('HeaderFill')._active, false);
+    assert.equal(nodeOfPath('Title')._lpos.y, 462.5);
+    assert.equal(nodeOfPath('Title')._euler.z, 0);
     assert.equal(compOf(nodeOfPath('Title'), 'cc.Label')._string, '聊天');
     assert.deepEqual(sizeOf('RowView'), { w: 540, h: 632 });
     assert.deepEqual(sizeOf('ApplyList'), { w: 540, h: 632 });

@@ -14,6 +14,7 @@ import * as zcdsLogSwitch from '../../assets/script/app/zcds/ZCDCLogSwitch';
 import { CARD_LEVEL_UP_TABLE, CHAPTER_NAME_TABLE } from '../../assets/script/core/config/TableNames';
 import { buildCardLevelUpTable } from '../../assets/script/app/card/CardUpgradeCost';
 import * as BattleStartModel from '../../assets/script/app/battle/BattleStartModel';
+import * as ZCCombatCatalog from '../../assets/script/app/zcds/model/ZCCombatCatalog';
 import { resolveCmdGoodsEntries } from '../../assets/script/app/common/RewardEntries';
 import { MainTab } from '../../assets/script/app/main/MainTabModel';
 
@@ -52,6 +53,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         if (name === '../ZCDCLogSwitch') return zcdsLogSwitch;
         if (name === '../../battle/BattleStartModel') return BattleStartModel;
         if (name === '../../main/MainTabModel') return { MainTab };
+        if (name === '../model/ZCCombatCatalog') return ZCCombatCatalog;
         const key = name.startsWith('./') ? '../zcds/application/' + name.slice(2) : '../zcds/' + name.slice(3);
         if (!(key in dependencies)) throw new Error(`Missing entry dependency ${key}`);
         return dependencies[key];
@@ -77,6 +79,7 @@ export function loadBattleComposition(dependencies: Record<string, unknown>, ove
         } };
         if (name.endsWith('/ZCBattleSettlementController')) return { ZCBattleSettlementController: class { dispose() {} } };
         if (name.endsWith('/BattleResultService')) return { BattleResultService: { ensureListening() {} } };
+        if (name.endsWith('/BattleStartModel')) return BattleStartModel;
         if (name.endsWith('/PopupDef')) return { PopupCloseReason: { Manual: 0, Force: 3 }, PopupLayer: { System: 1 } };
         if (name.endsWith('/EventMgr')) return { EventMgr };
         if (name.endsWith('/ZCBattleEvents')) return { ZC_BATTLE_EVENTS, ZCBattlePopupCommand, ZCBattlePopupPhase };

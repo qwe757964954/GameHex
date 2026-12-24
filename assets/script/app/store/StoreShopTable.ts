@@ -58,7 +58,7 @@ export interface IStoreGiftRow {
 
 export const STORE_GIFT_ROW: IStoreGiftRow = Object.freeze({
     id: 18, level: 50, title: '50关卡礼包', rebate: '550%', buyCount: '限购 1/1', price: '1280',
-    priceIcon: 'icons/resource/图标_幻灵玉',
+    priceIcon: 'icons/resource/图标_钻石',
     pages: 5, page: 0,
     rewards: [
         { iconPath: 'icons/item/图标_金钥匙', quality: 5, count: 10 },
@@ -76,7 +76,7 @@ export interface IStoreGoldRow {
     readonly extraIcon: string;
 }
 
-export const STORE_COIN_ICON = 'icons/resource/图标_幻灵玉';
+export const STORE_COIN_ICON = 'icons/resource/图标_钻石';
 
 const STORE_GOLD_BONUS_ICON = 'image/store/store_gold_coin';
 
@@ -133,23 +133,27 @@ export function storeGoodsCardArt(quality: number): string {
 
 export const STORE_GOODS_ROWS: readonly IStoreGoodsRow[] = Object.freeze([
     { id: 1, name: '随机装备图纸', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_图纸_问号', quality: 3, number: 10 },
-    { id: 2, name: '随机兵种卷轴', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_兵书随机', quality: 3, number: 100 },
-    { id: 3, name: '民兵', price: '10', limit: 2, bought: 0, iconPath: 'icons/item/请神牛头碎片', quality: 1, number: 10 },
+    { id: 2, name: '随机卡牌碎片', price: '100', limit: 10, bought: 0, iconPath: 'image/main/chest/chest_box', quality: 3, number: 100 },
+    { id: 3, name: '天赋石', price: '10', limit: 2, bought: 0, iconPath: 'icons/common/图标_突破丹', quality: 1, number: 10 },
     { id: 4, name: '城墙升级石', price: '100', limit: 10, bought: 0, iconPath: 'icons/item/图标_城池升级材料', quality: 3, number: 10 },
     { id: 5, name: '城墙突破石', price: '30', limit: 10, bought: 0, iconPath: 'icons/item/图标_城池突破材料', quality: 4, number: 1 },
-    { id: 6, name: '啤酒', price: '30', limit: 10, bought: 0, iconPath: 'icons/common/图标_请神酒', quality: 4, number: 1 },
-    { id: 7, name: '禁军升级卷轴', price: '10', limit: 10, bought: 0, iconPath: 'icons/item/图标_禁军技能升级材料', quality: 3, number: 1 },
+    { id: 6, name: '守卫塔芯片', price: '30', limit: 10, bought: 0, iconPath: 'icons/common/图标_守卫塔招募券', quality: 4, number: 1 },
+    { id: 7, name: '守卫塔升级图纸', price: '10', limit: 10, bought: 0, iconPath: 'icons/item/图标_守卫塔升级设计图', quality: 3, number: 1 },
 ]);
 
+/** 品质 1..7 → 蓝湖颜色编号切图（1 灰白 / 2 绿 / 3 蓝 / 4 紫 / 5 金 / 6 红 / 7 彩）。 */
 export const STORE_QUALITY_FRAMES: Readonly<Record<number, string>> = Object.freeze({
-    1: 'image/frame/common_img_pzk_01',
-    2: 'image/frame/common_img_pzk_02',
-    3: 'image/frame/common_img_pzk_03',
-    4: 'image/frame/common_img_pzk_04',
+    1: 'image/frame/common_img_pzk_05',
+    2: 'image/frame/common_img_pzk_03',
+    3: 'image/frame/common_img_pzk_04',
+    4: 'image/frame/common_img_pzk_02',
+    5: 'image/frame/common_img_pzk_01',
+    6: 'image/frame/common_img_pzk_06',
+    7: 'image/frame/common_img_pzk_07',
 });
 
 export function storeQualityFrame(quality: number): string {
-    const q = Math.min(Math.max(Math.round(quality) || 1, 1), 4);
+    const q = Math.min(Math.max(Math.round(quality) || 1, 1), 7);
     return STORE_QUALITY_FRAMES[q] ?? STORE_QUALITY_FRAMES[1];
 }
 

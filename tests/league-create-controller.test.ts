@@ -14,7 +14,7 @@ const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function cost(enough: boolean, overrides: Partial<ILeagueCostView> = {}): ILeagueCostView {
     return {
         resId: 10, need: 100, enough, hasText: '120/', needText: '100',
-        iconRoot: 'icons/resource', iconName: '图标_幻灵玉',
+        iconRoot: 'icons/resource', iconName: '图标_钻石',
         unenoughTips: '', name: '金币', ...overrides,
     };
 }

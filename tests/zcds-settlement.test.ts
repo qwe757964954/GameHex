@@ -405,12 +405,12 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
     const avatarNodeId = item[avatar.node.__id__]._parent.__id__;
     const avatarNode = item[avatarNodeId];
     assert.equal(avatar._spriteFrame, null);
-    // 头像位 = 69×69 的 Mask 容器：整张 pzk（103×126）挂在子节点 Base 上，上对齐后被裁成方形底。
+    // 头像位 = 69×69 的 Mask 容器：整张方形 pzk（113×113）挂在子节点 Base 上，与头像位同尺寸。
     const avatarTransform = compOfIn(item, avatarNode, 'cc.UITransform');
     assert.equal(avatarTransform._contentSize.width, 69);
     assert.equal(avatarTransform._contentSize.height, 69);
     const mask = compOfIn(item, avatarNode, 'cc.Mask');
-    assert.ok(mask, 'Avatar 必须是 RECT Mask：没有它整张 pzk 的底部卡名条会漏出来');
+    assert.ok(mask, 'Avatar 必须是 RECT Mask：把方形 pzk 框裁进头像位');
     assert.equal(mask._type, 0);
     assert.equal(mask._inverted, false);
     const base = item[itemScript.base.__id__];
@@ -418,7 +418,7 @@ test('战斗统计 Prefab 绑定完整：双虚拟列表、两页签与面板内
     const baseNode = item[base.node.__id__];
     assert.equal(baseNode._parent.__id__, avatarNodeId, 'Base 必须挂在 Mask 容器下才会被裁');
     const baseTransform = compOfIn(item, baseNode, 'cc.UITransform');
-    assert.equal(baseTransform._contentSize.height, 85, 'Base 比 Mask 高，多出来的部分正好是卡名条');
+    assert.equal(baseTransform._contentSize.height, 69, '方形 pzk 与 Avatar 同高，不再向下溢出旧卡名条');
     assert.equal(base._spriteFrame.__uuid__, frameMeta.subMetas.f9941.uuid, '底框默认挂紫色品级底（pzk 原图，运行时按品级换同尺寸整图）');
     const fill = item[itemScript.fill.__id__];
     assert.equal(fill._type, 3, '进度条填充必须用 FILLED，按比例裁切');

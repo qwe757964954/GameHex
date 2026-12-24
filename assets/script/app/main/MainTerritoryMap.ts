@@ -43,6 +43,7 @@ import { LoadingPopup } from '../common/LoadingPopup';
 import {
     resBarCellOfRefId,
     resBarIconSpritePath,
+    ResBarEvent,
     type IItemRefRow,
     type IResPropertyRow,
 } from '../common/ResTypes';
@@ -96,7 +97,13 @@ import {
     type ITerritoryMonsterBoxSettleReadout,
 } from '../territory/model/TerritoryMonsterBoxSettle';
 import type { ITerritoryGrantedReward } from '../territory/model/TerritoryGrantedReward';
-import { isTerritoryActivatableChest, territoryDefaultCameraCell, territoryHomeFocusCell } from '../territory/model/TerritoryHomeFocus';
+import {
+    isTerritoryAutoFocusActivatableChest,
+    pickNearestTerritoryCell,
+    territoryDefaultCameraCell,
+    territoryHomeFocusCell,
+    territoryLevelAnchorCell,
+} from '../territory/model/TerritoryHomeFocus';
 import {
     TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS,
     type TERRITORY_GUIDE_SHAKE_MODE,
@@ -124,6 +131,7 @@ import {
     territoryMapContentPaddingTop,
     territoryMapContentSize,
     territoryMapOffsetForCell,
+    territoryMapOffsetForCellAt,
     territoryMapOffsetForPoint,
 } from '../territory/model/TerritoryMapLayout';
 import {
@@ -153,6 +161,7 @@ import {
 } from '../territory/view/TerritoryBattleIntroHud';
 import type { ITerritoryChestIconEntry } from '../territory/view/TerritoryChestView';
 import { TerritoryMapView } from '../territory/view/TerritoryMapView';
+import type { ChapterCollectEntryView, IChapterCollectFlightItem } from '../territory/view/ChapterCollectEntryView';
 import { type ITerritoryMonsterBoxContent, TerritoryMonsterBoxPanel } from '../territory/view/TerritoryMonsterBoxPanel';
 import { HERO_FRAGMENT_BADGE_PREFAB, HeroFragmentBadge, type HeroFragmentBadgeFrames } from './HeroFragmentBadge';
 import { type ILevelInfoContent, LevelInfoPanel } from './LevelInfoPanel';
@@ -179,7 +188,7 @@ import {
 } from '../territory/application/TerritoryPageAssets';
 import { territoryMonsterBoxAuraKey, type TerritoryMonsterBoxAuraKey } from '../territory/model/TerritoryMonsterBoxAura';
 import { territorySeriesBuildingPrefabPath } from '../territory/model/TerritorySeriesBuilding';
-import { type TerritoryMapConfig, type TerritorySite, TERRITORY_SITE_TYPE } from '../territory/model/TerritoryMapConfig';
+import { type TerritorySite, TERRITORY_SITE_TYPE } from '../territory/model/TerritoryMapConfig';
 import { territoryNodeMutedCells } from '../territory/model/TerritoryNodeUI';
 import { CHEST_EVENTS } from './ChestEvents';
 
@@ -193,6 +202,9 @@ export interface ITerritoryHostHudRefs {
     readonly navBarOpacity: UIOpacity | null;
     readonly rewardFxRoot: Node | null;
     readonly heroTab: TabButton | null;
+    readonly chapterCollectEntry?: ChapterCollectEntryView | null;
+    /** 主线任务入口（左下角任务条）的变换：卡牌升级后回领地的相机纵向锚点。 */
+    readonly taskEntryTransform?: UITransform | null;
 }
 
 const CHEST_PRESENTATION_WATCHDOG_MS = 8000;
@@ -200,6 +212,8 @@ const CHEST_HANDOFF_SETTLE_MS = 100;
 const CHEST_SETTLE_PLAY_ATTEMPTS = 6;
 const CHEST_SETTLE_PLAY_RETRY_MS = 150;
 const GAIN_PRESENTATION_SETTLE_MS = 120;
+/** 卡牌升级后 6-1「前往救援」回领地的相机水平锚点：1-1（关卡 10001）承载格。 */
+const RESCUE_GUIDE_ANCHOR_LEVEL_ID = 10001;
 const TERRITORY_BUSY_SHOW_DELAY = 0.2;
 const EMPTY_GUIDE_EXTRA: readonly Node[] = [];
 
@@ -232,9 +246,16 @@ export class MainTerritoryMap extends Component {
     viewportWidget: Widget = null!;
 
     private hostHudRefs: ITerritoryHostHudRefs | null = null;
+    /** 组合层注入的引导对话占用查询：为真时低优先级奖励飞行让路。 */
+    private guideDialogActiveProvider: (() => boolean) | null = null;
 
     setHostHudRefs(refs: ITerritoryHostHudRefs | null): void {
         this.hostHudRefs = refs;
+    }
+
+    /** 注入引导对话占用查询（组合层持有 `GuideComposition`；未注入 = 无引导占用）。 */
+    setGuideDialogActiveProvider(provider: (() => boolean) | null): void {
+        this.guideDialogActiveProvider = provider;
     }
 
     get playerStageOpen(): boolean {
@@ -283,10 +304,23 @@ export class MainTerritoryMap extends Component {
     private focusCell: { readonly chapterId: number; readonly cellId: number } | null = null;
     private returnCamera: ITerritoryMapCamera | null = null;
     private pendingBattleCamera: ITerritoryMapCamera | null = null;
+    /**
+     * 出战前相机快照在 `resumeFromBattle` 里被「状态还没就绪 / 章节还没对上」挡下时暂存，
+     * 等状态落定后的首帧渲染再恢复（否则快照被丢掉，镜头停在挂起前的位置 / 被初始相机顶掉）。
+     */
+    private pendingBattleCameraRestore: ITerritoryMapCamera | null = null;
+    /**
+     * 本段相机来自出战前快照恢复（保活 `resumeFromBattle` 或回城重建的 `returnCamera`）。
+     * 玩家还没手动拖动过地图之前，引导不得再用锚点落位抢镜（`alignRescueGuideCamera` 让位）。
+     */
+    private battleCameraRestored = false;
     private guideCell: number | null = null;
     private guideMode: TERRITORY_GUIDE_SHAKE_MODE | null = null;
     private guidePendingCell: number | null = null;
     private guidePendingDelay = 0;
+    private lastOperatedCellId: number | null = null;
+    private chestPresentationActive = false;
+    private mapScrollEventsBound = false;
     private activatableChests: ReadonlySet<number> = new Set<number>();
     private activatableChestsTracked = false;
     private firstReadyNotified = false;
@@ -523,17 +557,29 @@ export class MainTerritoryMap extends Component {
             this.mapScrollLocked = locked === true;
             this.applyMapScrollEnabled();
         };
+        this.mapView.scrollStop = () => {
+            this.mapScrollView?.stopAutoScroll?.();
+        };
+        this.mapView.cameraRestored = () => {
+            this.reconcileScrollViewBounds();
+            this.clampCurrentCameraToExplored();
+        };
         this.mapView.scrollOffset = (offset) => {
             if (!this.mapScrollView?.isValid) return;
             this.mapScrollView.stopAutoScroll();
             this.mapScrollView.scrollToOffset(new Vec2(offset.x, offset.y), 0);
         };
+        this.bindMapScrollEvents();
         this.bindMapZoomInput();
 
         if (!this.controllerResources) {
             throw new Error('[MainTerritoryMap] 页面挂载前必须注入展示资源');
         }
         EventMgr.instance.emit(TerritoryUiEvent.Ready);
+    }
+
+    get presentedChapterId(): number {
+        return this.lastRenderedChapter;
     }
 
     setFocusCell(chapterId: number, cellId: number): void {
@@ -554,13 +600,38 @@ export class MainTerritoryMap extends Component {
         this.mapView?.stopChestPerformances?.();
         this.guidePendingCell = null;
         this.guidePendingDelay = 0;
+        this.battleCameraRestored = false;
+        this.pendingBattleCameraRestore = null;
         this.endChestPresentation();
         this.closePopup(LevelTipPanel);
         PopupManager.inst.closeByClass(BigMapPlayerLevelPanel);
         this.closeDetailPopups();
     }
 
-    resumeFromTabSwitch(): void {
+    resumeFromBattle(chapterId?: number, cellId?: number, camera?: ITerritoryMapCamera): void {
+        this.resumeFromTabSwitch(true);
+        const state = this.state;
+        const targetChapterId = chapterId ?? state?.chapterId;
+        const ready = !!state?.ready && !!state.layout
+            && (targetChapterId === undefined || state.chapterId === targetChapterId);
+        if (!ready) {
+            // 状态还没就绪（或章节号还没对上）：先把快照记下来，等首帧渲染落定后再恢复，
+            // 不能直接丢掉——丢了就只能停在挂起前的节点位置 / 退回初始相机。
+            if (camera && (targetChapterId === undefined || camera.chapterId === targetChapterId)) {
+                this.pendingBattleCameraRestore = camera;
+            }
+            return;
+        }
+        if (camera && camera.chapterId === state.chapterId) {
+            this.restoreTerritoryCamera(camera);
+            this.battleCameraRestored = true;
+        } else if (cellId !== undefined) {
+            this.scrollToCell(cellId, state.layout, 0, 0);
+            this.queueVictoryAdvance(cellId);
+        }
+    }
+
+    resumeFromTabSwitch(preserveCamera = false): void {
         if (!this.suspended) return;
         this.suspended = false;
         this.insetRetryCount = 0;
@@ -573,7 +644,7 @@ export class MainTerritoryMap extends Component {
         this.syncMapInsets();
         this.reconcileScrollViewBounds();
         this.scheduleOnce?.(this.remapMapInsets, 0);
-        this.resetCameraForTabReturn();
+        if (!preserveCamera) this.resetCameraForTabReturn();
         if (this.renderDirtyWhileSuspended) {
             this.renderDirtyWhileSuspended = false;
             this.renderAll();
@@ -588,6 +659,8 @@ export class MainTerritoryMap extends Component {
         if (!viewport?.isValid) return;
         this.focusCell = null;
         this.returnCamera = null;
+        this.battleCameraRestored = false;
+        this.pendingBattleCameraRestore = null;
         this.mapView?.stopChestPerformances?.();
         this.mapScrollView?.stopAutoScroll?.();
         this.mapView?.resetMapZoom();
@@ -600,6 +673,7 @@ export class MainTerritoryMap extends Component {
         this.heroBadge?.dispose();
         this.heroBadge = null;
         this.heroProgressSource = null;
+        this.guideDialogActiveProvider = null;
         EventMgr.instance.emit(TerritoryUiEvent.Disposed);
         this.stopBattleSwitchWatch();
         this.endChestPresentation();
@@ -611,6 +685,7 @@ export class MainTerritoryMap extends Component {
         this.battleReady = null;
         view?.off?.('canvas-resize', this.onCanvasResize, this);
         this.mapInsetResizeBound = false;
+        this.unbindMapScrollEvents();
         this.unbindMapZoomInput();
         this.busyShowTimer = null;
         for (const layer of this.busyLayers) if (layer === 'shown') LoadingPopup.hide();
@@ -640,19 +715,22 @@ export class MainTerritoryMap extends Component {
             const key = territoryMonsterBoxAuraKey(box.lv);
             if (key) this.requestLazyAura(key);
         }
-        for (const buildId of this.seriesBuildingIdsOf(state.map)) {
+        for (const buildId of this.seriesBuildingIdsOf(state)) {
             this.requestLazySeries(buildId);
         }
     }
 
-    private seriesBuildingIdsOf(map: TerritoryMapConfig): ReadonlySet<number> {
+    private seriesBuildingIdsOf(state: ITerritoryRenderState): ReadonlySet<number> {
         const ids = new Set<number>();
-        const add = (raw: string | undefined): void => {
+        const map = state.map;
+        if (!map) return ids;
+        const add = (raw: string | number | undefined): void => {
             const buildId = Number(raw);
             if (Number.isFinite(buildId) && territorySeriesBuildingPrefabPath(buildId)) ids.add(buildId);
         };
         for (const site of map.sites) add(site.buildingId);
         for (const buildId of Object.values(map.randomSites?.buildingIds ?? {})) add(buildId);
+        for (const cell of state.stageBuildings ?? []) add(cell.buildingId);
         return ids;
     }
 
@@ -698,6 +776,11 @@ export class MainTerritoryMap extends Component {
             case TerritoryViewCommand.FocusCell:
                 if (this.suspended) break;
                 if (this.state) {
+                    if (this.mapView?.isCameraRigActive) {
+                        this.guidePendingCell = command.cellId;
+                        this.guidePendingDelay = 0;
+                        break;
+                    }
                     if (!this.previewGuideCameraHeld) this.scrollToCell(command.cellId, this.state.layout);
                     this.queueVictoryAdvance(command.cellId);
                     if (command.notice && this.mapView) this.mapView.playCellNotice(command.cellId);
@@ -705,7 +788,26 @@ export class MainTerritoryMap extends Component {
                 break;
             case TerritoryViewCommand.FocusNextUnlock: if (!this.suspended) this.focusNextUnlockCell(); break;
             case TerritoryModelOutput.ChapterSwitch: this.beginChapterSwitch(command.fromChapterId, command.toChapterId); break;
+            case TerritoryViewCommand.CellsPassed: this.onCellsPassed(command.chapterId, command.cellIds); break;
         }
+    }
+
+    private onCellsPassed(chapterId: number, cellIds: readonly number[]): void {
+        if (this.suspended || !this.mapView || !cellIds.length) return;
+        const entry = this.hostHudRefs?.chapterCollectEntry;
+        if (!entry?.isValid) return;
+        const items: IChapterCollectFlightItem[] = [];
+        for (let i = 0; i < cellIds.length; i++) {
+            const cellId = cellIds[i];
+            const worldPos = this.mapView.cellWorldPoint(cellId);
+            if (!worldPos) continue;
+            items.push({
+                cellId,
+                worldPos,
+                iconFrame: this.mapView.cellCollectIconFrame(cellId),
+            });
+        }
+        if (items.length > 0) entry.enqueueCellFlights(chapterId, items, this.rewardFxRoot());
     }
 
     private focusNextUnlockCell(): void {
@@ -716,12 +818,16 @@ export class MainTerritoryMap extends Component {
             progress: state.progress,
             stageByCell: state.stageByCell,
             randomResourceOpenableCells: state.randomResourceOpenableCells,
+            revealedCells: state.revealedCells,
+            anchorCellId: this.lastOperatedCellId ?? this.guideCell,
+            layoutPoints: state.layout?.points,
         });
         this.scrollToCell(cellId, state.layout);
         this.mapView?.playCellNotice(cellId);
     }
 
     private onNavigateToBattle(payload: ITerritoryNavigateBattlePayload): void {
+        this.hostHudRefs?.chapterCollectEntry?.interruptAnimations();
         this.closePopup(LevelTipPanel);
         this.closeDetailPopups();
         if (this.battleIntro?.nav || this.battlePrelude) return;
@@ -883,7 +989,10 @@ export class MainTerritoryMap extends Component {
         this.battleSwitchWatch = ProcedureManager.onSwitchSettled((entered) => {
             this.stopBattleSwitchWatch();
             if (entered) {
+                const hud = this.battleIntroLeftover?.hud ?? this.battleIntro?.hud ?? [];
                 this.battleIntroLeftover = null;
+                this.battleIntro = null;
+                this.restoreBattleIntroScene(hud);
                 return;
             }
             this.failBattleIntro('战斗流程没有接手（预加载失败或被其他切换顶掉）');
@@ -912,6 +1021,9 @@ export class MainTerritoryMap extends Component {
         if (this.battlePrelude) this.abortBattlePrelude();
         if (this.battleIntro && !this.battleIntro.navigated) this.finishBattleIntro();
         if (this.pendingBattleCamera) this.pendingBattleCamera = null;
+        if (payload.shortageKey) {
+            EventMgr.instance.emit(ResBarEvent.Shortage, { key: payload.shortageKey }, this);
+        }
         FW.showTip(payload.text);
     }
 
@@ -1008,6 +1120,7 @@ export class MainTerritoryMap extends Component {
         }
         this.stepGuideAdvance(step);
         if (!this.isValid) return;
+        if (!this.battlePrelude && !this.battleIntro) this.flushDeferredRewardFlight();
         const prelude = this.battlePrelude;
         if (prelude) {
             this.stepBattlePrelude(prelude, step);
@@ -1200,6 +1313,7 @@ export class MainTerritoryMap extends Component {
             this.guideMode = null;
             this.guidePendingCell = null;
             this.guidePendingDelay = 0;
+            this.lastOperatedCellId = null;
             this.previewGuideCameraPushed = false;
             this.previewGuideCameraHeld = false;
             this.previewGuideStepShown = false;
@@ -1207,6 +1321,10 @@ export class MainTerritoryMap extends Component {
         this.lastRenderedChapter = state.chapterId;
         this.lastRenderedChapterCleared = state.chapterCleared;
 
+        // 关卡空格首通奖励飞行与绿色地块生成同帧起播：起播前先把顶层宿主 / 终点 / 落地抖动接好。
+        // 只有当章存在首通奖励展示位时才准备（无奖励章节零开销，老夹具也不碰缺失的视图方法）。
+        const hasStageRewards = (state.stageRewards?.length ?? 0) > 0;
+        if (hasStageRewards) this.prepareStageRewardFlight();
         this.mapView.renderMap({
             chapterId: state.chapterId,
             isInitialCellSync: state.isInitialCellSync,
@@ -1234,6 +1352,7 @@ export class MainTerritoryMap extends Component {
             lockBlockedCells: state.lockBlockedCells,
             stageByCell: state.stageByCell,
             stageRewards: state.stageRewards ?? [],
+            stageBuildings: state.stageBuildings ?? [],
             randomResourceOpenableCells: state.randomResourceOpenableCells,
             pendingRandomResourceCells: state.pendingRandomResourceCells,
             pendingFixedResourceCells: state.pendingFixedResourceCells,
@@ -1241,6 +1360,8 @@ export class MainTerritoryMap extends Component {
             wallet: state.wallet,
             chapterCleared: state.chapterCleared,
             chapterClearPending: clearSignal,
+            // 引导对话 / 弹窗优先级高于该纯表现飞行：占屏时让路（不起播、不阻塞引导与弹窗）。
+            rewardFlightBlocked: hasStageRewards && this.isRewardFlightBlocked(),
         });
         this.armPreviewGuide(state);
         if (resetScroll) {
@@ -1254,11 +1375,26 @@ export class MainTerritoryMap extends Component {
                     state.map.sites, state.stageByCell, state.progress, state.map.startCellId);
             if (returnCamera && returnCamera.chapterId === state.chapterId) {
                 this.restoreTerritoryCamera(returnCamera);
+                this.battleCameraRestored = true;
+            } else if (this.pendingBattleCameraRestore
+                && this.pendingBattleCameraRestore.chapterId === state.chapterId) {
+                const camera = this.pendingBattleCameraRestore;
+                this.pendingBattleCameraRestore = null;
+                this.restoreTerritoryCamera(camera);
+                this.battleCameraRestored = true;
             } else {
+                this.battleCameraRestored = false;
                 this.mapView.resetMapZoom();
                 this.scrollToCell(cellId, state.layout, 0, 0);
                 if (focus && focus.chapterId === state.chapterId) this.queueVictoryAdvance(cellId);
             }
+        }
+        if (!resetScroll && this.pendingBattleCameraRestore
+            && this.pendingBattleCameraRestore.chapterId === state.chapterId) {
+            const camera = this.pendingBattleCameraRestore;
+            this.pendingBattleCameraRestore = null;
+            this.restoreTerritoryCamera(camera);
+            this.battleCameraRestored = true;
         }
         if (!resetScroll) this.syncGuideAdvance(state);
         this.syncActivatableChests(state, resetScroll);
@@ -1279,11 +1415,12 @@ export class MainTerritoryMap extends Component {
             mapView.contentPaddingBottom,
             mapView.contentPaddingTop,
         );
-        const offset = territoryMapCameraOffset(
+        const rawOffset = territoryMapCameraOffset(
             { zoom, offsetX: camera.offsetX, offsetY: camera.offsetY },
             content,
             viewport.contentSize,
         );
+        const offset = mapView.clampOffsetToExplored?.(rawOffset) ?? rawOffset;
         scroll.stopAutoScroll();
         scroll.scrollToOffset(new Vec2(offset.x, offset.y), 0);
     }
@@ -1329,7 +1466,7 @@ export class MainTerritoryMap extends Component {
         }
         let goldCost: SpriteFrame | null = null;
         try {
-            goldCost = await this.assets.load(spriteFramePath(RESOURCE_ICON_ART_ROOT, '图标_幻灵玉'), SpriteFrame);
+            goldCost = await this.assets.load(spriteFramePath(RESOURCE_ICON_ART_ROOT, '图标_钻石'), SpriteFrame);
         } catch {
             goldCost = null;
         }
@@ -1591,8 +1728,67 @@ export class MainTerritoryMap extends Component {
         const scroll = this.mapScrollView;
         if (!scroll?.isValid) return;
         const enabled = !this.mapScrollLocked && !this.mapZoomPinching;
+        if (!enabled) scroll.stopAutoScroll?.();
         if (scroll.enabled === enabled) return;
         scroll.enabled = enabled;
+    }
+
+    private bindMapScrollEvents(): void {
+        if (this.mapScrollEventsBound) return;
+        const node = this.mapScrollView?.node;
+        if (!node?.isValid) return;
+        this.mapScrollEventsBound = true;
+        node.on(ScrollView.EventType.SCROLL_BEGAN, this.onMapScrollBegan, this);
+        node.on(ScrollView.EventType.SCROLLING, this.onMapScrolling, this);
+        node.on(ScrollView.EventType.SCROLL_ENDED, this.onMapScrollEnded, this);
+    }
+
+    private unbindMapScrollEvents(): void {
+        if (!this.mapScrollEventsBound) return;
+        this.mapScrollEventsBound = false;
+        const node = this.mapScrollView?.node;
+        if (!node?.isValid) return;
+        node.off(ScrollView.EventType.SCROLL_BEGAN, this.onMapScrollBegan, this);
+        node.off(ScrollView.EventType.SCROLLING, this.onMapScrolling, this);
+        node.off(ScrollView.EventType.SCROLL_ENDED, this.onMapScrollEnded, this);
+    }
+
+    private cancelPendingGuideCamera(): void {
+        this.guidePendingCell = null;
+        this.guidePendingDelay = 0;
+    }
+
+    private onMapScrollBegan(): void {
+        this.battleCameraRestored = false;
+        this.cancelPendingGuideCamera();
+    }
+
+    private onMapScrolling(): void {
+        if (!this.canClampExploredCamera()) return;
+        const clamped = this.mapView?.clampNodePositionToExplored?.() === true;
+        if (clamped && this.mapScrollView?.isValid && !this.mapScrollView.isScrolling()) {
+            this.mapScrollView.stopAutoScroll?.();
+        }
+    }
+
+    private onMapScrollEnded(): void {
+        this.clampCurrentCameraToExplored();
+    }
+
+    private canClampExploredCamera(): boolean {
+        if (this.suspended) return false;
+        if (this.battleIntro || this.chapterSwitch || this.chapterSwapPending) return false;
+        if (this.previewGuideCameraHeld || this.previewGuideCameraPushed) return false;
+        if (this.mapView?.isCameraBusy || this.mapView?.isCameraRigActive) return false;
+        return !!this.state?.ready && !!this.state.layout;
+    }
+
+    private clampCurrentCameraToExplored(): void {
+        if (!this.canClampExploredCamera()) return;
+        const clamped = this.mapView?.clampNodePositionToExplored?.() === true;
+        if (clamped && this.mapScrollView?.isValid) {
+            this.mapScrollView.stopAutoScroll?.();
+        }
     }
 
     private onMapZoomTouchStart(event: EventTouch): void {
@@ -1622,6 +1818,8 @@ export class MainTerritoryMap extends Component {
         const touches = event.getAllTouches();
         const distance = this.mapTouchDistance(touches);
         if (!(distance > 0)) return;
+        this.battleCameraRestored = false;
+        this.cancelPendingGuideCamera();
         this.pinchStartDistance = distance;
         this.pinchStartZoom = this.mapView.zoom;
         this.mapZoomPinching = true;
@@ -1676,6 +1874,8 @@ export class MainTerritoryMap extends Component {
         const delta = event.getScrollY();
         if (!Number.isFinite(delta) || delta === 0) return;
         if (!this.isInsideMapViewport(event)) return;
+        this.battleCameraRestored = false;
+        this.cancelPendingGuideCamera();
         this.mapView.zoomByWheel(delta, this.mapViewportLocal(event.getUILocation()));
     }
 
@@ -1708,6 +1908,9 @@ export class MainTerritoryMap extends Component {
             progress: state.progress,
             stageByCell: state.stageByCell,
             randomResourceOpenableCells: state.randomResourceOpenableCells,
+            revealedCells: state.revealedCells,
+            anchorCellId: this.lastOperatedCellId ?? cellId,
+            layoutPoints: state.layout?.points,
         }, cellId);
         if (step.mode !== null) {
             if (step.mode !== this.guideMode) {
@@ -1731,9 +1934,11 @@ export class MainTerritoryMap extends Component {
         if (sites.length > 0) {
             const muted = territoryNodeMutedCells(sites);
             const revealed = state.revealedCells ?? [];
+            const previewSet = state.previewCells?.length ? new Set(state.previewCells) : null;
             for (let i = 0; i < sites.length; i++) {
                 const site = sites[i];
-                if (!isTerritoryActivatableChest(progress, site, muted)) continue;
+                if (previewSet?.has(site.cellId)) continue;
+                if (!isTerritoryAutoFocusActivatableChest(progress, site, muted)) continue;
                 if (revealed.indexOf(site.cellId) < 0) continue;
                 next.add(site.cellId);
             }
@@ -1744,12 +1949,19 @@ export class MainTerritoryMap extends Component {
             this.activatableChestsTracked = true;
             return;
         }
-        let target = -1;
+        const added: number[] = [];
         for (const cellId of next) {
-            if (previous.has(cellId)) continue;
-            if (target < 0 || cellId < target) target = cellId;
+            if (!previous.has(cellId)) added.push(cellId);
         }
-        if (target < 0) return;
+        if (added.length === 0) return;
+        // 已有待推进的主线目标（例如刚打完关排队进下一关）时不抢镜。
+        if (this.guidePendingCell !== null) return;
+        const target = pickNearestTerritoryCell(
+            added,
+            this.lastOperatedCellId ?? this.guideCell,
+            state.layout?.points,
+        );
+        if (target === null) return;
         if (this.guideCell === target) return;
         this.guidePendingCell = target;
     }
@@ -1765,6 +1977,9 @@ export class MainTerritoryMap extends Component {
             progress: state.progress,
             stageByCell: state.stageByCell,
             randomResourceOpenableCells: state.randomResourceOpenableCells,
+            revealedCells: state.revealedCells,
+            anchorCellId: cellId,
+            layoutPoints: state.layout?.points,
         }, cellId);
         if (step.keepShaking || step.nextCellId === null) return;
         mapView.setGuideShakeTarget(null, null);
@@ -1772,6 +1987,34 @@ export class MainTerritoryMap extends Component {
         this.guideMode = null;
         this.guidePendingCell = step.nextCellId;
         this.guidePendingDelay = TERRITORY_GUIDE_ADVANCE_HOLD_SECONDS;
+    }
+
+    private hasBlockingPopupOpen(): boolean {
+        const opened = PopupManager.inst?.openedPopups;
+        return Array.isArray(opened) && opened.length > 0;
+    }
+
+    /** 引导对话 / 弹窗是否正占屏（低优先级奖励飞行据此让路）。 */
+    private isRewardFlightBlocked(): boolean {
+        if (this.hasBlockingPopupOpen()) return true;
+        const provider = this.guideDialogActiveProvider;
+        if (typeof provider !== 'function') return false;
+        try {
+            return provider() === true;
+        } catch {
+            return false;
+        }
+    }
+
+    /** 引导对话 / 弹窗占屏解除后，补播被让路压下的首通奖励飞行（纯表现，不重复发奖）。 */
+    private flushDeferredRewardFlight(): void {
+        const mapView = this.mapView;
+        if (!mapView?.isValid) return;
+        if (typeof mapView.hasDeferredStageRewardFlights !== 'function'
+            || typeof mapView.playDeferredStageRewardFlights !== 'function') return;
+        if (!mapView.hasDeferredStageRewardFlights()) return;
+        if (this.isRewardFlightBlocked()) return;
+        mapView.playDeferredStageRewardFlights();
     }
 
     private stepGuideAdvance(dt: number): void {
@@ -1782,7 +2025,10 @@ export class MainTerritoryMap extends Component {
         if (!state || !mapView || !state.layout) return;
         if (this.chapterSwapPending || this.chapterSwitch || this.chapterClearSwitch) return;
         if (this.battlePrelude || this.battleIntro) return;
-        if (mapView.isChestPlaying || mapView.chapterClearPlaying) return;
+        if (mapView.isChestPlaying || mapView.chapterClearPlaying
+            || mapView.isCameraBusy || mapView.isCameraRigActive) return;
+        if (this.chestPresentationActive || this.chestHandOffTimer !== null || this.gainPresentationTimer !== null) return;
+        if (this.hasBlockingPopupOpen()) return;
         if (this.previewGuideCameraHeld) return;
         if (this.guidePendingDelay > 0) {
             const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
@@ -1791,6 +2037,10 @@ export class MainTerritoryMap extends Component {
         }
         this.guidePendingCell = null;
         this.guidePendingDelay = 0;
+        if (mapView.isCellInSafeViewport?.(cellId)) {
+            this.applyGuideShakeTarget(cellId);
+            return;
+        }
         this.scrollToCell(cellId, state.layout);
     }
 
@@ -2119,10 +2369,63 @@ export class MainTerritoryMap extends Component {
         if (!state?.map || !state.layout) return;
         const candidates = guideMapFocusCells(focusNode, state);
         if (candidates.length === 0) return;
+        // 5-3 卡牌升级完成回领地接 6-1「前往救援」：1-1 水平居中 + 与左下角任务入口同高，
+        // 把上方被顶栏压住的救援宝箱让到屏幕中上部（变更前的默认相机把 1-1 抬在视口上方，
+        // 宝箱落在顶部 HUD 后面，手指像指着空云）。没有任务入口引用时退回旧视口判据。
+        if (focusNode === 'Map/Chest_Rescue' && this.alignRescueGuideCamera()) return;
         for (const cellId of candidates) {
             if (this.isGuideCellVisible(cellId)) return;
         }
         this.scrollToCell(candidates[0], state.layout);
+    }
+
+    private taskEntryAnchorY(viewport: UITransform): number | null {
+        const transform = this.hostHudRefs?.taskEntryTransform;
+        if (!transform?.isValid) return null;
+        const local = viewport.convertToNodeSpaceAR(transform.node.worldPosition, new Vec3());
+        return Number.isFinite(local.y) ? local.y : null;
+    }
+
+    private alignRescueGuideCamera(): boolean {
+        // 出战前相机快照刚恢复（保活 `resumeFromBattle` 或重建 `returnCamera`）且玩家还没手动动过：
+        // 引导不得再把镜头抢去 1-1/任务入口锚点——那是全图顶部，会出现「半屏海面 + 整片未探索云海」。
+        // 玩家拖动/缩放后该保护解除，后续引导仍可按锚点对齐。
+        if (this.battleCameraRestored) return false;
+        const state = this.state;
+        const viewport = this.viewportTransform;
+        const scroll = this.mapScrollView;
+        if (!state?.map || !state.layout || !viewport?.isValid || !scroll?.isValid) return false;
+        const anchorCell = territoryLevelAnchorCell(
+            state.map.sites, state.stageByCell, RESCUE_GUIDE_ANCHOR_LEVEL_ID);
+        if (anchorCell === null) return false;
+        const targetY = this.taskEntryAnchorY(viewport);
+        if (targetY === null) return false;
+        const offset = territoryMapOffsetForCellAt(state.layout, anchorCell, viewport.contentSize, {
+            x: 0, y: targetY,
+        }, {
+            paddingBottom: this.mapView?.contentPaddingBottom,
+            paddingTop: this.mapView?.contentPaddingTop,
+            zoom: this.mapView?.zoom,
+        });
+        scroll.stopAutoScroll();
+        scroll.scrollToOffset(new Vec2(offset.x, offset.y), 0);
+        return true;
+    }
+
+    /**
+     * 救援宝箱引导介绍组（`chestRescueRules.dialogId`，如 `D19`）。
+     * 对局返回会重建 `GuideComposition`，新实例没有 `chestIntroDialogs` 记录；引导据此判断
+     * 「该宝箱的强制介绍已经播过」，避免 `6-1` 回城重新渲染时再把镜头挪去救援锚点。
+     */
+    rescueIntroGroupOf(focusNode: string): string {
+        if (!/^Map\/Chest(?:_\d+|_Rescue)$/.test(focusNode)) return '';
+        const rules = this.state?.chestRescueRules;
+        if (!rules) return '';
+        for (const rule of rules.values()) {
+            const group = (rule.dialogId ?? '').trim();
+            if (group) return group;
+        }
+        return '';
     }
 
     getGuideFocusExtraNodes(focusNode: string): readonly Node[] {
@@ -2153,6 +2456,7 @@ export class MainTerritoryMap extends Component {
         const cellId = originCellId ?? null;
         if (presentation?.popup === true) {
             this.openChestPresentation();
+            this.chestPresentationActive = false;
             FW.ShowReward(rewards.map((reward) => ({
                 resId: reward.resId,
                 number: reward.amount,
@@ -2191,7 +2495,11 @@ export class MainTerritoryMap extends Component {
 
     private readonly onChestTapIntent = (event: { readonly intent?: TerritoryIntentEvent }): void => {
         const intent = event?.intent;
-        if (!intent || intent.kind !== TerritoryIntent.SiteTap) return;
+        if (!intent) return;
+        if (intent.kind === TerritoryIntent.SiteTap || intent.kind === TerritoryIntent.RandomTap) {
+            this.lastOperatedCellId = intent.cellId;
+        }
+        if (intent.kind !== TerritoryIntent.SiteTap) return;
         const state = this.state;
         const progress = state?.progress;
         if (!state || !progress) return;
@@ -2202,9 +2510,11 @@ export class MainTerritoryMap extends Component {
 
     private openChestPresentation(): void {
         this.cancelChestPresentationWatchdog();
+        this.chestPresentationActive = true;
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: true });
         const timer = (): void => {
             this.chestPresentationWatchdog = null;
+            this.chestPresentationActive = false;
             console.warn('[MainTerritoryMap] 开箱演出窗口超时（未收到奖励回包），交还引导层');
             EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
         };
@@ -2250,6 +2560,7 @@ export class MainTerritoryMap extends Component {
             this.unschedule(this.chestHandOffTimer);
             this.chestHandOffTimer = null;
         }
+        this.chestPresentationActive = false;
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
     }
 
@@ -2362,8 +2673,12 @@ export class MainTerritoryMap extends Component {
                 if (heroButton?.isValid) heroButton.playHitFeedback();
             });
             const flying = this.mapView.playHeroRewardFlight(cellId, heroEntries);
-            if (flying) seconds = Math.max(seconds, territoryHeroFlightTotalSeconds(
-                territoryHeroFlightCountOf(heroEntries.length)));
+            if (flying) {
+                const flightSeconds = typeof this.mapView.heroRewardFlightTotalSeconds === 'function'
+                    ? this.mapView.heroRewardFlightTotalSeconds(cellId, heroEntries.length)
+                    : territoryHeroFlightTotalSeconds(territoryHeroFlightCountOf(heroEntries.length));
+                seconds = Math.max(seconds, flightSeconds);
+            }
         }
         return Math.round(seconds * 1000);
     }
@@ -2389,6 +2704,7 @@ export class MainTerritoryMap extends Component {
         shardsOnly = false,
     ): void {
         if (!rewards.length) return;
+        this.chestPresentationActive = true;
         EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: true });
         void this.runChestOpening(rewards, cellId, tier, readout, shardsOnly);
     }
@@ -2403,10 +2719,12 @@ export class MainTerritoryMap extends Component {
         const chapterId = this.lastRenderedChapter;
         const goods = rewards.map((reward) => ({ resId: Number(reward.resId), number: Number(reward.amount) || 0 }));
         const publishRewards = (): void => {
+            this.chestPresentationActive = false;
             EventMgr.instance.emit(TerritoryUiEvent.ChestRewardsReady, { rewards: goods });
         };
         const handOff = (): void => {
             if (!this.isValid) {
+                this.chestPresentationActive = false;
                 EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                 return;
             }
@@ -2414,6 +2732,7 @@ export class MainTerritoryMap extends Component {
             const timer = (): void => {
                 this.chestHandOffTimer = null;
                 if (!this.isValid) {
+                    this.chestPresentationActive = false;
                     EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
                     return;
                 }
@@ -2429,6 +2748,7 @@ export class MainTerritoryMap extends Component {
             console.warn('[MainTerritoryMap] 开箱奖励图标加载异常，按无图继续', error);
         }
         if (!this.isValid) {
+            this.chestPresentationActive = false;
             EventMgr.instance.emit(TerritoryUiEvent.ChestPresentation, { playing: false });
             return;
         }
@@ -2443,11 +2763,27 @@ export class MainTerritoryMap extends Component {
         const started = readout
             ? await this.playSettleChestOpen(cellId, tier, entries, heroEntries, handOff, readout)
             : this.mapView.playChestOpen(cellId, tier, entries, heroEntries, handOff, readout);
-        if (!this.isValid || this.suspended) return;
+        if (!this.isValid || this.suspended) {
+            this.chestPresentationActive = false;
+            return;
+        }
         if (started) return;
         if (this.rescueAfterDialogOf(cellId)) this.mapView.playRescueHeroPop(cellId);
         this.flyHeroRewardsWithoutChest(cellId, heroEntries);
         publishRewards();
+    }
+
+    /**
+     * 关卡首通奖励飞行接线：与随机格 / 开箱共用 `prepareHeroRewardFlight`。
+     * VM 夹具的 `mapView` 可能没有这些方法（只测换章 / 引导链路），缺方法时静默跳过。
+     */
+    private prepareStageRewardFlight(): void {
+        const mapView = this.mapView;
+        if (!mapView?.isValid) return;
+        if (typeof mapView.mountRewardFxLayer !== 'function'
+            || typeof mapView.setHeroRewardTargetWorld !== 'function'
+            || typeof mapView.setHeroRewardLandedHandler !== 'function') return;
+        this.prepareHeroRewardFlight();
     }
 
     private prepareHeroRewardFlight(): void {

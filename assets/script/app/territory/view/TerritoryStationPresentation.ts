@@ -9,6 +9,12 @@ import { type TerritorySite, isTerritoryBattleSite, isTerritoryChestSite, TERRIT
 import type { ITerritoryMapArt } from './TerritoryMapArt';
 import type { ITerritoryMapRenderInput } from './TerritoryMapView';
 import type { ITerritoryStationRender, TerritoryStationTarget } from './TerritoryStationView';
+import { territoryUsesBottomAnchor } from './TerritoryStationView';
+import { territoryBuildingLift } from '../model/TerritoryBuildingLift';
+import { territoryBuildingHeightFit } from '../model/TerritoryBuildingVariant';
+import { territoryDecorationTrees, territoryUsesScatteredTree } from '../model/TerritoryDecorationScatter';
+import { territorySeriesBuildingTapLoops } from '../model/TerritorySeriesBuilding';
+import { isTerritoryIdleMowerBuilding } from '../model/TerritoryMowerIdle';
 import {
     TERRITORY_COLORS,
     TERRITORY_STATION_STATE,
@@ -18,6 +24,55 @@ import {
 } from './TerritoryTheme';
 
 const EMPTY_CELL_SET: ReadonlySet<number> = new Set<number>();
+
+/**
+ * 关卡空格上的展示建筑（`levelFirstPassReward.firstPassBuildingShow`）→ 站点渲染内容。
+ *
+ * 沿用随机格 / 站点装饰建筑同一套摆放与动画口径：
+ * - 帧：未通过时若有「通过前」变体（`69004`）取 `buildBeforeFrames`，否则 `buildFrames`；通过后统一 `buildFrames`；
+ * - 几何：`buildScales`（buildSize）、`territoryUsesBottomAnchor`、`territoryBuildingHeightFit`、
+ *   `territoryBuildingLift`、四棵散落树 `territoryDecorationTrees(cellId)`；
+ * - 动画：序列帧建筑 `seriesPrefab` / `seriesTapLoops`（69006 / 69009）、原地割草机 `mowerIdle`（69023）；
+ * - 气泡：带 `bubbleText` 的建筑点击弹说明气泡（`site: null` 走 `TerritoryStationView` 装饰气泡分支）。
+ *
+ * 不带奖励光圈；`site: null` 让点击只喂装饰动画 / 气泡，不派发选关意图（关卡入口仍在承载格）。
+ * 通过后由调用方继续渲染同一份内容（不按 `areaPassed` 过滤）⇒ 装饰保留，奖励展示位另算。
+ */
+export function stageBuildingStationRenderOf(
+    site: TerritorySite,
+    buildingId: number,
+    input: ITerritoryMapRenderInput,
+    interactive = true,
+): ITerritoryStationRender {
+    const art = input.art;
+    const station = input.stationStates?.get(site.cellId) ?? DEFAULT_STATION_STATE;
+    const before = !station.areaPassed ? art.buildBeforeFrames?.get(buildingId) ?? null : null;
+    const frame = before ?? art.buildFrames?.get(buildingId) ?? null;
+    const bubbleText = frame !== null ? art.buildBubbles?.get(buildingId) ?? '' : '';
+    const scatter = frame !== null && territoryUsesScatteredTree(buildingId)
+        ? territoryDecorationTrees(site.cellId)
+        : null;
+    const mowerIdle = frame !== null && isTerritoryIdleMowerBuilding(buildingId);
+    return {
+        site: null,
+        icon: frame,
+        iconScale: art.buildScales?.get(buildingId) ?? 1,
+        bottomAnchor: territoryUsesBottomAnchor(buildingId),
+        iconHeightFit: territoryBuildingHeightFit(buildingId),
+        scatter,
+        iconLift: territoryBuildingLift(buildingId),
+        seriesPrefab: frame !== null ? art.seriesBuildings?.get(buildingId) ?? null : null,
+        seriesTapLoops: frame !== null ? territorySeriesBuildingTapLoops(buildingId) : 0,
+        ...(mowerIdle ? { mowerIdle: true, mowerSmokeFrames: art.mowerSmokeFrames ?? null } : {}),
+        bubbleText,
+        levelBubbleFrame: bubbleText !== '' ? art.levelBubbleFrame ?? null : null,
+        decorationBubbleFrame: bubbleText !== '' ? art.decorationBubbleFrame ?? null : null,
+        tint: station.areaPassed ? TERRITORY_COLORS.owned : TERRITORY_COLORS.cleared,
+        caption: '',
+        badge: '',
+        interactive: interactive && !station.pending,
+    };
+}
 
 const DEFAULT_STATION_STATE: ITerritoryStationState = Object.freeze({
     unlocked: false,
@@ -379,7 +434,6 @@ export function sameTerritoryStationRender(prev: ITerritoryStationRender, next: 
     if ((prev.levelBubbleAnchorFrame ?? null) !== (next.levelBubbleAnchorFrame ?? null)) return false;
     if ((prev.levelBubbleAnchorHeight ?? 0) !== (next.levelBubbleAnchorHeight ?? 0)) return false;
     if (!sameStationColor(prev.levelBubbleTextColor ?? null, next.levelBubbleTextColor ?? null)) return false;
-    if ((prev.chapterEntry === true) !== (next.chapterEntry === true)) return false;
     if (!!prev.interactive !== !!next.interactive) return false;
     if ((prev.isLoading === true) !== (next.isLoading === true)) return false;
     if ((prev.hidden === true) !== (next.hidden === true)) return false;

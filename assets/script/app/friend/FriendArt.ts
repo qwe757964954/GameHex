@@ -1,12 +1,12 @@
-import { CHAT_ART_ROOT, FRIEND_ART_ROOT } from '../ArtPaths';
+import { CHAT_ART_ROOT, FRIEND_ART_ROOT, UI_PANEL_ART_ROOT } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../common/CommonArt';
 import { MAIL_ART_ROOT } from '../mail/MailArt';
 
 export const FRIEND_ART = {
-    panelBg: 'fd_panel_bg',
-    panelBgRoot: FRIEND_ART_ROOT,
-    titleBg: 'bg_header_wood',
-    titleBgRoot: MAIL_ART_ROOT,
+    panelBg: 'bg',
+    panelBgRoot: UI_PANEL_ART_ROOT,
+    titleBg: 'title',
+    titleBgRoot: UI_PANEL_ART_ROOT,
     listBg: 'fd_list_bg',
     listBgRoot: FRIEND_ART_ROOT,
     rowBg: 'bg_item_card',

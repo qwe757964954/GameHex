@@ -30,6 +30,9 @@ export interface ITerritoryHomeFocusInput {
     readonly progress: ITerritoryHomeFocusQuery | null;
     readonly stageByCell: ReadonlyMap<number, TerritoryCampaignStage>;
     readonly randomResourceOpenableCells?: readonly number[];
+    readonly revealedCells?: readonly number[];
+    readonly anchorCellId?: number | null;
+    readonly layoutPoints?: ReadonlyMap<number, Readonly<{ x: number; y: number }>>;
 }
 
 export interface ITerritoryHomeFocus {
@@ -62,6 +65,7 @@ interface Candidate {
     readonly stageOrder: number;
     readonly levelOrder: number;
     readonly hasBuilding: number;
+    readonly distanceSq: number;
 }
 
 function isBetter(candidate: Candidate, best: Candidate): boolean {
@@ -69,7 +73,42 @@ function isBetter(candidate: Candidate, best: Candidate): boolean {
     if (candidate.stageOrder !== best.stageOrder) return candidate.stageOrder < best.stageOrder;
     if (candidate.levelOrder !== best.levelOrder) return candidate.levelOrder < best.levelOrder;
     if (candidate.hasBuilding !== best.hasBuilding) return candidate.hasBuilding > best.hasBuilding;
+    if (candidate.distanceSq !== best.distanceSq) return candidate.distanceSq < best.distanceSq;
     return candidate.cellId < best.cellId;
+}
+
+function distanceSqToAnchor(
+    cellId: number,
+    anchorPoint: Readonly<{ x: number; y: number }> | null,
+    layoutPoints: ReadonlyMap<number, Readonly<{ x: number; y: number }>> | undefined,
+): number {
+    if (!anchorPoint || !layoutPoints) return Number.POSITIVE_INFINITY;
+    const point = layoutPoints.get(cellId);
+    if (!point) return Number.POSITIVE_INFINITY;
+    const dx = point.x - anchorPoint.x;
+    const dy = point.y - anchorPoint.y;
+    return dx * dx + dy * dy;
+}
+
+export function pickNearestTerritoryCell(
+    cells: Iterable<number>,
+    anchorCellId: number | null | undefined,
+    layoutPoints: ReadonlyMap<number, Readonly<{ x: number; y: number }>> | undefined,
+): number | null {
+    const anchorPoint = typeof anchorCellId === 'number' && Number.isInteger(anchorCellId) && layoutPoints
+        ? (layoutPoints.get(anchorCellId) ?? null)
+        : null;
+    let bestCell: number | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const cellId of cells) {
+        if (!Number.isInteger(cellId) || cellId < 0) continue;
+        const dist = distanceSqToAnchor(cellId, anchorPoint, layoutPoints);
+        if (bestCell === null || dist < bestDist || (dist === bestDist && cellId < bestCell)) {
+            bestCell = cellId;
+            bestDist = dist;
+        }
+    }
+    return bestCell;
 }
 
 function hasBuildingId(site: TerritorySite): number {
@@ -127,6 +166,20 @@ export function isTerritoryActivatableChest(
     return !progress.isPrerequisitePending(cellId);
 }
 
+/**
+ * 是否为「可自动带镜提示」的新增前置固定宝箱：
+ * 排除巡逻宝箱与按累计激活格数触发的支线格，避免玩家在主进度区操作时被跨区拉走。
+ */
+export function isTerritoryAutoFocusActivatableChest(
+    progress: ITerritoryHomeFocusQuery | null | undefined,
+    site: TerritorySite,
+    mutedCells: ReadonlySet<number>,
+): boolean {
+    if (site.type !== TERRITORY_SITE_TYPE.FixedResource) return false;
+    if (site.unlock?.requiredOpenedCellCount !== undefined) return false;
+    return isTerritoryActivatableChest(progress, site, mutedCells);
+}
+
 export function isTerritoryActivatableChestCell(input: ITerritoryHomeFocusInput, cellId: number): boolean {
     if (!Number.isInteger(cellId) || cellId < 0) return false;
     const progress = input.progress;
@@ -176,8 +229,15 @@ export function territoryHomeFocusCell(input: ITerritoryHomeFocusInput): ITerrit
     const sites = input.map.sites ?? EMPTY_SITES;
     const stageByCell = input.stageByCell ?? EMPTY_STAGES;
     const activatedAreas = activatedAreaConfigIds(progress, sites);
+    const revealed = input.revealedCells && input.revealedCells.length > 0
+        ? new Set(input.revealedCells)
+        : null;
+    const anchorPoint = typeof input.anchorCellId === 'number' && Number.isInteger(input.anchorCellId) && input.layoutPoints
+        ? (input.layoutPoints.get(input.anchorCellId) ?? null)
+        : null;
     for (let i = 0; i < sites.length; i++) {
         const site = sites[i];
+        if (revealed && !revealed.has(site.cellId)) continue;
         const tier = siteTierOf(progress, site, activatedAreas);
         if (tier === null) continue;
         const stage = tier === TERRITORY_HOME_FOCUS_TIER.Stage
@@ -190,6 +250,7 @@ export function territoryHomeFocusCell(input: ITerritoryHomeFocusInput): ITerrit
             stageOrder: stage ? stage.stage : Number.MAX_SAFE_INTEGER,
             levelOrder: stage ? stage.levelId : Number.MAX_SAFE_INTEGER,
             hasBuilding: hasBuildingId(site),
+            distanceSq: distanceSqToAnchor(site.cellId, anchorPoint, input.layoutPoints),
         };
         if (best === null || isBetter(candidate, best)) best = candidate;
     }
@@ -199,12 +260,14 @@ export function territoryHomeFocusCell(input: ITerritoryHomeFocusInput): ITerrit
         for (let i = 0; i < randomCells.length; i++) {
             const cellId = randomCells[i];
             if (!Number.isInteger(cellId) || cellId < 0) continue;
+            if (revealed && !revealed.has(cellId)) continue;
             const candidate: Candidate = {
                 cellId,
                 tier: TERRITORY_HOME_FOCUS_TIER.RandomCell,
                 stageOrder: 0,
                 levelOrder: 0,
                 hasBuilding: 0,
+                distanceSq: distanceSqToAnchor(cellId, anchorPoint, input.layoutPoints),
             };
             if (best === null || isBetter(candidate, best)) best = candidate;
         }
@@ -273,4 +336,26 @@ export function territoryDefaultCameraCell(
         }
     }
     return unpassed?.cellId ?? passed?.cellId ?? firstStage?.cellId ?? startCellId;
+}
+
+/** 指定关卡（如 1-1 = 10001）的承载格：同关多格优先带建筑的主格，其次格 id 小的。 */
+export function territoryLevelAnchorCell(
+    sites: readonly TerritorySite[] | undefined,
+    stageByCell: ReadonlyMap<number, TerritoryCampaignStage> | undefined,
+    levelId: number,
+): number | null {
+    if (!sites || !stageByCell || !Number.isFinite(levelId)) return null;
+    let best: { cellId: number; hasBuilding: number } | null = null;
+    for (let i = 0; i < sites.length; i++) {
+        const site = sites[i];
+        if (site.type !== TERRITORY_SITE_TYPE.Stage && site.type !== TERRITORY_SITE_TYPE.Boss) continue;
+        const stage = stageByCell.get(site.cellId);
+        if (!stage || stage.levelId !== levelId) continue;
+        const candidate = { cellId: site.cellId, hasBuilding: hasBuildingId(site) };
+        if (best === null || candidate.hasBuilding > best.hasBuilding
+            || (candidate.hasBuilding === best.hasBuilding && candidate.cellId < best.cellId)) {
+            best = candidate;
+        }
+    }
+    return best?.cellId ?? null;
 }

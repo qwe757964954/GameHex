@@ -1,34 +1,47 @@
-import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Color, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
 import { LeaguePosition, type ILeagueMemberView } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
 
+/** 在线 / 离线文字颜色（效果图：在线绿、离线灰）。 */
+const ONLINE_TIME_COLOR = new Color(54, 150, 78, 255);
+const OFFLINE_TIME_COLOR = new Color(122, 132, 142, 255);
+
 @ccclass('LeagueMemberRow')
 export class LeagueMemberRow extends Component {
-    @property({ type: Label, tooltip: 'lab_name：成员名（26px 左对齐）' })
+    @property({ type: Label, tooltip: 'Name：成员名（左对齐）' })
     nameLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'lab_lv：等级（纯数字，无后缀）' })
+    @property({ type: Label, tooltip: 'LevelBadge/LevelLabel：等级（纯数字，无后缀）' })
     levelLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'lab_power：战力（纯数字）' })
+    @property({ type: Label, tooltip: 'PowerBar/PowerLabel：战力（纯数字）' })
     powerLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'lab_time：「在线」或「N分/小时/天前」' })
+    @property({ type: Label, tooltip: 'Time：「在线」或「N分/小时/天前」' })
     timeLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'lab_usercount：今日贡献/累计贡献' })
+    @property({ type: Label, tooltip: 'Contribute：今日贡献/累计贡献' })
     contributeLabel: Label = null;
 
-    @property({ type: Label, tooltip: 'n15：职务字（盟主 / 副盟主）' })
+    @property({ type: Label, tooltip: 'PositionTag/PositionLabel：职务字（盟主 / 副盟主）' })
     positionLabel: Label = null!;
 
-    @property({ type: Sprite, tooltip: 'icon：头像（宿主按 view.img 取图后调 applyAvatar）' })
+    @property({ type: Sprite, tooltip: 'Avatar：头像（宿主按 view.img 取图后调 applyAvatar）' })
     avatarSprite: Sprite = null!;
 
-    @property({ type: Node, tooltip: 'n14：职务标底图（仅盟主 / 副盟主显示）' })
+    @property({ type: Node, tooltip: 'PositionTag：职务飘带容器（仅盟主 / 副盟主显示）' })
     positionTag: Node = null!;
+
+    @property({ type: Sprite, tooltip: 'PositionTag/TagBg：飘带底图（按职务换图）' })
+    positionTagBg: Sprite | null = null;
+
+    @property({ type: SpriteFrame, tooltip: '盟主飘带贴图 alliance_hall_tag_leader' })
+    tagLeaderFrame: SpriteFrame = null!;
+
+    @property({ type: SpriteFrame, tooltip: '副盟主飘带贴图 alliance_hall_tag_vice' })
+    tagViceFrame: SpriteFrame = null!;
 
     private current: ILeagueMemberView | null = null;
 
@@ -55,6 +68,7 @@ export class LeagueMemberRow extends Component {
         this.levelLabel.string = view.levelText;
         this.powerLabel.string = view.powerText;
         this.timeLabel.string = view.timeText;
+        this.timeLabel.color = view.online ? ONLINE_TIME_COLOR : OFFLINE_TIME_COLOR;
         this.contributeLabel.string = view.contributeText;
 
         const showPosition = this.isLeaderOrAdmin(view);
@@ -64,6 +78,10 @@ export class LeagueMemberRow extends Component {
         this.positionLabel.string = showPosition
             ? (isAdmin ? LEAGUE_TEXTS.position.admin : LEAGUE_TEXTS.position.leader)
             : '';
+        if (this.positionTagBg && showPosition) {
+            const frame = isAdmin ? this.tagViceFrame : this.tagLeaderFrame;
+            if (frame) this.positionTagBg.spriteFrame = frame;
+        }
 
         this.avatarSprite.spriteFrame = null;
     }

@@ -1,4 +1,4 @@
-import { GUIDE_STEP_END, type GuideStep, GuideTriggerType, isGuideEventStep } from './GuideStepConfig';
+import { GUIDE_STEP_END, type GuideStep, isGuideEventStep, resolveGuideMainChain } from './GuideStepConfig';
 
 export interface GuideDialogProgress {
     readonly stepId: string;
@@ -16,7 +16,7 @@ export interface GuideProgressData {
     readonly pendingEventStepId?: string;
 }
 
-const DIALOG_PROGRESS_LIMIT = 8;
+export const DIALOG_PROGRESS_LIMIT = 8;
 
 export interface GuideCompletion {
     readonly step: GuideStep;
@@ -24,7 +24,6 @@ export interface GuideCompletion {
 }
 
 export class GuideProgress {
-    private readonly steps: readonly GuideStep[];
     private readonly mainSteps: readonly GuideStep[];
     private readonly byId: Map<string, GuideStep>;
     private readonly completed = new Set<string>();
@@ -36,15 +35,15 @@ export class GuideProgress {
     private skippedFlag = false;
 
     constructor(steps: readonly GuideStep[], saved?: GuideProgressData) {
-        if (steps.length === 0) throw new Error('guideStep 表为空，无法启动引导');
-
-        this.steps = steps;
-        this.mainSteps = steps.filter((step) => !isGuideEventStep(step));
+        this.mainSteps = resolveGuideMainChain(steps);
         this.byId = new Map(steps.map((step) => [step.stepId, step]));
-        this.assertChainCloses();
 
         if (saved) this.restore(saved);
         else this.cursor = this.firstIncompleteStepId();
+    }
+
+    get mainChainSteps(): readonly GuideStep[] {
+        return this.mainSteps;
     }
 
     get current(): GuideStep | null {
@@ -219,53 +218,5 @@ export class GuideProgress {
             if (!this.completed.has(step.stepId)) return step.stepId;
         }
         return null;
-    }
-
-    private assertChainCloses(): void {
-        const main = this.mainSteps;
-        const entries = main.filter((step) => step.triggerType === GuideTriggerType.FirstLogin);
-        if (entries.length !== 1) {
-            throw new Error(`guideStep 表需要且只能有 1 个 firstLogin 入口，实际 ${entries.length} 个`);
-        }
-
-        const visited = new Set<string>();
-        const chain: string[] = [];
-        let cursor: string | null = entries[0].stepId;
-        while (cursor && cursor !== GUIDE_STEP_END) {
-            const step: GuideStep | undefined = this.byId.get(cursor);
-            if (!step) throw new Error(`guideStep.nextStep 指向不存在的步骤：${cursor}`);
-            if (isGuideEventStep(step)) throw new Error(`guideStep 主链不能指向旁支步（event）：${cursor}`);
-            if (visited.has(cursor)) throw new Error(`guideStep 链上有环：${cursor}`);
-            visited.add(cursor);
-            chain.push(cursor);
-            cursor = step.nextStep;
-        }
-
-        if (visited.size !== main.length) {
-            const unreachable = main
-                .filter((step) => !visited.has(step.stepId))
-                .map((step) => step.stepId);
-            throw new Error(`guideStep 有主链步骤不在链上（永远走不到）：${unreachable.join(' / ')}`);
-        }
-
-        for (let i = 0; i < main.length; i += 1) {
-            if (main[i].stepId !== chain[i]) {
-                throw new Error(
-                    `guideStep 行序与 nextStep 链不一致：第 ${i + 1} 行是 ${main[i].stepId}，链上应为 ${chain[i] ?? '(无)'}`,
-                );
-            }
-        }
-
-        const lastMainIndex = this.steps.findIndex((step) => step.stepId === chain[chain.length - 1]);
-        for (let i = 0; i < this.steps.length; i += 1) {
-            const step = this.steps[i];
-            if (!isGuideEventStep(step)) continue;
-            if (step.nextStep !== GUIDE_STEP_END) {
-                throw new Error(`guideStep 旁支步 ${step.stepId} 的 nextStep 必须是 end`);
-            }
-            if (i < lastMainIndex) {
-                throw new Error(`guideStep 旁支步 ${step.stepId} 必须排在主链最后一步（${chain[chain.length - 1]}）之后`);
-            }
-        }
     }
 }

@@ -1,5 +1,5 @@
 import {
-    _decorator, Component, Label, Node, type SpriteFrame, Widget,
+    _decorator, Component, Label, Node, type SpriteFrame,
 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { EventMgr } from '../../framework/event/EventMgr';
@@ -26,10 +26,6 @@ export class RoleBagPanel extends Component {
 
     private list: VirtualScrollView = null!;
 
-    private panelWidget: Widget = null!;
-    private panelTopBase = 0;
-    private topExtra = 0;
-
     private emptyTipLabel: Label = null!;
 
     private entries: IRoleBagEntry[] = [];
@@ -50,8 +46,6 @@ export class RoleBagPanel extends Component {
         this.inited = true;
 
         this.list = this.grid.getComponent(VirtualScrollView);
-        this.panelWidget = this.node.getComponent(Widget);
-        this.panelTopBase = this.panelWidget.top;
         this.emptyTipLabel = this.emptyTip.getComponent(Label);
 
         this.list.renderItemFn = (node: Node, index: number) => this.renderItem(node, index);
@@ -72,15 +66,6 @@ export class RoleBagPanel extends Component {
             : [...entries];
 
         await this.present(filtered, ROLE_TEXTS.equipEmpty);
-        this.list.refreshViewportSize();
-    }
-
-    setTopExtra(extra: number): void {
-        this.ensureInit();
-        if (extra === this.topExtra) return;
-        this.topExtra = extra;
-        this.panelWidget.top = this.panelTopBase - extra;
-        this.panelWidget.updateAlignment();
         this.list.refreshViewportSize();
     }
 
@@ -145,6 +130,7 @@ export class RoleBagPanel extends Component {
             {
                 selected: false,
                 equipped: entry.equipped,
+                equippedTag: entry.kind === RoleBagKind.Equip,
                 upMark: entry.upMark,
                 redDot: false,
                 masked: gem?.masked ?? false,

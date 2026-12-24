@@ -117,3 +117,29 @@ test('相机快照随战斗参数往返：ProcedureMain → MainTabHost → crea
     assert.match(builder, /pve\.territoryCamera \? \{ territoryCamera: pve\.territoryCamera \} : \{\}/,
         'pveContext 与回城参数都要透传相机快照');
 });
+
+test('保活回城首帧：状态未就绪先攒快照、renderAll 落定后补恢复；引导不得顶着刚恢复的镜头抢镜', () => {
+    const source = read('main/MainTerritoryMap.ts');
+    const resumeAt = source.indexOf('resumeFromBattle(chapterId?: number');
+    assert.ok(resumeAt > 0);
+    const resume = source.slice(resumeAt, source.indexOf('\n    resumeFromTabSwitch(', resumeAt));
+    assert.match(resume, /this\.pendingBattleCameraRestore = camera;/,
+        '状态未就绪时快照不能丢，等首帧渲染落定再恢复');
+    assert.match(resume, /this\.restoreTerritoryCamera\(camera\);\s*this\.battleCameraRestored = true;/,
+        '就绪路径恢复快照后要标记「本段相机来自出战前」');
+    const render = methodBody(source, 'private renderAll(');
+    assert.match(render, /const camera = this\.pendingBattleCameraRestore;/);
+    assert.match(render, /this\.restoreTerritoryCamera\(camera\);/);
+    assert.match(render, /this\.restoreTerritoryCamera\(returnCamera\);\s*this\.battleCameraRestored = true;/);
+    assert.match(render, /if \(!resetScroll && this\.pendingBattleCameraRestore/,
+        '保活回城首帧（同章不走 resetScroll）也要补恢复快照');
+    const scrollBegan = methodBody(source, 'private onMapScrollBegan(): void {');
+    assert.match(scrollBegan, /this\.battleCameraRestored = false;/, '玩家手动拖动 ⇒ 解除首帧保护');
+    const pinch = methodBody(source, 'private beginMapPinch(');
+    assert.match(pinch, /this\.battleCameraRestored = false;/, '双指缩放 ⇒ 解除首帧保护');
+    const wheel = methodBody(source, 'private onMapZoomWheel(');
+    assert.match(wheel, /this\.battleCameraRestored = false;/, '滚轮缩放 ⇒ 解除首帧保护');
+    const reset = methodBody(source, 'private resetCameraForTabReturn(');
+    assert.match(reset, /this\.battleCameraRestored = false;/);
+    assert.match(reset, /this\.pendingBattleCameraRestore = null;/);
+});

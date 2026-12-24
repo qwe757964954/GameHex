@@ -167,7 +167,7 @@ node tools/config/skill_param_schema.mjs --audit    # 报告表里有、代码�
 
 角色专属图仍由 `pvpCard.headIcon` 提供（`ICardArtConfig.heroIcons`，同一列兼容表键与直路径），与两张出图表的 `paths` 是两套真源；详情 Controller 在提交新卡前准备立绘与品质帧，View 不临时读配置。
 
-品级表 `frame` 列那 4 张图（`image/frame/common_img_pzk_01..04`）同时是**全工程通用品质框**：七日 / 活动 / 礼包 / 战令 / 挂机 / 首充 / OS 排行榜都调 `app/common/QualityFrameArt.ts`（`qualityFrameName` / `QUALITY_FRAME_NAMES`），各模块只转发、不再重算 `common_img_pzk_0N`。两处是同一批图但语义不同：卡牌卡框按品级 id 取表列，通用品质框按物品品质档 `clamp(floor(q)-1,1,4)` 直取（既有约定：品质 1~2 → 01、3 → 02、4 → 03、5+ → 04），不要把两者互相改成对方的算法。
+品级表 `frame` 列那 4 张图（`image/frame/common_img_pzk_01..04`）同时是**全工程通用品质框**：七日 / 活动 / 礼包 / 战令 / 挂机 / 首充 / OS 排行榜都调 `app/common/QualityFrameArt.ts`（`qualityFrameName` / `QUALITY_FRAME_NAMES`），各模块只转发、不再重算 `common_img_pzk_0N`。两处是同一批图但语义不同：卡牌卡框按品级 id 取表列，通用品质框按物品品质档 `clamp(floor(q)-1,1,4)` 直取（既有约定：品质 1~2 → 01、3 → 02、4 → 03、5+ → 04），不要把两者互相改成对方的算法。2026-12-24 统一：`resources/image/common/cu_quality_01..08` 与 `main-pages/image/card_lineup/common_img_pzk_01..04` 副本已删除，道具 / 角色 / 章节宝箱 1..7 档与塔防品级框均复用本套 `image/frame/common_img_pzk_0N`（无第 8 档）。
 
 改表流程：
 

@@ -47,6 +47,7 @@ export interface IRallyEntryOptions {
     readonly inviteTargets?: () => Promise<readonly IRallyInviteTarget[]>;
     readonly invalidateAction?: () => void;
     readonly onAutoJoinChange?: (open: boolean) => void;
+    readonly onTeamChange?: (hasTeam: boolean) => void;
 }
 
 export class RallyEntry {
@@ -58,11 +59,13 @@ export class RallyEntry {
     private disposed = false;
     private autoJoinOpen: boolean | null = null;
     private teamShown = false;
+    private teamPopupOpening = false;
     private listShown = false;
     private autoJoinShown = false;
     private invitePickerShown = false;
     private inviteAnswerShown = false;
     private lineupEditing = false;
+    private lineupPopup: LineupBoardPage | null = null;
 
     constructor(private readonly options: IRallyEntryOptions) {
         this.scope = new ResourceScope('rally-session');
@@ -104,10 +107,19 @@ export class RallyEntry {
 
     create(targetId: number): void {
         if (this.disposed) return;
+        if (this.teamModel.team) {
+            this.openTeamPopup();
+            return;
+        }
         void this.controller.create(targetId);
     }
 
     openList(levelMin = 0, levelMax = 0): void {
+        if (this.disposed) return;
+        if (this.teamModel.team) {
+            this.openTeamPopup();
+            return;
+        }
         this.sendIntent({ kind: RallyIntent.OpenList, levelMin, levelMax });
     }
 
@@ -119,6 +131,8 @@ export class RallyEntry {
         if (this.disposed) return;
         this.disposed = true;
         EventMgr.instance.offTarget(this);
+        this.lineupPopup?.close(PopupCloseReason.Force);
+        this.lineupPopup = null;
         PopupManager.inst.closeByClass(RallyTeamPopup, PopupCloseReason.Force);
         PopupManager.inst.closeByClass(RallyListPopup, PopupCloseReason.Force);
         PopupManager.inst.closeByClass(AutoJoinPopup, PopupCloseReason.Force);
@@ -160,7 +174,7 @@ export class RallyEntry {
     }
 
     private async openLineupEditor(): Promise<void> {
-        if (this.lineupEditing) return;
+        if (this.lineupEditing || PopupManager.inst.get(LineupBoardPage)) return;
         this.lineupEditing = true;
         try {
             const popup = await LineupBoardPage.open({
@@ -168,24 +182,27 @@ export class RallyEntry {
                 closeOnBlank: false,
                 onClose: () => {
                     this.lineupEditing = false;
-                    if (!this.disposed && !this.autoJoinModel.isOpen) void this.refreshLineupAfterEdit();
+                    this.lineupPopup = null;
+                    if (!this.disposed && !this.autoJoinModel.isOpen) this.refreshLineupAfterEdit();
                 },
             });
             if (!popup) this.lineupEditing = false;
+            else if (this.disposed) popup.close(PopupCloseReason.Force);
+            else this.lineupPopup = popup;
         } catch (error) {
             this.lineupEditing = false;
             if (!this.disposed) console.warn('[RallyEntry] 出战方案打开失败', error);
         }
     }
 
-    private async refreshLineupAfterEdit(): Promise<void> {
-        await cardRepository.refreshLineupPower();
-        if (this.disposed || this.autoJoinModel.isOpen) return;
+    private refreshLineupAfterEdit(): void {
         this.sendIntent({ kind: RallyIntent.RefreshAutoJoinLineup });
+        void cardRepository.refreshLineupPower();
     }
 
     private syncPopups(state: IRallyViewState): void {
         const teamVisible = state.team !== null;
+        if (teamVisible !== this.teamShown) this.options.onTeamChange?.(teamVisible);
         if (teamVisible && !this.teamShown) this.openTeamPopup();
         if (!teamVisible && this.teamShown) PopupManager.inst.closeByClass(RallyTeamPopup, PopupCloseReason.Force);
         this.teamShown = teamVisible;
@@ -208,6 +225,8 @@ export class RallyEntry {
     }
 
     private openTeamPopup(): void {
+        if (this.teamPopupOpening || PopupManager.inst.get(RallyTeamPopup)) return;
+        this.teamPopupOpening = true;
         void RallyTeamPopup.open({
             userData: { eventScope: this.controller.eventScope, state: this.controller.snapshot },
             closeOnBlank: false, scope: this.scope,
@@ -218,7 +237,8 @@ export class RallyEntry {
                 return;
             }
             popup.render(this.controller.snapshot);
-        }).catch((error: unknown) => console.warn('[RallyEntry] 集结面板打开失败', error));
+        }).catch((error: unknown) => console.warn('[RallyEntry] 集结面板打开失败', error))
+            .finally(() => { this.teamPopupOpening = false; });
     }
 
     private openListPopup(): void {

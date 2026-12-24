@@ -24,6 +24,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { assetPath } from './helpers/asset-paths';
+import * as hudTopLayout from '../assets/script/app/common/HudTopLayout';
 
 // ---------------------------------------------------------------- 模块加载
 
@@ -135,6 +136,7 @@ function loadLayout(): any {
                     Widget: FakeWidget,
                 };
             }
+            if (name === '../common/HudTopLayout') return hudTopLayout;
             assert.fail(`MainHudLayout 不该再引用 ${name}（解析为 ${resolveSpecifier('assets/script/app/main/MainHudLayout.ts', name)}）`);
         },
     } as any;

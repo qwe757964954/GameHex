@@ -478,9 +478,11 @@ test('庆祝 F3｜本包没有 tile 图（空集合是事实，不是漏写）',
 });
 
 test('庆祝 F4｜品质框档位与名字', () => {
-    assert.deepEqual([0, 1, 2, 3, 4, 5, 99].map(osQualityFrameLevel), [1, 1, 2, 3, 4, 4, 4]);
-    assert.equal(osQualityFrameName(1), 'common_img_pzk_01');
-    assert.equal(osQualityFrameName(4), 'common_img_pzk_04');
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 99].map(osQualityFrameLevel), [1, 1, 2, 3, 4, 5, 7]);
+    assert.equal(osQualityFrameName(1), 'common_img_pzk_05');
+    assert.equal(osQualityFrameName(4), 'common_img_pzk_02');
+    assert.equal(osQualityFrameName(5), 'common_img_pzk_01');
+    assert.equal(osQualityFrameName(7), 'common_img_pzk_07');
     assert.equal(osQualityFrameLevel(NaN), 1);
 });
 

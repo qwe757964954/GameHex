@@ -17,8 +17,6 @@
 "maxPoint",
 "minRankPoints",
 "rankShowCount",
-"dailyMailId",
-"seasonMailId",
 "dailyFreeChallenge",
 "challengeCostItem",
 "npcCacheSeconds"
@@ -42,8 +40,6 @@
 999999,
 450,
 100,
-0,
-0,
 3,
 0,
 60

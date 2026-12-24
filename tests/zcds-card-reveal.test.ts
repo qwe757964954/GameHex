@@ -143,11 +143,24 @@ test('卡牌小卡牌：蓝卡暂借绿卡评语切图，但卡框仍按各自�
 
 test('卡牌小卡牌：切图与prefab 绑定一致（品级 4 + 资源点 + 评语 3）', () => {
     const comp = boundProps();
-    // 覆盖后的 4 张品级卡框uuid 不变（美术换图不改 uuid），所以这里只钉「都有值 + 互不相同」
-    const frames = ['greenFrame', 'blueFrame', 'purpleFrame', 'goldFrame', 'resourceFrame'] as const;
+    // 蓝湖「小小卡牌」：kp_01 灰(资源) / kp_02 紫 / kp_03 金 / kp_04 绿 / kp_05 蓝
+    const expectedFrames: Record<string, string> = {
+        greenFrame: 'cardRevealKp_04',
+        blueFrame: 'cardRevealKp_05',
+        purpleFrame: 'cardRevealKp_02',
+        goldFrame: 'cardRevealKp_03',
+        resourceFrame: 'cardRevealKp_01',
+    };
+    const frames = Object.keys(expectedFrames);
     const uuids = frames.map((k) => comp[k]?.__uuid__ ?? '');
-    for (const [i, u] of uuids.entries()) {
-        assert.ok(u && u.endsWith('@f9941'), `${frames[i]} 没绑上 SpriteFrame（uuid=${u || '空'}）`);
+    const metaUuid = (name: string): string => {
+        const meta = JSON.parse(readFileSync(assetPath(`image/frame/${name}.png.meta`), 'utf8'));
+        return meta.subMetas.f9941.uuid;
+    };
+    for (const [i, key] of frames.entries()) {
+        const u = uuids[i];
+        assert.ok(u && u.endsWith('@f9941'), `${key} 没绑上 SpriteFrame（uuid=${u || '空'}）`);
+        assert.equal(u, metaUuid(expectedFrames[key]), `${key} 应绑定 ${expectedFrames[key]}（按颜色对图，别串品级）`);
     }
     assert.equal(new Set(uuids).size, frames.length, '5 张卡框绑成了同一张图 —— 品级换色会失效');
 
@@ -159,7 +172,10 @@ test('卡牌小卡牌：切图与prefab 绑定一致（品级 4 + 资源点 + �
     assert.equal(new Set(luckUuids).size, 3, '3 张评语切图有重复');
 
     // 切图文件必须真的存在（防「绑了 uuid 但美术没导」）
-    for (const name of ['cardRevealLuck_01', 'cardRevealLuck_03', 'cardRevealLuck_04', 'common_img_pzk_05']) {
+    for (const name of [
+        'cardRevealLuck_01', 'cardRevealLuck_03', 'cardRevealLuck_04',
+        'cardRevealKp_01', 'cardRevealKp_02', 'cardRevealKp_03', 'cardRevealKp_04', 'cardRevealKp_05',
+    ]) {
         const meta = assetPath(`image/frame/${name}.png.meta`);
         assert.doesNotThrow(() => readFileSync(meta), `缺美术：${meta}`);
     }

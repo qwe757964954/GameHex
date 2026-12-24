@@ -12,7 +12,7 @@ import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
 import * as bigMapViewState from '../assets/script/app/bigmap/application/BigMapViewState';
 import * as bigMapCampRoleInfo from '../assets/script/app/bigmap/model/BigMapCampRoleInfo';
 import * as compactNumber from '../assets/script/core/math/CompactNumber';
-import * as feedbackReal from '../assets/script/app/main/MainResBarFeedback';
+import * as hudTopLayout from '../assets/script/app/common/HudTopLayout';
 // `BigMapTopHudTypes` 的 `formatBigMapResourceAmount` 落在 `core/math/CompactNumber`（纯 TS、无 cc），
 // 桩成 `{}` 会在资源格刷数字时炸 `… is not a function`（2026-11-25 补）。
 import * as compactNumber from '../assets/script/core/math/CompactNumber';
@@ -56,29 +56,10 @@ class BaseView {
     confirmPointInParent() { return this.confirmPoint; }
 }
 class Color { static WHITE = new Color(); }
+let visibleSize = { width: 720, height: 1280 };
+let safeAreaRect = { y: 0, height: 1280 };
 const modules = new Map<string, any>();
 let instantiate: (template: object) => object;
-const feedbackCache = new Map<string, any>();
-// 反馈类依赖 cc（节点/标签），但曲线全是零依赖纯函数：在 vm 内加载真实反馈类，
-// 注入 cc 桩与真实 MainResBarFeedback，避免在桩里再抄一份曲线。
-function loadFeedback(): any {
-    if (feedbackCache.has('BigMapResourceFeedback')) return feedbackCache.get('BigMapResourceFeedback');
-    const fbExports: any = {};
-    const fbCode = ts.transpileModule(readFileSync('assets/script/app/bigmap/view/BigMapResourceFeedback.ts', 'utf8'), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
-    }).outputText;
-    runInNewContext(fbCode, { exports: fbExports, require: (id: string) => {
-        if (id === 'cc') return { Color, Label, Node, UITransform: Transform };
-        if (id.endsWith('/MainResBarFeedback')) return feedbackReal;
-        // `BigMapResourceFeedback` 从 `./BigMapTopHudTypes` 取 `formatBigMapResourceAmount`；
-        // 桩成 `{}` 会在资源格刷数字时炸 `… is not a function`（2026-11-25 补）。
-        if (id.endsWith('/BigMapTopHudTypes')) return load('BigMapTopHudTypes');
-        if (id.endsWith('/BigMapTypes')) return bigMapTypes;
-        return {};
-    } });
-    feedbackCache.set('BigMapResourceFeedback', fbExports);
-    return fbExports;
-}
 let toastMessage = '';
 function load(name: string): any {
     if (modules.has(name)) return modules.get(name);
@@ -91,13 +72,14 @@ function load(name: string): any {
         if (id.endsWith('/EventMgr')) return { EventMgr };
         if (id.endsWith('/BigMapEvents')) return mvcEvents;
         if (id.endsWith('/Toast')) return { Toast: { show: (msg: string) => { toastMessage = msg; } } };
+        if (id.endsWith('/HudTopLayout')) return hudTopLayout;
         if (id === 'cc') return { _decorator: { ccclass: () => (c: unknown) => c, property: (_type: unknown, key?: string) => key ? undefined : () => undefined, executeInEditMode: (c: unknown) => c },
             Component: class {}, Node, UITransform: Transform, Widget, Button, Label, Sprite, Graphics, Color, BlockInputEvents: class {},
             Vec3: class { constructor(public x = 0, public y = 0) {} }, instantiate: (template: object) => instantiate(template),
-            view: { getVisibleSize: () => ({ width: 720, height: 1280 }) } };
+            sys: { getSafeAreaRect: () => safeAreaRect },
+            view: { getVisibleSize: () => visibleSize } };
         if (id.endsWith('/ResourceScope')) return { ResourceScope };
         if (id === './BigMapBaseView') return { BigMapBaseView: BaseView };
-        if (id.endsWith('/BigMapResourceFeedback')) return loadFeedback();
         if (id.endsWith('/CompactNumber')) return compactNumber;
         if (id.endsWith('/MainResBar')) return { MainResBar: class {} };
         if (id.endsWith('/BigMapInfoLayout')) return infoLayout;
@@ -113,6 +95,22 @@ function load(name: string): any {
     return exports;
 }
 
+// 大地图只负责把资源快照喂给 HudTopBar 公共件；这里断言 entries 的语义，不重复测 MainResBarSlot 的渲染。
+class HudTopBarStub {
+    node: Node | null = null;
+    playerCard: unknown;
+    resBar: unknown;
+    entries: any[] = [];
+    setPortraitFrame(): void {}
+    renderEntries(entries: any[]): void { this.entries = entries; }
+}
+
+function hudEntries(layout: any): any[] {
+    const bar = layout.topHud.hudTopBar;
+    assert.ok(bar && Array.isArray(bar.entries), 'BigMapTopHud.hudTopBar 必须绑定 HudTopBar 公共件并收到 renderEntries');
+    return bar.entries;
+}
+
 test('真实页面模板绑定全部控件、重复行、地图层级和按钮禁用状态', () => {
     const { BigMapPage } = load('BigMapPage');
     const { BigMapPageLayout } = load('BigMapPageLayout');
@@ -122,14 +120,16 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         setPortraitFrame(): void {}
     }
     const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
-        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud,
+        HudTopBar: HudTopBarStub, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
     instantiate = fixture.instantiate;
     const page = new BigMapPage();
     page.node = new Node('Host');
     page.node.addComponent(Transform);
     page.layout = fixture.root.getComponent(BigMapPageLayout);
     const world = new Node('World');
-    page.worldView = { node: world, build() {} };
+    page.worldView = { node: world, build() {}, render() {} };
+    page.refreshInfo = () => {};
     page.data = bigMapViewStateFixture({ canHarvest: true,
         resources: [{ type: 'grain', name: '粮食', amount: 1200, cap: 2000, pending: 0 }],
         queueUnlock: { canUnlock: true, current: 1, max: 3, cost: 100 },
@@ -140,7 +140,7 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         ] });
     const layout = page.layout;
     layout.onLoad();
-    layout.topHud.onLoad();
+    layout.topHud.onLoad?.();
     const earlyIntents: unknown[] = [];
     EventMgr.instance.on(mvcEvents.BigMapUiEvent.Intent, (event: unknown) => earlyIntents.push(event), layout);
     try {
@@ -163,11 +163,10 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         // 建造页签只切页签，不再兼作「开/关建造菜单」：面板开合归锤子 / 队列卡 / 空白接收层，
         // 页签点击不得派发意图（否则「空地打开面板」那条路径会被整块收掉）。
         layout.buildMenuButton.node.events.get('click')();
-        layout.harvestButton.node.events.get('click')();
         layout.exploreButton.node.events.get('click')();
         layout.modeNode.events.get('click')();
         assert.deepEqual(JSON.parse(JSON.stringify(intents)), [
-            { kind: 'harvestAll' }, { kind: 'searchMonster' }, { kind: 'mode', mode: 'base' } ]);
+            { kind: 'searchMonster' }, { kind: 'mode', mode: 'base' } ]);
         const base = { ...page.data, ui: { ...page.data.ui, mode: 'base', buildMenuVisible: true } };
         layout.render(base);
         // 2026-11-11 用户口径：「基地界面隐藏 搜索icon，搜索icon 只在大地图显示」。
@@ -175,21 +174,23 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         // 按钮文案写的是「点下去会去哪」：基地模式 ⇒ 大地图。
         assert.equal(layout.modeLabel.string, '大地图');
         assert.equal(layout.modeLabel.node.active, true, '基地模式下文案节点同样必须是开的');
-        assert.equal(layout.harvestButton.interactable, true);
+        assert.equal(layout.harvestButton.node.active, false, '一键收取按钮已删除，基地模式同样不显示');
         assert.equal(layout.topHud.queueCard.active, true, '基地模式显示建造队列整卡');
         assert.equal(layout.buildEntryButton.node.active, true, '基地模式显示左侧建造入口');
-        assert.equal(layout.topHud.coinNodes.every((node) => !node.active), true, '基地按设计稿只保留 4 格资源');
-        assert.equal(layout.topHud.plusNodes.every((node) => node.active), true, '基地资源格显示绿色加号');
-        assert.equal(layout.topHud.resourceValues[0].string, '1.2K');
+        const baseEntries = hudEntries(layout);
+        assert.deepEqual(Array.from(baseEntries, (entry: any) => entry.key), ['grain', 'wood', 'iron', 'stamina'],
+            '基地按设计稿只保留 4 格资源（无金币）');
+        assert.equal(baseEntries.every((entry) => entry.showPlus === true), true, '基地资源格显示绿色加号');
+        assert.equal(baseEntries[0].valueText, '1.2K');
         layout.setArt({ resources: new Map(), hud: new Map(), buildings: new Map() });
         layout.render(base);
-        assert.equal(layout.topHud.resourceValues[0].string, '1.2K');
+        assert.equal(hudEntries(layout)[0].valueText, '1.2K');
         const recovering = { ...base, actionRecoverSeconds: 12,
             resources: [{ type: 'stamina', amount: 0, amountKnown: false, cap: 100, pending: 0 }] };
         layout.render(recovering);
-        assert.equal(layout.topHud.resourceValues[4].string, '12s');
+        assert.equal(hudEntries(layout).find((entry) => entry.key === 'stamina').valueText, '12s');
         layout.render({ ...recovering, actionRecoverSeconds: null });
-        assert.equal(layout.topHud.resourceValues[4].string, '—');
+        assert.equal(hudEntries(layout).find((entry) => entry.key === 'stamina').valueText, '—');
         layout.render(base);
         assert.equal(layout.modeNode.active, false);
         assert.equal(layout.baseBackButton.node.active, true);
@@ -205,7 +206,7 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         const upgrade = layout.designCardButtons[0];
         upgrade.node.events.get('click')(upgrade);
         layout.baseBackButton.node.events.get('click')();
-        assert.deepEqual(JSON.parse(JSON.stringify(intents.splice(3))), [
+        assert.deepEqual(JSON.parse(JSON.stringify(intents.splice(2))), [
             { kind: 'build', buildingKind: 1 }, { kind: 'build', buildingKind: 2 },
             { kind: 'clear' }, { kind: 'plotTap', hexId: 17 }, { kind: 'mode', mode: 'world' },
         ]);
@@ -247,30 +248,53 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         layout.warButton.node.events.get('click')();
         assert.equal(toastMessage, '功能暂未开放', '点击战争按钮弹出功能暂未开放');
 
-        // 2026-12-04：入战锁定期收获按钮必须跟着置灰，即便 `canHarvest` 仍为 true；
-        // 否则同一屏里只有它一个「看起来能点」，点了又被 `sendIntent` 吞掉。
+        // 2026-12-23：一键收取按钮已删除，入战锁定期与大地图/基地模式都不得出现。
         layout.render({ ...base, canHarvest: true, ui: { ...base.ui, enteringBattle: true, buildMenuVisible: false } });
         assert.equal(layout.harvestButton.interactable, false, '入战锁定期收获按钮不得看起来可点');
+        assert.equal(layout.harvestButton.node.active, false, '收获按钮始终不显示');
         layout.render({ ...base, canHarvest: false, ui: { ...base.ui, enteringBattle: true, buildMenuVisible: false } });
         assert.equal(layout.harvestButton.interactable, false);
+        assert.equal(layout.harvestButton.node.active, false);
         layout.exploreButton.node.events.get('click')();
         layout.modeNode.events.get('click')();
         layout.buildEntryButton.node.events.get('click')();
-        assert.equal(intents.length, 3, '入战锁同时约束所有 Layout 输入');
+        assert.equal(intents.length, 2, '入战锁同时约束所有 Layout 输入');
         layout.render(page.data);
         assert.equal(layout.baseView.node.active, false);
         assert.equal(layout.designDock.active, false);
         assert.equal(layout.topHud.queueCard.active, false, '世界模式必须连图标/标题/数值一起收起');
         assert.equal(layout.buildEntryButton.node.active, false, '世界模式收起基地建造入口');
-        assert.equal(layout.topHud.coinNodes.every((node) => node.active), true, '世界模式展开金币格');
-        assert.equal(layout.topHud.plusNodes.every((node) => !node.active), true, '世界顶栏不带基地加号');
+        const worldEntries = hudEntries(layout);
+        assert.deepEqual(Array.from(worldEntries, (entry: any) => entry.key), ['grain', 'wood', 'iron', 'stamina', 'coin'],
+            '世界模式展开 5 格（金币补在第 5 格）');
+        assert.equal(worldEntries.every((entry) => entry.showPlus === false), true, '世界顶栏不带基地加号');
         assert.equal(layout.exploreButton.node.active, true, '回到大地图，搜索按钮要回来');
         assert.equal(layout.modeLabel.string, '基地');
         // 2026-11-25 事故：prefab 里 `ModeLabel` 是 `_active:false`，代码只写 string 不开节点
         // ⇒ 模式按钮只剩图标，「基地 / 大地图」四个字整条消失。文案显隐必须由 Layout 自己管。
         assert.equal(layout.modeLabel.node.active, true, '模式按钮的文案节点必须被代码打开');
         layout.exploreButton.node.events.get('click')();
-        assert.equal(intents.length, 4, '取消入战后恢复输入');
+        assert.equal(intents.length, 3, '取消入战后恢复输入');
+
+        // 未解锁建筑在建造列表内不显示建造按钮：隐藏按钮，改为灰底解锁条件文本，点击不派发任何意图。
+        layout.render({ ...base, buildMenu: [
+            { buildingId: 71002, kind: 1, name: '粮田', unlocked: true, count: 0, maxOwnNum: 5, buildTime: 65 },
+            { buildingId: 0, kind: 2, name: '木场', unlocked: false, reason: '通关冒险第 3 章解锁', count: 0, maxOwnNum: 5 },
+            { buildingId: 0, kind: 3, name: '铁矿', unlocked: false, reason: '通关冒险第 12 章解锁', count: 0, maxOwnNum: 5 },
+        ] });
+        assert.equal(layout.designCardLockReason.string, '通关冒险第 3 章解锁', '首个未解锁建筑展示解锁条件');
+        assert.equal(layout.designCardButtons[0].node.active, true, '已解锁建筑显示建造按钮');
+        assert.equal(layout.designCardButtons[0].interactable, true, '已解锁建筑按钮可点');
+        assert.equal(layout.designCardButtons[1].node.active, false, '未解锁建筑不显示建造按钮');
+        assert.equal(layout.designCardButtons[1].interactable, false, '未解锁建筑不可点');
+        assert.equal(layout.designCardButtons[1].node.parent!.getChildByName('LockPlate')!.active, true,
+            '未解锁建筑显示解锁条件底板');
+        assert.equal(layout.designCardActions[1].string, '通关冒险第 12 章解锁', '未解锁建筑文案显示解锁条件');
+        assert.equal(layout.designCardActions[1].fontSize, 16, '解锁条件用小字号放进底板');
+        const beforeLockedClick = intents.length;
+        layout.designCardButtons[1].node.events.get('click')(layout.designCardButtons[1]);
+        assert.equal(intents.length, beforeLockedClick, '点击未解锁建筑不得派发建造意图');
+        assert.equal(layout.designDock.active, true, '点击未解锁建筑不关闭面板');
     } finally { EventMgr.instance.offTarget(page); }
     page.layout.applyNavigationHeight(88);
     for (const name of ['InfoPanel', 'InfoDim', 'Toast', 'EnteringBattleMask']) assert.equal(fixture.findNode(name), undefined);
@@ -287,9 +311,13 @@ test('真实页面模板绑定全部控件、重复行、地图层级和按钮�
         layout.baseView.setMapOffset = (_x: number, y: number) => { baseOffsetY = y; };
         page.node.getComponent(Transform).setContentSize(width, height);
         page.navigationHeight = navigation;
-        page.buildUi(page.data);
+        const worldState = { ...page.data, ui: { ...page.data.ui, mode: 'world' } };
+        page.buildUi(worldState);
         assert.deepEqual(worldSize, [width, height]);
+        assert.deepEqual(baseSize, [], '世界首屏不创建基地地块');
+        page.render({ ...worldState, ui: { ...worldState.ui, mode: 'base' } });
         assert.deepEqual(baseSize, [width, height]);
+        page.render(worldState);
         for (const map of [page.worldView, layout.baseView]) {
             assert.deepEqual(map.node.position, { x: 0, y: 0 });
         }
@@ -406,11 +434,11 @@ test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点�
     }
     const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
         'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout,
-        BigMapTopHud, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+        BigMapTopHud, HudTopBar: HudTopBarStub, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
     instantiate = fixture.instantiate;
     const layout = fixture.root.getComponent(BigMapPageLayout);
     layout.onLoad();
-    layout.topHud.onLoad();
+    layout.topHud.onLoad?.();
     // 基地态空快照：不摆放/不移建时这颗按钮必须整个不出现。
     const idle = bigMapViewStateFixture({ ui: { mode: 'base' } });
     layout.initialize(idle, 0);
@@ -434,12 +462,12 @@ test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点�
         assert.equal(layout.placeConfirmButton.interactable, false, '落点不在 placeableHexIds 里就该禁点');
         layout.render({ ...placing({ aimPlotHexId: 11 }), placeableHexIds: [8, 11] });
         assert.equal(layout.placeConfirmButton.interactable, true, '落点合法才可点');
-        assert.deepEqual(layout.placeConfirmButton.node.position, { x: 12, y: -34 },
-            '确认按钮跟随落点，不再钉在屏幕底部');
+        assert.deepEqual(layout.placeConfirmButton.node.position, { x: 12, y: -49 },
+            '确认按钮跟随落点并再下移 15px，不再钉在屏幕底部');
         (layout.baseView as any).confirmPoint = { x: 88, y: -120 };
         layout.update(0.016);
-        assert.deepEqual(layout.placeConfirmButton.node.position, { x: 88, y: -120 },
-            '镜头/拖动时按钮逐帧跟随落点');
+        assert.deepEqual(layout.placeConfirmButton.node.position, { x: 88, y: -135 },
+            '镜头/拖动时按钮逐帧跟随落点，保持 15px 下移量');
 
         // 移建态用 `moveableHexIds` 判：两套集合不能混用。
         const moving = { ...idle, ui: { ...idle.ui, pendingMoveInstanceId: 99, aimPlotHexId: 11 }, moveableHexIds: [11] };
@@ -463,7 +491,7 @@ test('放置确认按钮只在摆放/移建态出现：落点非法压暗禁点�
     }
 });
 
-test('放置确认按钮复用战斗绿勾切图，尺寸略大且旧白勾子节点已隐藏', () => {
+test('放置确认按钮复用公共绿勾按钮 common/ui/button/btn_gou，尺寸略大且旧白勾子节点已隐藏', () => {
     const objects = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage.prefab', 'utf8'));
     const node = (name: string) => objects.find((item: any) => item.__type__ === 'cc.Node' && item._name === name);
     const component = (owner: any, typeName: string) => owner._components
@@ -472,12 +500,14 @@ test('放置确认按钮复用战斗绿勾切图，尺寸略大且旧白勾子�
     assert.ok(place, '页面必须有 PlaceConfirm');
     const sprite = component(place, 'cc.Sprite');
     assert.equal(sprite._spriteFrame.__uuid__,
-        '93a1f0a9-4e2f-4362-8e46-4a0e31f2543e@f9941',
-        '复用战斗 btn_gou.png 绿勾（复制到 bigmap 分包，避免跨 bundle 白图）');
+        '5f18794c-236e-4cba-94b4-13c297595dbc@f9941',
+        '共用公共绿勾 btn_gou.png（原 battle 分包副本迁入 resources，battle 与 bigmap 共引同一 UUID）');
     assert.equal(sprite._isTrimmedMode, false, '按原始画布缩放');
     const transform = component(place, 'cc.UITransform');
     assert.deepEqual([transform._contentSize.width, transform._contentSize.height], [96, 98],
         '比战斗 80×82 略大');
+    assert.deepEqual([place._lscale.x, place._lscale.y], [0.9, 0.9],
+        '整体缩放到 90%（视觉 86.4×88.2）');
     const checkIcon = node('CheckIcon');
     assert.equal(checkIcon._active, false, '旧绿圆白勾子节点不再显示');
     const source = readFileSync('assets/script/app/bigmap/view/BigMapPageLayout.ts', 'utf8');
@@ -507,7 +537,7 @@ test('大地图集结抽屉：锚点/把手开合、自动加入状态、切基�
     }
     const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
         'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud,
-        MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+        HudTopBar: HudTopBarStub, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
     instantiate = fixture.instantiate;
     const page = new BigMapPage();
     page.node = new Node('Host');
@@ -517,7 +547,7 @@ test('大地图集结抽屉：锚点/把手开合、自动加入状态、切基�
     page.data = bigMapViewStateFixture();
     const layout = page.layout;
     layout.onLoad();
-    layout.topHud.onLoad();
+    layout.topHud.onLoad?.();
     page.ready = true;
     page.buildUi(page.data);
     const intents: mvcEvents.BigMapIntent[] = [];
@@ -595,5 +625,104 @@ test('大地图集结抽屉：锚点/把手开合、自动加入状态、切基�
         assert.equal(rootSize.width, 146, '回到大世界从收起态开始');
     } finally {
         EventMgr.instance.offTarget(page);
+    }
+});
+
+test('基地与大地图顶栏的玩家卡和资源栏与冒险页同一顶部留白（普通屏 / 长屏）', () => {
+    const { BigMapPageLayout } = load('BigMapPageLayout');
+    const { BigMapTopHud } = load('BigMapTopHud');
+    class MainResBarStub {
+        node: Node | null = null;
+        setPortraitFrame(): void {}
+    }
+    const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
+        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud,
+        HudTopBar: HudTopBarStub, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+    instantiate = fixture.instantiate;
+    const layout = fixture.root.getComponent(BigMapPageLayout);
+    layout.onLoad();
+    layout.topHud.onLoad?.();
+    const state = bigMapViewStateFixture({ ui: { mode: 'base' } });
+    const rootTransform = fixture.root.getComponent(Transform) as Transform;
+    const hudNode = layout.topHud.node.getChildByName('HudTopBar');
+    assert.ok(hudNode, 'TopHud 下必须有 HudTopBar 嵌套实例');
+    const hudHeight = hudNode.getComponent(Transform)!.height;
+    const hudLocalY = hudNode.position.y;
+    assert.ok(hudNode.getChildByName('PlayerCard'), '玩家卡在顶栏公共件内，随顶栏一起移动');
+    assert.ok(hudNode.getChildByName('ResBar'), '资源栏同在顶栏公共件内，与玩家卡同步对齐上移');
+    const topGap = (): number => {
+        const pageTop = rootTransform.height / 2;
+        return pageTop - (layout.topHud.node.position.y + hudLocalY + hudHeight / 2);
+    };
+    try {
+        visibleSize = { width: 720, height: 1280 };
+        safeAreaRect = { y: 0, height: 1280 };
+        rootTransform.setContentSize(720, 1280);
+        layout.initialize(state, 0);
+        assert.equal(topGap(), hudTopLayout.resolveMainHudTop(720, 1280, 0, hudTopLayout.MAIN_HUD_TOP_LAYOUT),
+            '普通屏顶栏上沿与冒险页一致（16px）');
+
+        visibleSize = { width: 720, height: 1598 };
+        safeAreaRect = { y: 0, height: 1598 };
+        rootTransform.setContentSize(720, 1598);
+        layout.initialize(state, 0);
+        assert.equal(topGap(), hudTopLayout.resolveMainHudTop(720, 1598, 0, hudTopLayout.MAIN_HUD_TOP_LAYOUT),
+            '长屏顶栏上沿与冒险页一致（按长屏/安全区口径重算，不再固定 156px）');
+        assert.ok(topGap() > 16, '长屏顶栏下移到冒险页的长屏留白位置');
+    } finally {
+        visibleSize = { width: 720, height: 1280 };
+        safeAreaRect = { y: 0, height: 1280 };
+        rootTransform.setContentSize(720, 1280);
+    }
+});
+
+test('城池界面保留玩家卡资源栏并收起主底栏，只留城池图像和城池相关按钮', () => {
+    const { BigMapPage } = load('BigMapPage');
+    const { BigMapPageLayout } = load('BigMapPageLayout');
+    const { BigMapTopHud } = load('BigMapTopHud');
+    class MainResBarStub {
+        node: Node | null = null;
+        setPortraitFrame(): void {}
+    }
+    const fixture = bigMapPrefabFixture({ 'cc.Node': Node, 'cc.UITransform': Transform, 'cc.Label': Label,
+        'cc.Button': Button, 'cc.Sprite': Sprite, 'cc.Graphics': Graphics, 'cc.Widget': Widget, BigMapPageLayout, BigMapTopHud,
+        HudTopBar: HudTopBarStub, MainResBar: MainResBarStub, BigMapBaseView: BaseView });
+    instantiate = fixture.instantiate;
+    const page = new BigMapPage();
+    page.node = new Node('Host');
+    page.node.addComponent(Transform);
+    page.layout = fixture.root.getComponent(BigMapPageLayout);
+    page.worldView = { node: new Node('World'), build() {} };
+    page.data = bigMapViewStateFixture();
+    const layout = page.layout;
+    layout.onLoad();
+    layout.topHud.onLoad?.();
+    page.ready = true;
+    page.buildUi(page.data);
+    const chrome: boolean[] = [];
+    layout.setDockVisibilityListener((hidden: boolean) => chrome.push(hidden));
+    const base = { ...page.data, ui: { ...page.data.ui, mode: 'base', buildMenuVisible: false } };
+    const world = { ...page.data, ui: { ...page.data.ui, mode: 'world', buildMenuVisible: false } };
+    try {
+        layout.render(base);
+        assert.equal(layout.topHud.node.active, true, '基地模式保留玩家卡与资源栏');
+        assert.equal(chrome.at(-1), false, '基地模式底栏保持原位');
+
+        layout.render(world);
+        assert.equal(layout.topHud.node.active, true, '城池界面保留顶部玩家卡和资源栏');
+        assert.equal(chrome.at(-1), true, '城池界面隐藏主底栏');
+        assert.equal(layout.exploreButton.node.active, true, '城池相关按钮仍保留');
+        assert.equal(layout.modeNode.active, true, '基地/大地图切换按钮仍保留');
+        assert.equal(layout.designDock.active, false);
+
+        layout.render(base);
+        assert.equal(layout.topHud.node.active, true, '切回基地恢复顶栏');
+        assert.equal(chrome.at(-1), false, '切回基地恢复底栏');
+
+        layout.render({ ...base, ui: { ...base.ui, buildMenuVisible: true } });
+        assert.equal(layout.topHud.node.active, false, '基地建造面板展开时同样收起顶栏');
+        assert.equal(chrome.at(-1), true, '基地建造面板展开时收起底栏');
+    } finally {
+        layout.setDockVisibilityListener(null);
     }
 });

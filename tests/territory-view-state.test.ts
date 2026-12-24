@@ -54,6 +54,26 @@ test('站点投影保留区域共享、请求中、费用不足与稳定快照�
     assert.equal(after.stationStates.get(1)!.staminaShort, false);
 });
 
+test('关卡空格展示：视图状态按格号升序投影展示建筑与剩余奖励位', () => {
+    const map = configureTerritoryMap({ version: 1, mapKind: 'territoryChapter', id: 'display', name: 'test',
+        chapterId: 1, rows: 4, columns: 4, startCellId: 0, sites: [
+            { id: 'carrier', cellId: 1, type: 'stage', configId: '1001', buildingId: '69004' },
+            { id: 'empty-1', cellId: 2, type: 'stage', configId: '1001' },
+            { id: 'empty-2', cellId: 3, type: 'stage', configId: '1001' },
+        ] });
+    const progress = new TerritoryProgress(map);
+    const stageByCell = new Map([
+        [1, { levelId: 1001 }],
+        [2, { levelId: 1001, firstPassBuildingShow: [69024], firstPassRewardShow: ['奖励_铜币_1档'] }],
+        [3, { levelId: 1001, firstPassBuildingShow: [69024], firstPassRewardShow: ['奖励_铜币_1档'] }],
+    ]);
+    const source = { map, progress, wallet: { silver: 0, stamina: 0 }, stageByCell };
+    const state = buildTerritoryViewState(source as unknown as ITerritoryViewState);
+    assert.deepEqual(state.stageBuildings, [{ cellId: 2, levelId: 1001, buildingId: 69024 }]);
+    assert.deepEqual(state.stageRewards, [{ cellId: 3, levelId: 1001, icon: '奖励_铜币_1档', quality: 3 }]);
+    assert.equal(state.stageBuildings?.some((cell) => cell.cellId === 1), false, '有承载建筑的格不是空格');
+});
+
 test('战斗站点共享判据只包含关卡、首领和异步据点', () => {
     for (const type of Object.values(TERRITORY_SITE_TYPE)) {
         assert.equal(isTerritoryBattleSite({ type }), ['stage', 'boss', 'asyncPvp'].includes(type));

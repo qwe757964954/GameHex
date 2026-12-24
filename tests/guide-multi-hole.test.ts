@@ -18,8 +18,9 @@ import { maskRectsAroundHoles } from '../assets/script/app/guide/model/GuidePres
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const VIEW = 'assets/script/app/guide/ui/GuideDialogView.ts';
+const OVERLAY = 'assets/script/app/guide/ui/GuideFocusOverlay.ts';
 const ANCHOR = 'assets/script/app/guide/ui/GuideFocusAnchor.ts';
-const COMPOSITION = 'assets/script/app/bootstrap/guide/GuideComposition.ts';
+const RESOLVER = 'assets/script/app/bootstrap/guide/GuideFocusResolver.ts';
 const PANEL = 'assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts';
 
 interface IHole { readonly x: number; readonly y: number; readonly halfWidth: number; readonly halfHeight: number }
@@ -88,46 +89,43 @@ test('孔跑到宿主外 / 尺寸非法 ⇒ 丢掉它；一个孔都没有 ⇒ �
 
 test('接线：锚点的 alsoKey 变成第二个孔，且与主焦点各挖各的（不并包围盒）', () => {
     assert.match(read(ANCHOR), /alsoKey = '';/, '锚点要能声明第二个焦点标识');
-    const composition = read(COMPOSITION);
-    assert.match(composition, /const also = anchor\.alsoKey \? this\.findFocusAnchor\(anchor\.alsoKey\) : null;/);
-    assert.match(composition, /holes: also \? \[also\.node\] : undefined/,
+    const resolver = read(RESOLVER);
+    assert.match(resolver, /const also = anchor\.alsoKey \? GuideFocusAnchor\.findIn\(context\.canvas, anchor\.alsoKey\) : null;/);
+    assert.match(resolver, /holes: also \? \[also\.node\] : undefined/,
         '第二个节点要进 holes（各挖一个孔），不能进 extra（并成一个大孔）');
 });
 
 test('接线：手指跟着 handKey 落到「要点的那个孔」上，不是主孔中心', () => {
-    // 用户 2026-12-09 第 1 条：多孔步（奖励栏 + 升级按钮）里手指压在奖励图标上，看着像让点图标。
     assert.match(read(ANCHOR), /handKey = '';/, '锚点要能声明手指指哪一块');
-    const composition = read(COMPOSITION);
-    assert.match(composition, /const hand = anchor\.handKey \? this\.findFocusAnchor\(anchor\.handKey\) : null;/);
-    assert.match(composition, /hand: hand && hand\.node !== anchor\.node \? hand\.node : undefined/);
-    // 视图：落点算在 `placeFocusHand` 里，`placeFocusRing` 末尾调它；动画仍只在 `update` 加浮动。
+    const resolver = read(RESOLVER);
+    assert.match(resolver, /const hand = anchor\.handKey \? GuideFocusAnchor\.findIn\(context\.canvas, anchor\.handKey\) : null;/);
+    assert.match(resolver, /hand: hand && hand\.node !== anchor\.node \? hand\.node : undefined/);
     const view = read(VIEW);
     assert.match(view, /this\.placeFocusHand\(\);/, 'placeFocusRing 每帧要把手指摆到落点');
     assert.match(view, /private placeFocusHand\(\): void \{[\s\S]{0,900}?this\.focusHandLocal\.set\(this\.focusLocal\.x, this\.focusLocal\.y, 0\);/,
         '没有 handKey 时退回主孔中心');
-    assert.match(view, /this\.focusHand\.setPosition\(this\.focusHandLocal\.x,\s*\n\s*this\.focusHandLocal\.y \+ motion\.handLift, 0\);/,
+    assert.match(view, /this\.focusHand\.setPosition\(this\.focusHandLocal\.x,\r?\n\s*this\.focusHandLocal\.y \+ motion\.handLift, 0\);/,
         '手指必须读落点（读光圈位置＝多孔步又指回奖励栏）');
 });
 
 test('视图：有附加孔才走多孔铺遮罩，没有就照旧四块', () => {
     const view = read(VIEW);
-    assert.match(view, /extraHoles = holeNodes && holeNodes\.length > 0 \? this\.measureExtraHoles\(holeNodes\) : NO_FOCUS_RECTS;/,
+    const overlay = read(OVERLAY);
+    assert.match(view, /extraHoles = hasHoles \? this\.measureExtraHoles\(this\.focusHoleNodes\) : NO_FOCUS_RECTS;/,
         '没有附加孔时不许碰多孔那套（老步零开销）');
-    assert.match(view, /this\.layoutFocusHoles\(\[\{ x: this\.focusLocal\.x, y: this\.focusLocal\.y, halfWidth, halfHeight \},/);
-    assert.match(view, /this\.layoutFocusMasks\(this\.focusLocal\.x, this\.focusLocal\.y, halfWidth, halfHeight\);/,
+    assert.match(view, /overlay\?\.layoutMultiHoleMasks\(/);
+    assert.match(view, /overlay\?\.layoutSingleHoleMasks\(/,
         '单孔必须还是原来的四块拼接');
-    assert.match(view, /maskRectsAroundHoles\(this\.hostTransform\.width, this\.hostTransform\.height, holes\)/);
+    assert.match(overlay, /maskRectsAroundHoles\(this\.host\.hostTransform\.width, this\.host\.hostTransform\.height, holes\)/);
 });
 
 test('视图：追加的遮罩块压在立绘之下（NPC 不许被压暗）', () => {
-    const view = read(VIEW);
-    const start = view.indexOf('private ensureMaskPool');
+    const overlay = read(OVERLAY);
+    const start = overlay.indexOf('private ensureMaskPool');
     assert.ok(start > 0, '找不到遮罩池');
-    const pool = view.slice(start, view.indexOf('private syncExtraHoleRings', start));
-    // 用户 2026-12-09：救援宝箱那句「点升级，奖励更值钱」是多孔步（奖励栏 + 升级按钮 ⇒ 7 块），
-    // 多出来的三块按 FocusRing 的序号插就落到立绘之后，NPC 跟着世界一起被压暗。
-    assert.match(pool, /this\.portraitNode\.getSiblingIndex\(\)/, '克隆块要插到 Portrait 之前');
-    assert.doesNotMatch(pool, /setSiblingIndex\(this\.focusRing\.getSiblingIndex\(\)\)/,
+    const pool = overlay.slice(start, overlay.indexOf('private ensureRingPool', start));
+    assert.match(pool, /this\.host\.portraitNode\.getSiblingIndex\(\)/, '克隆块要插到 Portrait 之前');
+    assert.doesNotMatch(pool, /setSiblingIndex\(this\.host\.focusRing\.getSiblingIndex\(\)\)/,
         '按光圈序号插 = 立绘之后 ⇒ 多孔步把 NPC 一起压暗');
 });
 
@@ -145,7 +143,7 @@ test('纯展示区不伸手指：锚点 hideHand → 焦点目标 → 视图只�
     // 用户 2026-12-09 第 4 条：巡逻宝箱「但守箱的怪物也会更强。」高亮守护怪三格，
     // 那三格点开只有属性浮层 ⇒ 手指指过去等于让玩家点怪，要整根收掉。
     assert.match(read(ANCHOR), /hideHand = false;/, '锚点要能声明「这一块不要手指」');
-    assert.match(read(COMPOSITION), /hideHand: anchor\.hideHand \|\| undefined,/, '组合层要把标记透传给视图');
+    assert.match(read(RESOLVER), /hideHand: anchor\.hideHand \|\| undefined,/, '组合层要把标记透传给视图');
     const view = read(VIEW);
     assert.match(view, /this\.focusHandHidden = target\?\.hideHand === true;/);
     assert.match(view, /this\.focusHand\.active = hintVisible && !this\.focusHandHidden;/,

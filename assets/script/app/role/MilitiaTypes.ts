@@ -1,5 +1,3 @@
-export const MILITIA_ARMY_ID = 66014;
-
 export const LEAD_LEVEL_ID = 1001;
 
 export const MILITIA_DEFAULT_LEVEL = 1;

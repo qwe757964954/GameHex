@@ -18,7 +18,7 @@ export class MainTopHudEntries extends Component {
     @property({ type: Button, tooltip: '邮件图标按钮' })
     mailButton: Button = null!;
 
-    @property({ type: Button, tooltip: '招募神灯图标按钮' })
+    @property({ type: Button, tooltip: '招募神灯图标按钮（位于右下角）' })
     recruitButton: Button = null!;
 
     @property({ type: RedDot, tooltip: '好友入口红点' })

@@ -35,17 +35,17 @@ import { MainTab, mainTabTarget, isMainTabLocked } from '../assets/script/app/ma
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { LEAGUE_ART_ROOT } from '../assets/script/app/ArtPaths';
 import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
     LEAGUE_HALL_ART,
+    LEAGUE_HUD_V2_ART,
     LEAGUE_MAIN_ART,
     leagueBannerArt,
     leagueBannerColorName,
-    leagueButtonArt,
     leagueSpriteType,
 } from '../assets/script/app/league/LeagueArt';
 import {
@@ -54,10 +54,13 @@ import {
     LEAGUE_ENTRANCE_RED_DOT_SOURCE,
     LEAGUE_INFO_NODES,
     LEAGUE_INFO_PLACEHOLDER,
+    LeaguePosition,
     hasLeagueDiscountRedDot,
+    hasLeagueDonateRedDot,
     landedLeagueEntrances,
     leagueEntranceByNode,
     pendingLeagueEntrances,
+    resolveLeagueLeaderName,
 } from '../assets/script/app/league/LeagueTable';
 import { LEAGUE_TEXTS } from '../assets/script/app/league/LeagueTexts';
 import { assetExists, assetPath } from './helpers/asset-paths';
@@ -134,11 +137,31 @@ test('A7 信息条使用新版等级文案（真值等 CmdUnion 数据落地）'
     assert.deepEqual(LEAGUE_INFO_PLACEHOLDER, {
         name: '北伐中原',
         level: 'Lv.4',
-        memberCount: '成员:26/46',
+        memberCount: '成员 26/46',
+        leaderName: '盟主',
     });
 });
 
-test('A8 ⚠️ 入口红点来源表：六条全覆盖、只有「砍价 / 任务 / 联合战线」三条是真判据（其余照抄老端恒关）', () => {
+test('A7b resolveLeagueLeaderName：优先取联盟 leaderName，再回退成员列表盟主，最后回退兜底文案', () => {
+    assert.equal(
+        resolveLeagueLeaderName({ leaderName: '苍穹盟主' }, [{ position: LeaguePosition.LEADER, name: '成员盟主' }], '盟主'),
+        '苍穹盟主',
+    );
+    assert.equal(
+        resolveLeagueLeaderName(
+            { leaderName: '   ' },
+            [
+                { position: LeaguePosition.MEMBER, name: '普通成员' },
+                { position: LeaguePosition.LEADER, name: '成员盟主' },
+            ],
+            '盟主',
+        ),
+        '成员盟主',
+    );
+    assert.equal(resolveLeagueLeaderName(null, [], '盟主'), '盟主');
+});
+
+test('A8 ⚠️ 入口红点来源表：六条全覆盖、四条有真判据（砍价 / 任务 / 联合战线 / 捐献），大厅 / 商店恒关', () => {
     // 节点下那颗红点的名字 = `ui/common/RedDot.prefab` 的根名（`LeaguePage` 靠 `getChildByName` 找）
     assert.equal(LEAGUE_ENTRANCE_RED_DOT, 'RedDot');
     // 表必须**全覆盖**六个 key（漏一个类型就不过；这里再钉一遍键序与值）
@@ -147,16 +170,17 @@ test('A8 ⚠️ 入口红点来源表：六条全覆盖、只有「砍价 / 任�
     for (const key of keys) {
         const src = LEAGUE_ENTRANCE_RED_DOT_SOURCE[key];
         assert.ok(
-            src === 'none' || src === 'discount' || src === 'task' || src === 'north',
+            src === 'none' || src === 'discount' || src === 'task' || src === 'north' || src === 'donate',
             `${key} 的红点来源取值非法：${src}`,
         );
     }
-    // 三条有真判据；另外三条**刻意**恒关（老端：大厅无 `com_rd`、商店两处调用点被注释、
-    // 捐献依赖未迁移的广告子系统）。别"顺手打开"。
+    // 大厅无 `com_rd`、商店两处调用点被注释 ⇒ 恒关；其余四条都有真判据。
     assert.equal(LEAGUE_ENTRANCE_RED_DOT_SOURCE.LayerLeagueDiscount, 'discount');
     assert.equal(LEAGUE_ENTRANCE_RED_DOT_SOURCE.LayerLeagueTask, 'task');
     // P6 新增：老端 `TabLeagueMain.updateRD()` 里的 `hasNorthernExpeditionRD()`（`btn_fight.com_rd`）
     assert.equal(LEAGUE_ENTRANCE_RED_DOT_SOURCE.LayerLeagueNorthernExpedition, 'north');
+    // 老端 `TabLeagueMain.updateRD()` 的 `btn_jx.com_rd` = hasDonateRD()（广告捐献剩余次数 > 0）
+    assert.equal(LEAGUE_ENTRANCE_RED_DOT_SOURCE.LayerLeagueDonate, 'donate');
     assert.deepEqual(
         keys.filter((k) => LEAGUE_ENTRANCE_RED_DOT_SOURCE[k] === 'discount'),
         ['LayerLeagueDiscount'],
@@ -169,11 +193,25 @@ test('A8 ⚠️ 入口红点来源表：六条全覆盖、只有「砍价 / 任�
         keys.filter((k) => LEAGUE_ENTRANCE_RED_DOT_SOURCE[k] === 'north'),
         ['LayerLeagueNorthernExpedition'],
     );
-    // 恒关的三条：大厅 / 商店 / 捐献（`none`）
+    assert.deepEqual(
+        keys.filter((k) => LEAGUE_ENTRANCE_RED_DOT_SOURCE[k] === 'donate'),
+        ['LayerLeagueDonate'],
+    );
+    // 恒关的两条：大厅 / 商店（`none`）
     assert.deepEqual(
         keys.filter((k) => LEAGUE_ENTRANCE_RED_DOT_SOURCE[k] === 'none'),
-        ['LayerLeagueHall', 'LayerLeagueStore', 'LayerLeagueDonate'],
+        ['LayerLeagueHall', 'LayerLeagueStore'],
     );
+});
+
+test('A8b hasLeagueDonateRedDot = 老端 hasDonateRD()（todayDonateAdvTimes < donateAdvCount）', () => {
+    assert.equal(hasLeagueDonateRedDot(0, 1), true);
+    assert.equal(hasLeagueDonateRedDot(0, 2), true);
+    assert.equal(hasLeagueDonateRedDot(1, 2), true);
+    assert.equal(hasLeagueDonateRedDot(2, 2), false);
+    assert.equal(hasLeagueDonateRedDot(3, 2), false);
+    // 未配置上限为 0 ⇒ 恒灭（与 Model.freeAvailable / 弹窗红点同一口径）
+    assert.equal(hasLeagueDonateRedDot(0, 0), false);
 });
 
 test('A9 hasLeagueDiscountRedDot = 老端 hasDiscountRD()（todayBargainTimes < bargainBuyCount）', () => {
@@ -190,28 +228,24 @@ test('A9 hasLeagueDiscountRedDot = 老端 hasDiscountRD()（todayBargainTimes < 
 // B. 美术口径（LeagueArt）
 // ============================================================
 
-test('B1 图目录与主页用图的图名（FGUI 原名，只在磁盘上核对得到）', () => {
+test('B1 图目录与主页用图的图名（旧 FGUI 背景/信息板/帮助等已清退）', () => {
     assert.equal(LEAGUE_ART_ROOT, 'image/league');
-    assert.equal(LEAGUE_MAIN_ART.bg, 'lm_bg01');
-    assert.equal(LEAGUE_MAIN_ART.infoBg, 'lm_pic10');
     assert.equal(LEAGUE_MAIN_ART.bannerFrame, 'img_Qizhi_02');
     assert.equal(LEAGUE_MAIN_ART.bannerBase, 'icon_lm07');
-    assert.equal(LEAGUE_MAIN_ART.help, 'zx_btn01');
-    // 背景实际落地是 jpg（`lm_bg01.jpg`）—— 取图走 `loadArt(name, root)`，不带扩展名
-    assert.ok(existsSync(assetPath(`${LEAGUE_ART_ROOT}/${LEAGUE_MAIN_ART.bg}.jpg`)), 'lm_bg01.jpg 不在磁盘上');
+    for (const legacy of ['bg', 'infoBg', 'help', 'btnRed', 'btnBrown', 'btnBlue', 'btnTitle']) {
+        assert.equal(legacy in LEAGUE_MAIN_ART, false, `旧主页常量 ${legacy} 已移除`);
+    }
+    for (const art of [LEAGUE_MAIN_ART.bannerFrame, LEAGUE_MAIN_ART.bannerBase]) {
+        assert.ok(existsSync(assetPath(`${LEAGUE_ART_ROOT}/${art}.png`)), `${art}.png 不在磁盘上`);
+    }
 });
 
-test('B2 按钮底图按颜色语义取，棕是三种入口共用的那一张', () => {
-    assert.equal(leagueButtonArt('title'), LEAGUE_MAIN_ART.btnTitle);
-    assert.equal(leagueButtonArt('red'), LEAGUE_MAIN_ART.btnRed);
-    assert.equal(leagueButtonArt('brown'), LEAGUE_MAIN_ART.btnBrown);
-    assert.equal(leagueButtonArt('blue'), LEAGUE_MAIN_ART.btnBlue);
-    assert.equal(LEAGUE_MAIN_ART.btnRed, 'TY_btn17');
-    assert.equal(LEAGUE_MAIN_ART.btnBrown, 'TY_btn18');
-    assert.equal(LEAGUE_MAIN_ART.btnBlue, 'TY_btn19');
-    assert.equal(LEAGUE_MAIN_ART.btnTitle, 'title_btn');
-    // 三种颜色必须是三张不同的图（写错就整排按钮一个色，且不报错）
-    assert.equal(new Set([LEAGUE_MAIN_ART.btnRed, LEAGUE_MAIN_ART.btnBrown, LEAGUE_MAIN_ART.btnBlue, LEAGUE_MAIN_ART.btnTitle]).size, 4);
+test('B2 主页入口按钮旧底图已清退（禁用 Sprite 组件同步移除）', () => {
+    const files = new Set(readdirSync(assetPath(LEAGUE_ART_ROOT)));
+    for (const legacy of ['TY_btn17', 'TY_btn18', 'TY_btn19', 'title_btn']) {
+        assert.ok(!files.has(`${legacy}.png`), `旧入口按钮图 ${legacy}.png 应已删除`);
+        assert.ok(!files.has(`${legacy}.png.meta`), `旧入口按钮 meta ${legacy}.png.meta 应已删除`);
+    }
 });
 
 test('B3 旗帜 8 色：图名顺序与颜色名顺序**不一致**（照 gearIcon 的 values 回查得到）', () => {
@@ -253,8 +287,7 @@ test('B6 主页用到的图**都不是九宫格**（FGUI 里没标 scale="9grid"
     //    所以这里不能再断言「集合为空」，改成「主页这批图一张都不许进集合」——
     //    守卫的意图（主页的图在 FGUI 里都没标 9grid）原样保留。
     const homeArts = [
-        LEAGUE_MAIN_ART.bg, LEAGUE_MAIN_ART.infoBg, LEAGUE_MAIN_ART.bannerFrame, LEAGUE_MAIN_ART.bannerBase,
-        LEAGUE_MAIN_ART.help, LEAGUE_MAIN_ART.btnRed, LEAGUE_MAIN_ART.btnBrown, LEAGUE_MAIN_ART.btnBlue, LEAGUE_MAIN_ART.btnTitle,
+        LEAGUE_MAIN_ART.bannerFrame, LEAGUE_MAIN_ART.bannerBase,
         ...LEAGUE_MAIN_ART.bannerColors.map((c) => c.art),
     ];
     for (const art of homeArts) {
@@ -312,10 +345,10 @@ const instanceShells = new Set<Entry>(
         .map((info) => at(info.root)!),
 );
 
-/** 场景、建筑入口、信息牌、公共资源栏和聊天条的渲染序。 */
+/** 场景、篝火骨骼待机层、建筑入口、HUD v2 信息牌、公共资源栏和聊天条的渲染序。 */
 const RENDER_ORDER = [
-    'Bg', 'BtnHall', 'BtnShop', 'BtnSale', 'BtnTask', 'BtnFight', 'BtnDonate',
-    'InfoBg', 'Banner', 'BtnHelp', 'LabName', 'LabLv', 'LabUserCount', undefined, 'ChatBar',
+    'Bg', 'CampfireCrew', 'BtnHall', 'BtnShop', 'BtnSale', 'BtnTask', 'BtnFight', 'BtnDonate',
+    'AllianceTopLeftHud', undefined, 'ChatBar',
 ];
 
 /** 反解每个节点的「画布像素左上角」（画布 720×1280，根中心 = (360,640)，y 向下同 FGUI）。 */
@@ -361,12 +394,12 @@ test('C2 ⚠️ 所有节点 _layer 都是 UI_2D（落 DEFAULT 会让整棵子�
     assert.deepEqual([...layers], [UI_2D], `出现非 UI_2D 的 layer：${[...layers].join(', ')}（MCP create-node 默认给 1<<30 = DEFAULT）`);
 });
 
-test('C3 场景图在底层，信息牌与聊天在建筑入口之上', () => {
+test('C3 场景图与篝火骨骼在底层，HUD 信息牌与聊天在建筑入口之上', () => {
     const order = ((rootNode._children ?? []) as unknown[]).map((c) => at(c)!._name);
     assert.deepEqual(order, RENDER_ORDER);
-    assert.ok(order.indexOf('InfoBg') < order.indexOf('LabName'));
-    assert.ok(order.indexOf('Banner') < order.indexOf('LabName'));
-    assert.equal(nodes.length, 38, '新增六块铭牌、资源栏和聊天条');
+    assert.ok(order.indexOf('Bg') < order.indexOf('CampfireCrew'));
+    assert.ok(order.indexOf('BtnDonate') < order.indexOf('AllianceTopLeftHud'));
+    assert.equal(nodes.length, 54, '含篝火待机骨骼、HUD v2、六块铭牌、资源栏和聊天条');
 });
 
 test('league › C4 场景铺满导航以上区域，建筑热区对应参考场景位置', () => {
@@ -425,12 +458,39 @@ test('C4b 每座建筑使用独立铭牌图片，原文案隐藏，热区覆盖�
     }
 });
 
-test('C5 顶部联盟铭牌使用独立切图，旧旗面不重复渲染', () => {
-    const badge = nodes.find((n) => n._name === 'InfoBg')!;
-    const sprite = (badge._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite');
-    const uuid = JSON.parse(readFileSync(assetPath(`${LEAGUE_ART_ROOT}/${LEAGUE_HALL_ART.badge}.png.meta`), 'utf8')).uuid;
-    assert.equal((sprite?._spriteFrame as { __uuid__: string }).__uuid__, `${uuid}@f9941`);
-    assert.equal(nodes.find((n) => n._name === 'Banner')?._active, false);
+test('C5 顶部 HUD v2 使用增量切图与创建联盟垂挂旗帜', () => {
+    const expectFrame = (nodeName: string, art: string, expectedType: number): void => {
+        const node = nodes.find((n) => n._name === nodeName)!;
+        assert.ok(node, `缺少节点 ${nodeName}`);
+        assert.equal(node._active, true, `${nodeName} 应默认显示`);
+        const sprite = (node._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite');
+        const uuid = JSON.parse(readFileSync(assetPath(`${LEAGUE_ART_ROOT}/${art}.png.meta`), 'utf8')).uuid;
+        assert.equal((sprite?._spriteFrame as { __uuid__: string }).__uuid__, `${uuid}@f9941`, nodeName);
+        assert.equal(sprite?._type, expectedType, `${nodeName} 的 Sprite._type`);
+    };
+    expectFrame('InfoBg', LEAGUE_HUD_V2_ART.nameplate, COMMON_SPRITE_TYPE.SLICED);
+    expectFrame('LevelBadge', LEAGUE_HUD_V2_ART.levelBadge, COMMON_SPRITE_TYPE.SLICED);
+    expectFrame('MemberStrip', LEAGUE_HUD_V2_ART.memberStrip, COMMON_SPRITE_TYPE.SLICED);
+    expectFrame('IconMember', LEAGUE_HUD_V2_ART.memberIcon, COMMON_SPRITE_TYPE.SIMPLE);
+    expectFrame('Banner', LEAGUE_HUD_V2_ART.defaultFlag, COMMON_SPRITE_TYPE.SIMPLE);
+    expectFrame('BtnHelp', LEAGUE_HUD_V2_ART.helpScroll, COMMON_SPRITE_TYPE.SIMPLE);
+});
+
+test('C5b 右下角篝火区放置 4 名 Spine 待机骨骼，盟主主角挂名牌', () => {
+    const crew = nodes.find((n) => n._name === 'CampfireCrew')!;
+    assert.ok(crew, '缺少 CampfireCrew 容器');
+    const slotNames = ((crew._children ?? []) as unknown[]).map((c) => at(c)!._name);
+    assert.deepEqual(slotNames, ['UnitCactus', 'LeaderHero', 'UnitGuard', 'UnitCorn']);
+    for (const slotName of slotNames) {
+        const slot = nodes.find((n) => n._name === slotName)!;
+        const spineNode = ((slot._children ?? []) as unknown[]).map(at).find((c) => c?._name === 'Spine')!;
+        assert.ok(spineNode, `${slotName} 缺少 Spine 子节点`);
+        const skel = (spineNode._components as unknown[]).map(at).find((c) => c?.__type__ === 'sp.Skeleton')!;
+        assert.ok(skel, `${slotName}/Spine 缺少 sp.Skeleton`);
+        assert.equal(skel.defaultAnimation, 'idle', `${slotName} 应播放 idle 待机动画`);
+        assert.equal(skel.loop, true, `${slotName} 待机应循环`);
+        assert.ok((skel._skeletonData as { __uuid__?: string })?.__uuid__, `${slotName} 缺少 skeletonData`);
+    }
 });
 
 test('C6 ⚠️ 每个脚本组件的 __type__ 必须能从 .ts.meta 反解（防 cid 抄错成 MissingScript）', () => {
@@ -449,21 +509,22 @@ test('C6 ⚠️ 每个脚本组件的 __type__ 必须能从 .ts.meta 反解（�
     }
 });
 
-test('C7 LeaguePage 的必填属性及聊天入口均连接，旧旗面引用可空', () => {
+test('C7 LeaguePage 的必填属性、垂挂旗面、聊天与盟主名牌均连接', () => {
     const cid = scriptCid(LEAGUE_PAGE_TS);
     const comp = prefab.find((e) => e.__type__ === cid);
     assert.ok(comp, 'LeaguePage 组件没挂在 prefab 上');
     assert.equal((comp!.node as { __id__: number }).__id__, prefab.indexOf(rootNode), '脚本必须挂在根节点');
 
     const EXPECT: readonly [string, string][] = [
-        ['banner', 'Banner'],
+        ['banner', 'AllianceTopLeftHud'],
+        ['bannerColor', 'Banner'],
         ['nameLabel', 'LabName'],
         ['levelLabel', 'LabLv'],
         ['memberLabel', 'LabUserCount'],
         ['helpButton', 'BtnHelp'],
         ['chatButton', 'ChatBar'],
+        ['leaderNameLabel', 'Label'],
     ];
-    assert.equal(comp!.bannerColor, null);
     assert.equal(comp!.bannerFrame, null);
     for (const [prop, hostName] of EXPECT) {
         const target = at(comp![prop]);
@@ -475,7 +536,13 @@ test('C7 LeaguePage 的必填属性及聊天入口均连接，旧旗面引用可
     }
 });
 
-test('C8 Sprite 口径：全部 sizeMode=CUSTOM(0) / _type=SIMPLE(0)', () => {
+test('C8 Sprite 口径：全部 sizeMode=CUSTOM(0) / _isTrimmedMode=false，九宫格与 HUD v2 集合一致', () => {
+    const slicedUuids = new Set(
+        [...LEAGUE_HUD_V2_ART.sliced].map((art) => {
+            const uuid = JSON.parse(readFileSync(assetPath(`${LEAGUE_ART_ROOT}/${art}.png.meta`), 'utf8')).uuid;
+            return `${uuid}@f9941`;
+        }),
+    );
     let seen = 0;
     for (const node of nodes) {
         const comps = ((node._components ?? []) as unknown[]).map(at);
@@ -484,18 +551,19 @@ test('C8 Sprite 口径：全部 sizeMode=CUSTOM(0) / _type=SIMPLE(0)', () => {
         seen += 1;
         assert.equal(sprite._sizeMode, 0, `${node._name} 的 sizeMode 必须是 CUSTOM(0)，否则 contentSize 被回写`);
         assert.equal(sprite._isTrimmedMode, false);
-        assert.equal(sprite._type, COMMON_SPRITE_TYPE.SIMPLE, `${node._name} 的 _type 应为 SIMPLE(0)（主页无九宫格）`);
         const sf = sprite._spriteFrame as { __uuid__?: string } | null;
         assert.ok(sf && sf.__uuid__, `${node._name} 没有 spriteFrame`);
         assert.ok(String(sf!.__uuid__).endsWith('@f9941'), `${node._name} 的 spriteFrame 必须带 @f9941 子资源后缀`);
+        const expectedType = slicedUuids.has(sf!.__uuid__!) ? COMMON_SPRITE_TYPE.SLICED : COMMON_SPRITE_TYPE.SIMPLE;
+        assert.equal(sprite._type, expectedType, `${node._name} 的 _type 与九宫格口径不符`);
     }
-    assert.equal(seen, 19, '包含场景、建筑铭牌和聊天背景');
+    assert.equal(seen, 17, '旧 6 个入口禁用的 Sprite 组件已随旧图清理移除；余下场景、篝火名牌底、建筑铭牌、HUD v2 切图和聊天背景');
 });
 
-test('C9 动态信息和聊天文案居中对齐、可缩字且有描边', () => {
+test('C9 动态信息、篝火名牌和聊天文案可缩字且有描边', () => {
     const visibleLabels = nodes.filter((node) => node._active
         && (node._components as unknown[] | undefined)?.some((r) => at(r)?.__type__ === 'cc.Label'));
-    assert.equal(visibleLabels.length, 4);
+    assert.equal(visibleLabels.length, 7);
     for (const node of visibleLabels) {
         const label = (node._components as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Label')!;
         assert.equal(label._overflow, 2);
@@ -626,6 +694,8 @@ test('D5 ⚠️ LeaguePage 入口红点接线：收集 / 判据来源表 / setRe
     assert.ok(code.includes('leagueEntranceRedDotOn(LEAGUE_ENTRANCE_RED_DOT_SOURCE[entrance.key]'), '必须按来源表判定');
     assert.ok(/function leagueEntranceRedDotOn\([\s\S]{0,400}case LeagueEntranceRedDotSource\.Task: return dots\.task;/.test(code),
         'leagueEntranceRedDotOn 必须认 task 来源（P5 联盟任务入口红点）');
+    assert.ok(/case LeagueEntranceRedDotSource\.Donate: return dots\.donate;/.test(code),
+        'leagueEntranceRedDotOn 必须认 donate 来源（联盟捐赠入口红点 = hasDonateRD）');
     // ⚠️ 必须走 `RedDot.setRedDot()`：`RedDot.onLoad` 会把 icon/spine/title 三个子节点压成 inactive，
     //    只写 `node.active` 会得到「根开着、子全关」⇒ 什么都看不见
     // 从**方法定义**（lastIndexOf，避开 refresh() 里的调用点）往后切
@@ -671,6 +741,9 @@ test('D7 LeagueRepository.loadLeagueEntryRedDots：接口 + 实现都在，且�
     assert.ok(body.includes('this.myUnionId()'), '实现没读「我」的 unionId？');
     assert.ok(/const joined = .*unionId.*!==\s*'0'/.test(body), '缺「已入盟」这道闸（老端 RDLeague 第一句就 return 0）');
     assert.ok(body.includes('hasLeagueDiscountRedDot('), '判据应复用 LeagueTable.hasLeagueDiscountRedDot');
+    assert.ok(body.includes('hasLeagueDonateRedDot('), '捐献入口红点应复用 LeagueTable.hasLeagueDonateRedDot（老端 hasDonateRD）');
+    assert.ok(/donate:\s*joined[\s\S]{0,160}hasLeagueDonateRedDot\(countOf\(roleUnion\?\.todayDonateAdvTimes\),\s*config\.donateAdvCount\)/.test(body),
+        '捐献入口红点也要带「已入盟」闸 + 读 todayDonateAdvTimes');
 });
 
 // ============================================================

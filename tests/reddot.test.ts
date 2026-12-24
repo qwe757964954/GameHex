@@ -9,7 +9,7 @@
  *      `RedDot.ts.meta` 反解（防 cid 抄错成 `MissingScript`）；三个 `@property` 引用必须指到
  *      **正确类型**的组件上（指错对象不报错，只是运行时静默不生效）；每个组件必须自带
  *      `cc.CompPrefabInfo`（漏了编辑器存盘会重建 fileId，见生成器注释）。
- *   C. **资源落位** —— 三张静态图 + spine 四件套必须在盘上，且 `.skel.meta` 的 uuid 与 prefab 里
+ *   C. **资源落位** —— 两张静态图 + spine 四件套必须在盘上，且 `.skel.meta` 的 uuid 与 prefab 里
  *      `_skeletonData` 一致（对不上 ⇒ 红点 spine 静默不显示）。
  *   D. **源码口径**（读文本）—— 动画名 `anmation`（上游少一个 `i`，改了就静默不播）、
  *      取图必须带 `/spriteFrame`、spine 尺寸 33×38.4 不能写成老端 prefab 的 27.5×32。
@@ -27,7 +27,6 @@ import test from 'node:test';
 
 import {
     RED_DOT_TYPE_DEFAULT,
-    RED_DOT_TYPE_NEW,
     RED_DOT_TYPE_NUMBER,
     RED_DOT_TYPE_ORDINARY,
     RED_DOT_TYPE_PAGES,
@@ -67,15 +66,12 @@ test('A3 count <= 0 ⇒ 整块不显示（FGUI `是否显示红点` 切到「不
     }
 });
 
-test('A4 三种类型各自的形态：普通=spine、数字=文案、新=换底图', () => {
+test('A4 两种类型各自的形态：普通=spine、数字=文案', () => {
     const ordinary = resolveRedDotState(1, RED_DOT_TYPE_ORDINARY);
     assert.deepEqual(ordinary, { visible: true, artKey: 'ordinary', showSpine: true, text: '' });
 
     const number = resolveRedDotState(7, RED_DOT_TYPE_NUMBER);
     assert.deepEqual(number, { visible: true, artKey: 'number', showSpine: false, text: '7' });
-
-    const fresh = resolveRedDotState(1, RED_DOT_TYPE_NEW);
-    assert.deepEqual(fresh, { visible: true, artKey: 'new', showSpine: false, text: '' });
 });
 
 test('A5 数字文案不截断（老端 `title.setText(rdNum)` 原样写，超长交给 Label 的 SHRINK）', () => {
@@ -85,18 +81,16 @@ test('A5 数字文案不截断（老端 `title.setText(rdNum)` 原样写，超�
 
 test('A6 类型归一化：越界 / 空值一律当普通红点（对齐老端 `GetRdType()`）', () => {
     assert.equal(normalizeRedDotType(RED_DOT_TYPE_NUMBER), RED_DOT_TYPE_NUMBER);
-    assert.equal(normalizeRedDotType(RED_DOT_TYPE_NEW), RED_DOT_TYPE_NEW);
-    for (const bad of [null, undefined, -1, 3, 99, 0.5, Number.NaN]) {
+    for (const bad of [null, undefined, -1, 2, 3, 99, 0.5, Number.NaN]) {
         assert.equal(normalizeRedDotType(bad as number), RED_DOT_TYPE_ORDINARY, `type=${String(bad)} 应兜底成普通红点`);
     }
     assert.equal(RED_DOT_TYPE_DEFAULT, RED_DOT_TYPE_ORDINARY);
 });
 
 test('A7 页序即类型号 —— 顺序改了就会与老端素材/行为错位', () => {
-    assert.deepEqual([...RED_DOT_TYPE_PAGES], ['普通红点', '数字红点', '新红点']);
+    assert.deepEqual([...RED_DOT_TYPE_PAGES], ['普通红点', '数字红点']);
     assert.equal(redDotTypePageName(RED_DOT_TYPE_ORDINARY), '普通红点');
     assert.equal(redDotTypePageName(RED_DOT_TYPE_NUMBER), '数字红点');
-    assert.equal(redDotTypePageName(RED_DOT_TYPE_NEW), '新红点');
 });
 
 test('A8 省略类型 = 沿用普通红点（老端首帧就是这个形态）', () => {
@@ -110,13 +104,12 @@ test('A9 判定结果每一项都齐（界面侧要**绝对赋值**，缺字段�
         resolveRedDotState(0),
         resolveRedDotState(1),
         resolveRedDotState(1, RED_DOT_TYPE_NUMBER),
-        resolveRedDotState(1, RED_DOT_TYPE_NEW),
     ]) {
         assert.deepEqual(Object.keys(state).sort(), ['artKey', 'showSpine', 'text', 'visible']);
         assert.equal(typeof state.visible, 'boolean');
         assert.equal(typeof state.showSpine, 'boolean');
         assert.equal(typeof state.text, 'string');
-        assert.ok(state.artKey === null || ['ordinary', 'number', 'new'].includes(state.artKey));
+        assert.ok(state.artKey === null || ['ordinary', 'number'].includes(state.artKey));
     }
 });
 
@@ -290,8 +283,8 @@ function spriteFrameUuid(pngPath: string): string {
     return meta.subMetas[key as string].uuid;
 }
 
-test('C1 三张静态图在盘上，Icon 用的是普通红点那张', () => {
-    const files = ['cm_red_dot', 'cm_red_dot_num', 'cm_red_dot_new'];
+test('C1 两张静态图在盘上，Icon 用的是普通红点那张', () => {
+    const files = ['cm_red_dot', 'cm_red_dot_num'];
     for (const name of files) {
         assert.ok(existsSync(`${COMMON_ART_DIR}/${name}.png`), `缺图 ${name}.png`);
         assert.ok(existsSync(`${COMMON_ART_DIR}/${name}.png.meta`), `缺图 ${name}.png.meta`);
@@ -342,10 +335,8 @@ test('D1 取图路径必须是 `<root>/<name>/spriteFrame`（少这一段 = 静�
 test('D2 三个美术常量与 prefab/资源落位一致（改一处要三处同改）', () => {
     assert.ok(ART_SOURCE.includes("[RedDotArtKey.Ordinary]: 'cm_red_dot'"), 'ordinary 图名');
     assert.ok(ART_SOURCE.includes("[RedDotArtKey.Number]: 'cm_red_dot_num'"), 'number 图名');
-    assert.ok(ART_SOURCE.includes("[RedDotArtKey.New]: 'cm_red_dot_new'"), 'new 图名');
     assert.ok(ART_SOURCE.includes('[RedDotArtKey.Ordinary]: [30, 29]'), 'ordinary 显示尺寸');
     assert.ok(ART_SOURCE.includes('[RedDotArtKey.Number]: [30, 30]'), 'number 显示尺寸');
-    assert.ok(ART_SOURCE.includes('[RedDotArtKey.New]: [30, 29]'), 'new 显示尺寸');
     assert.ok(ART_SOURCE.includes("RED_DOT_SPINE_ANIMATION = 'anmation'"), '动画名常量');
     assert.deepEqual(sizeOf('Spine'), [33, 38.4], 'Spine 的实际尺寸由 prefab 持有');
     assert.doesNotMatch(DOT_SOURCE, /this\.spine\.node\.(?:setScale|setContentSize)\(/, '不能覆盖骨架自然尺寸');

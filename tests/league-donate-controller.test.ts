@@ -7,6 +7,7 @@ import { LeagueDonateEvent, type ILeagueDonateIntent, type ILeagueDonateViewStat
 import type { ILeagueDonateSnapshot, ILeagueRewardResult, LeagueRequestResult } from '../assets/script/app/league/LeagueRepository';
 import type { IResGoodsInfo as IActivityGoodsInfo } from '../assets/script/app/common/ResTypes';
 import { LEAGUE_TEXTS, fillLeagueText } from '../assets/script/app/league/LeagueTexts';
+import { resetLeagueDonateSkipConfirm, setLeagueDonateSkipConfirm } from '../assets/script/app/league/LeagueDonateTipsState';
 import { createControllerContext } from './helpers/controller-context';
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -20,9 +21,13 @@ function snapshot(overrides: Partial<ILeagueDonateSnapshot> = {}): ILeagueDonate
         donateCost: 10, donateGainCoin: 300, donateGainExp: 10,
         donateMaxCount: 3, donateAdvCount: 2, bargainBuyCount: 1,
     };
+    const adLimit = overrides.adLimit ?? config.donateAdvCount;
+    const todayDonateAdvTimes = overrides.todayDonateAdvTimes ?? 0;
     return {
         config,
-        todayDonateTimes: 0, todayDonateAdvTimes: 0, remain: 3,
+        todayDonateTimes: 0, todayDonateAdvTimes,
+        adLimit, adRest: Math.max(0, adLimit - todayDonateAdvTimes),
+        remain: 3,
         remainText: '剩余捐献次数：3/3', coinNameText: '联盟金币*300', expNameText: '联盟贡献*10',
         coinResId: 11, expResId: 13, enough: true, hasTimes: true,
         items: new Map<number, IActivityGoodsInfo>(),
@@ -43,6 +48,7 @@ interface IDonateCall {
 }
 
 function fixture() {
+    resetLeagueDonateSkipConfirm();
     const owner = {};
     const observer = {};
     const states: ILeagueDonateViewState[] = [];
@@ -51,6 +57,8 @@ function fixture() {
     const confirms: Array<{ content: string; onSure: () => void }> = [];
     const loadCalls: ILoadCall[] = [], donateCalls: IDonateCall[] = [];
     const adPlays: Array<{ resolve: (watched: boolean) => void; reject: (error: Error) => void }> = [];
+    let cacheListener: (() => void) | null = null;
+    let cacheUnsubscribed = 0;
     const model = new LeagueDonateModel();
     const controller = new LeagueDonateController(createControllerContext({
         callbackOwners: {
@@ -66,6 +74,13 @@ function fixture() {
             }),
         },
         ads: { play: () => new Promise<boolean>((resolve, reject) => adPlays.push({ resolve, reject })) },
+        watchCache: (onChanged) => {
+            cacheListener = onChanged;
+            return () => {
+                cacheUnsubscribed += 1;
+                if (cacheListener === onChanged) cacheListener = null;
+            };
+        },
     });
     EventMgr.instance.on(LeagueDonateEvent.Output, (output: LeagueDonateOutput) => {
         switch (output.kind) {
@@ -92,6 +107,8 @@ function fixture() {
     return {
         owner, model, controller, states, tips, rewards, cancelled, confirms,
         loadCalls, donateCalls, adPlays, emit,
+        triggerCacheChange: () => cacheListener?.(),
+        get cacheUnsubscribed() { return cacheUnsubscribed; },
         get busy() { return states[states.length - 1]?.busy ?? false; },
     };
 }
@@ -172,6 +189,10 @@ test('免费路：次数闸 → 先播后发；没看完广告零发包；看完
             assert.equal(h.donateCalls.length, 1);
             assert.equal(h.donateCalls[0].adv, true);
             assert.equal(h.donateCalls[0].caller, h.controller);
+            h.donateCalls[0].resolve('ok'); await flush();
+            assert.deepEqual(h.tips, [], '老端广告捐献走 RequestWatchAdvert，不额外弹「捐献成功」tip，只弹奖励并刷新');
+            assert.equal(h.rewards.length, 1);
+            assert.equal(h.loadCalls.length, 2);
         } finally { h.controller.dispose(); }
     }
     {
@@ -213,6 +234,55 @@ test('金币路三道关顺序：次数 → 钱 → 确认；确认后才发 adv
         assert.equal(h.donateCalls[0].adv, false);
         assert.equal(h.donateCalls[0].caller, h.controller);
     } finally { h.controller.dispose(); }
+});
+
+test('金币路「不再提示」：会话级勾选后跳过确认直接发 adv=false；次数/余额两关仍先判', async () => {
+    {
+        const h = fixture();
+        try {
+            setLeagueDonateSkipConfirm(true);
+            h.loadCalls[0].resolve(snapshot({ hasTimes: false })); await flush();
+            h.emit('coin');
+            assert.deepEqual(h.tips, [LEAGUE_TEXTS.tip.donateLimit], '已勾不再提示也要先判次数闸');
+            assert.equal(h.confirms.length, 0);
+            assert.equal(h.donateCalls.length, 0);
+        } finally { resetLeagueDonateSkipConfirm(); h.controller.dispose(); }
+    }
+    {
+        const h = fixture();
+        try {
+            setLeagueDonateSkipConfirm(true);
+            h.loadCalls[0].resolve(snapshot({ enough: false })); await flush();
+            h.emit('coin');
+            assert.deepEqual(h.tips, [fillLeagueText(LEAGUE_TEXTS.tip.notEnoughTemplate, '金币')], '已勾不再提示也要先判余额闸');
+            assert.equal(h.confirms.length, 0);
+            assert.equal(h.donateCalls.length, 0);
+        } finally { resetLeagueDonateSkipConfirm(); h.controller.dispose(); }
+    }
+    {
+        const h = fixture();
+        try {
+            setLeagueDonateSkipConfirm(true);
+            h.loadCalls[0].resolve(snapshot()); await flush();
+            h.emit('coin');
+            await flush();
+            assert.equal(h.confirms.length, 0, '已勾不再提示 ⇒ 不弹确认框');
+            assert.equal(h.donateCalls.length, 1);
+            assert.equal(h.donateCalls[0].adv, false);
+            assert.equal(h.donateCalls[0].caller, h.controller);
+        } finally { resetLeagueDonateSkipConfirm(); h.controller.dispose(); }
+    }
+    {
+        const h = fixture();
+        try {
+            setLeagueDonateSkipConfirm(true);
+            resetLeagueDonateSkipConfirm();
+            h.loadCalls[0].resolve(snapshot()); await flush();
+            h.emit('coin');
+            assert.equal(h.confirms.length, 1, '重置后恢复弹确认框');
+            assert.equal(h.donateCalls.length, 0);
+        } finally { h.controller.dispose(); }
+    }
 });
 
 test('费用变化：写成功后重读快照，新次数 / 新钱数上屏', async () => {
@@ -289,5 +359,23 @@ test('dispose 取消真实 caller 一次，拦住迟到的成功 / 失败 / 广�
         h.controller.dispose();
         h.adPlays[0].resolve(true); await flush();
         assert.equal(h.donateCalls.length, 0, '广告迟到完成也不能再发包');
+        assert.equal(h.cacheUnsubscribed, 1, 'dispose 同步退订缓存推送');
     }
+});
+
+test('缓存推送（CmdRoleUnion / CmdRole）：空闲时自动 reload，写锁中不重入，dispose 后退订', async () => {
+    const h = fixture();
+    try {
+        h.loadCalls[0].resolve(snapshot()); await flush();
+        assert.equal(h.loadCalls.length, 1);
+        h.triggerCacheChange();
+        assert.equal(h.loadCalls.length, 2, '对齐老端 VORoleUnionBag/VORoleBag OnChanged 自动刷新');
+        h.loadCalls[1].resolve(snapshot({ todayDonateAdvTimes: 1 })); await flush();
+
+        h.emit('free');
+        h.triggerCacheChange();
+        assert.equal(h.loadCalls.length, 2, '写锁期间忽略缓存抖动，写完统一 reload');
+        h.controller.dispose();
+        assert.equal(h.cacheUnsubscribed, 1);
+    } finally { h.controller.dispose(); }
 });

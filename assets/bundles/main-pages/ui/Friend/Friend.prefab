@@ -374,7 +374,8 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "e50e6100-b558-421f-ab2c-1d096607f8f9@f9941"
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
+      "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
     "_fillType": 0,
@@ -472,8 +473,8 @@
     "_enabled": true,
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 461,
-      "height": 119
+      "width": 420,
+      "height": 122
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -505,7 +506,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "21705280-2377-41d7-b0c5-0007cfe5e4a8@f9941",
+      "__uuid__": "39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -551,7 +552,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": 463,
+      "y": 459,
       "z": 0
     },
     "_lrot": {
@@ -602,7 +603,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 300,
-      "height": 56
+      "height": 54
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -629,22 +630,22 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 248,
-      "b": 232,
+      "g": 250,
+      "b": 235,
       "a": 255
     },
     "_string": "好友",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
-    "_actualFontSize": 36,
-    "_fontSize": 44,
+    "_actualFontSize": 40,
+    "_fontSize": 40,
     "_fontFamily": "Arial",
-    "_lineHeight": 54,
+    "_lineHeight": 50,
     "_overflow": 2,
     "_enableWrapText": false,
     "_font": null,
     "_isSystemFontUsed": true,
-    "_spacingX": 0,
+    "_spacingX": 4,
     "_isItalic": false,
     "_isBold": true,
     "_isUnderline": false,
@@ -653,12 +654,12 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 76,
-      "g": 43,
-      "b": 21,
+      "r": 92,
+      "g": 45,
+      "b": 12,
       "a": 255
     },
-    "_outlineWidth": 3,
+    "_outlineWidth": 2,
     "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
@@ -10383,7 +10384,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "526c3b65-88aa-4a1e-905f-450efa7cbae7@f9941",
+      "__uuid__": "23df428a-093b-4a1f-bede-e0273ecfb573@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,

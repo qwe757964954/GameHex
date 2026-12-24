@@ -1,13 +1,13 @@
 import { ART_ROOT, FRAME_ART_ROOT, spriteFramePath, spriteFramePathOf } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE } from '../common/CommonArt';
-import { qualityFrameNameOfLevel } from '../common/QualityFrameArt';
+import { qualityFrameLevel, qualityFrameNameOfLevel } from '../common/QualityFrameArt';
 import { ECelebrationRankSegment, type ICelebrationGoodsInfo } from './CelebrationTable';
 
 import { resolveRewardIconRef as osResolveRewardIconRef } from '../common/RewardIcon';
 
 export const OS_ART_NAMES = Object.freeze({
     bg: 'celebration/os_qd_tongyong',
-    titleBg: 'common/ui/panel/titlebg',
+    titleBg: 'common/ui/panel/title',
     tagBg: 'celebration/os_bb_pic30',
     icoTitle: 'celebration/os_kfqd02',
     banner: 'celebration/os_kfqd04',
@@ -28,37 +28,37 @@ export const OS_ART_NAMES = Object.freeze({
     tabIconShopOn: 'celebration/os_zd_icon_qingdianTH_1',
     entryIcon: 'activityIcon/战斗选关_按钮_开服冲榜',
 
-    panelBg: 'common/ui/panel/cu_tybg',
-    diaBan: 'common/cu_diban_bg',
-    btnBack: 'common/ui/button/cu_btn_fan_hui',
-    tabPlateUp: 'common/cu_ty_btn13',
-    tabPlateDown: 'common/cu_ty_btn14',
-    itemBg: 'common/cu_tycb_pt',
-    btn2Dark: 'common/ui/button/cu_zb_btn02',
-    btn1Dark: 'common/cu_ty_btn29',
+    panelBg: 'common/ui/panel/bg',
+    diaBan: 'tabbar/tabbar_bg',
+    btnBack: 'common/ui/button/btn_back',
+    tabPlateUp: 'common/ui/button/btn_primary_yellow',
+    tabPlateDown: 'common/ui/button/btn_cancel_blue',
+    itemBg: 'common/ui/panel/frame_tan',
+    btn2Dark: 'common/ui/button/btn_cancel_blue',
+    btn1Dark: 'common/ui/button/btn_primary_yellow',
     redDot: 'common/cm_red_dot',
-    popPanel: 'common/ui/panel/cu_panel_window_01_9gong',
-    popTitle: 'common/ui/panel/cu_title_brown',
-    btnClose: 'common/ui/close/cu_btn_close_01',
-    rowBg: 'common/ui/panel/cu_frame_zhikuang01',
-    barBg: 'common/cu_bb_img03',
+    popPanel: 'common/ui/panel/bg',
+    popTitle: 'common/ui/panel/title',
+    btnClose: 'common/ui/close/btn_close_red',
+    rowBg: 'common/ui/panel/frame_tan',
+    barBg: 'common/ui/panel/chip_cream',
 } as const);
 
 export const OS_ART_ALL_KEYS = Object.keys(OS_ART_NAMES);
 
 export const OS_ART_SLICED = new Set<string>([
-    'titleBg',
     'tagBg',
     'rankHeaderBg',
     'targetTagBg',
     'shopCardBg',
     'panelBg',
     'diaBan',
+    'tabPlateUp',
+    'tabPlateDown',
     'itemBg',
     'btn2Dark',
     'btn1Dark',
     'popPanel',
-    'popTitle',
     'rowBg',
     'barBg',
 ]);
@@ -95,11 +95,7 @@ export function osSharedPath(ref: { root: string; name: string }): string {
 const OS_QUALITY_FRAME_ROOT = FRAME_ART_ROOT;
 
 export function osQualityFrameLevel(quality: number): number {
-    if (!Number.isFinite(quality)) return 1;
-    const n = Math.floor(quality);
-    if (n <= 1) return 1;
-    if (n >= 4) return 4;
-    return n;
+    return qualityFrameLevel(quality);
 }
 
 export function osQualityFrameName(quality: number): string {

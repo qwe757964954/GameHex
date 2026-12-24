@@ -14,6 +14,7 @@ const COMMON_ATLAS = 'assets/resources/image/common/auto-atlas.pac.meta';
 
 const DELETED_DUPLICATES = [
     'assets/resources/image/login/login_panel.png',
+    'assets/resources/image/login/login_title.png',
     'assets/resources/image/common/ui/panel/common_tips_bg.png',
     'assets/resources/image/militia/attr-panel.png',
     'assets/resources/image/territory/panel/monsterbox/bg.png',
@@ -28,6 +29,9 @@ const DELETED_DUPLICATES = [
     'assets/bundles/bigmap/image/design/btn_fanhui_02.png',
     'assets/bundles/main-pages/image/league/btn_FanHui.png',
     'assets/resources/image/maintask/mt_btn_close.png',
+    'assets/resources/image/maintask/mt_detail_frame.png',
+    'assets/resources/image/maintask/mt_detail_btn.png',
+    'assets/resources/image/maintask/mt_entry_icon.png',
     'assets/resources/image/militia/attr-close.png',
     'assets/bundles/main-pages/image/hang/hj_ui_close.png',
     'assets/bundles/main-pages/image/role_forge/rl_forge_btn_main.png',
@@ -39,6 +43,16 @@ const DELETED_DUPLICATES = [
     'assets/bundles/battle/image/settlement/btn_02.png',
     'assets/resources/image/territory/panel/playerlevel/btn_secondary.png',
     'assets/bundles/main-pages/image/role_forge/rl_forge_btn_sub.png',
+    'assets/bundles/main-pages/image/league/bg_header_wood_levy.png',
+    'assets/bundles/main-pages/image/friend/fd_panel_bg.png',
+    'assets/bundles/main-pages/image/mail/bg_popup_frame.png',
+    'assets/bundles/main-pages/image/mail/bg_popup_frame_inbox.png',
+    'assets/bundles/main-pages/image/chat/bg_chat_frame.png',
+    'assets/bundles/main-pages/image/chat/bg_chat_panel.png',
+    'assets/bundles/main-pages/image/chat/bg_chat_header_wood.png',
+    'assets/bundles/main-pages/image/playerinfo/pi_panel_frame.png',
+    'assets/bundles/main-pages/image/card_quality_bonus/qb_panel.png',
+    'assets/bundles/main-pages/image/card_quality_bonus/qb_title_plank.png',
 ] as const;
 
 const SLICED_MASTERS: ReadonlyArray<{ rel: string; maxW: number; maxH: number }> = [
@@ -55,8 +69,200 @@ const SLICED_MASTERS: ReadonlyArray<{ rel: string; maxW: number; maxH: number }>
 
 const SIMPLE_MASTERS = [
     'assets/resources/image/common/ui/button/btn_back.png',
-    'assets/resources/image/common/ui/button/cu_btn_fan_hui.png',
     'assets/resources/image/common/ui/close/btn_close_red.png',
+] as const;
+
+const RETIRED_BUTTONS = [
+    'cu_btn_fan_hui', 'cu_ty_btn06', 'cu_ty_btn21', 'cu_ty_btn22',
+    'cu_ty_btn23', 'cu_ty_btn27', 'cu_zb_btn02',
+] as const;
+
+const RETIRED_CLOSE_BUTTONS = ['btn_close', 'cu_btn_close_01'] as const;
+
+const RETIRED_PANEL_ART = [
+    'cu_tybg', 'cu_panel_window_01_9gong', 'cu_title_brown', 'titlebg', 'title_02',
+    'cu_frame_zhikuang01', 'cu_frame_zhikuang06',
+] as const;
+
+const RETIRED_COMMON_TITLE = ['assets/resources/image/common/title_01.png'] as const;
+
+/** 主界面目录已复用 common 公共按钮/公共品质框，或确认无运行时引用的旧切图：已删除且不回流。 */
+const MAIN_RETIRED_ART = [
+    'assets/resources/image/main/chest/chest_btn_blue.png',
+    'assets/resources/image/main/chest/chest_btn_gold.png',
+    'assets/resources/image/main/chest/chest_btn_green.png',
+    'assets/resources/image/main/chest/detail/btn.png',
+    'assets/resources/image/main/chest/detail/btn_open.png',
+    'assets/resources/image/main/chest/detail/btn_speed_up.png',
+    'assets/resources/image/main/chest/detail/quality_frame.png',
+    'assets/resources/image/main/hud/hud_entry_recruit.png',
+    'assets/resources/image/main/hud/hud_recruit_badge_coin.png',
+] as const;
+
+/** 大地图设计稿目录按钮已复用公共九宫按钮，绿勾收敛到 common 供 battle/bigmap 共用：旧切图已删除且不回流。 */
+const BIGMAP_DESIGN_RETIRED_ART = [
+    'assets/bundles/bigmap/image/design/btn_01.png',
+    'assets/bundles/bigmap/image/design/btn_02.png',
+    'assets/bundles/bigmap/image/design/btn_04.png',
+    'assets/bundles/bigmap/image/design/btn_gou.png',
+    'assets/bundles/battle/image/gameui/btn_gou.png',
+] as const;
+
+/** 大地图集结弹窗按钮已复用公共九宫按钮（黄/绿/蓝），并清理两张零引用图：旧切图已删除且不回流。 */
+const BIGMAP_RALLY_RETIRED_ART = [
+    'assets/bundles/bigmap/image/rally/btn_yellow_primary.png',
+    'assets/bundles/bigmap/image/rally/btn_green_primary.png',
+    'assets/bundles/bigmap/image/rally/btn_blue_primary.png',
+    'assets/bundles/bigmap/image/rally/rally_btn_join_9slice.png',
+    'assets/bundles/bigmap/image/rally/icon_refresh.png',
+    'assets/bundles/bigmap/image/rally/tag_status_red.png',
+] as const;
+
+const BIGMAP_RALLY_RETIRED_UUIDS = [
+    '1bc31d02-3d40-4963-b97c-0272cd2651d9@f9941',
+    'b5c1f467-c853-47a2-928d-f106ad3bf157@f9941',
+    'c85990d6-c699-45ce-97a9-875cfe323f02@f9941',
+    '859e8a8a-7edb-4556-81af-8e9ba93316b3@f9941',
+] as const;
+
+/** 大地图城池弹窗的战斗/玩家操作按钮已复用公共金钮：旧切图已删除且不回流。 */
+const BIGMAP_CONCEPT_RETIRED_ART = [
+    'assets/bundles/bigmap/image/concept/popup/btn_fight.png',
+] as const;
+
+const BIGMAP_CONCEPT_RETIRED_UUID = 'c09e46f2-1497-49d0-b0b6-e4857e955baa@f9941';
+
+/** main-pages 卡牌布阵/装备分解弹窗按钮已复用公共九宫按钮（黄/蓝）：旧切图已删除且不回流。 */
+const CARD_BOARD_RETIRED_ART = [
+    'assets/bundles/main-pages/image/card_board/btn_01.png',
+    'assets/bundles/main-pages/image/card_board/btn_reset.png',
+] as const;
+
+const CARD_BOARD_RETIRED_UUIDS = [
+    'eef0ae9a-a516-4fbc-913c-726907b05d0c@f9941',
+    'c67fab78-39cb-4489-a67d-3002f8202ac1@f9941',
+] as const;
+
+/** main-pages/carddetail 技能/升级/测试场景按钮已复用公共九宫按钮（黄/蓝）：旧切图已删除且不回流。 */
+const CARDDETAIL_RETIRED_ART = [
+    'assets/bundles/main-pages/image/carddetail/skill/btn_01.png',
+    'assets/bundles/main-pages/image/carddetail/upgrade/btn_03.png',
+    'assets/bundles/main-pages/image/carddetail/upgrade/btn_s_02.png',
+] as const;
+
+const CARDDETAIL_RETIRED_UUIDS = [
+    'a5f00e61-f127-4d3e-8211-94bf023cb867@f9941',
+    '0d789c53-ad33-4bda-b553-fb6c57eda9fb@f9941',
+    '8fa083b6-2e93-4026-ab4b-55ece07a740f@f9941',
+] as const;
+
+/** main-pages/chat 聊天界面黄/绿按钮已复用公共九宫按钮（黄钮同时被 Chat 与 6 个联盟弹窗共用）：旧切图已删除且不回流。 */
+const CHAT_RETIRED_ART = [
+    'assets/bundles/main-pages/image/chat/btn_yellow_primary.png',
+    'assets/bundles/main-pages/image/chat/btn_green_primary.png',
+] as const;
+
+const CHAT_RETIRED_UUIDS = [
+    '2c1d2b15-1e4f-4364-bb4a-a3000b161be3@f9941',
+    'a794ee40-e474-41d5-8524-a146afa8ed3f@f9941',
+] as const;
+
+/** main-pages/guide 引导地图提示条/姓名牌背景已复用公共黄色九宫按钮：旧 guide_tab 切图已删除且不回流。 */
+const GUIDE_RETIRED_ART = [
+    'assets/bundles/main-pages/image/guide/guide_tab.png',
+] as const;
+
+const GUIDE_RETIRED_UUIDS = [
+    '54fa8489-ab13-42b3-86fd-40224a13cb5b@f9941',
+] as const;
+
+/** main-pages/image/league 旧项目残留面板/底框/标题条/按钮已收敛到 common 公共件：旧切图已删除且不回流。 */
+const LEAGUE_RETIRED_ART = [
+    'assets/bundles/main-pages/image/league/panel_window_01_9gong.png',
+    'assets/bundles/main-pages/image/league/panel_window_02_9gong.png',
+    'assets/bundles/main-pages/image/league/frame_Zhikuang01.png',
+    'assets/bundles/main-pages/image/league/BB_img03.png',
+    'assets/bundles/main-pages/image/league/TY_btn07.png',
+    'assets/bundles/main-pages/image/league/TY_btn09.png',
+    'assets/bundles/main-pages/image/league/TY_btn10.png',
+    'assets/bundles/main-pages/image/league/league_entry_btn_create.png',
+    'assets/bundles/main-pages/image/league/league_entry_btn_quick_join.png',
+] as const;
+
+const LEAGUE_RETIRED_UUIDS = [
+    'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941', // panel_window_01_9gong
+    '34749ccd-f624-4b0c-bc0d-3f9c617af574@f9941', // panel_window_02_9gong
+    'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941', // frame_Zhikuang01
+    'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941', // BB_img03
+    '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941', // TY_btn07
+    'fd868d70-2397-4927-bc77-7ea533aee982@f9941', // TY_btn09
+    'c482418e-efac-46f8-9753-eebf8be436af@f9941', // TY_btn10
+    '13f14f27-9442-4d06-ae64-8bd1ef60c3ea@f9941', // league_entry_btn_create
+    'ec933ef1-8b9c-b514-6c92-1fcab095ed72@f9941', // league_entry_btn_quick_join
+] as const;
+
+/** main-pages/image/role 旧按钮切图已收敛到 common 公共按钮（btn_04 复用 card_lineup/btn_04）：旧切图已删除且不回流。 */
+const ROLE_RETIRED_ART = [
+    'assets/bundles/main-pages/image/role/btn_01.png',
+    'assets/bundles/main-pages/image/role/btn_02.png',
+    'assets/bundles/main-pages/image/role/btn_03.png',
+    'assets/bundles/main-pages/image/role/btn_04.png',
+    'assets/bundles/main-pages/image/role/role_btn_yellow.png',
+] as const;
+
+const ROLE_RETIRED_UUIDS = [
+    '867aa4a9-6606-4f9e-bb8c-7a3a73e18615@f9941', // btn_01
+    '34b8c99e-6bf2-46aa-b344-037e69ea8d00@f9941', // btn_02
+    'd6db3d86-b1ac-4347-bff2-48776aff2d2c@f9941', // btn_03（零引用旧青蓝钮）
+    '526c3b65-88aa-4a1e-905f-450efa7cbae7@f9941', // btn_04（改用同字节 card_lineup/btn_04）
+    'fea4f3d2-c2b4-440f-84cb-2f1798a5acbd@f9941', // role_btn_yellow
+] as const;
+
+/** main-pages/image/roleSkin 绿/黄按钮切图已收敛到 common 公共按钮：旧切图已删除且不回流。 */
+const ROLESKIN_RETIRED_ART = [
+    'assets/bundles/main-pages/image/roleSkin/btn_green_base.png',
+    'assets/bundles/main-pages/image/roleSkin/btn_yellow_base.png',
+] as const;
+
+const ROLESKIN_RETIRED_UUIDS = [
+    'da16af53-d04b-6d37-61d6-20ec2067ba94@f9941', // btn_green_base
+    '332c88ae-e03b-2a91-d4b7-85909bb320aa@f9941', // btn_yellow_base
+] as const;
+
+/** main-pages/image/tower 黄/蓝按钮切图已收敛到 common 公共按钮（状态徽章仍用 recruit_modal_btn_gold）：旧切图已删除且不回流。 */
+const TOWER_RETIRED_ART = [
+    'assets/bundles/main-pages/image/tower/formation_btn_blue.png',
+    'assets/bundles/main-pages/image/tower/formation_btn_gold.png',
+    'assets/bundles/main-pages/image/tower/growth_btn.png',
+    'assets/bundles/main-pages/image/tower/gold.png',
+    'assets/bundles/main-pages/image/tower/recruit_modal_btn_blue.png',
+] as const;
+
+const TOWER_RETIRED_UUIDS = [
+    '9806d83f-1f65-4d28-a4a8-ffdff5e9bf27@f9941', // formation_btn_blue
+    '54e6c911-cfac-4c48-877b-8dce92372c67@f9941', // formation_btn_gold
+    'f25af649-aec6-4c02-a55d-1d65897588f8@f9941', // growth_btn
+    'b5f17249-42b3-4968-b50e-b3479cc6ec04@f9941', // gold
+    'bd4332ab-17e0-4641-95f5-f088e21ef6b2@f9941', // recruit_modal_btn_blue
+] as const;
+
+/** resources/image/militia 激活按钮已收敛到 common 公共黄钮：旧切图已删除且不回流。 */
+const MILITIA_RETIRED_ART = [
+    'assets/resources/image/militia/talent-activate.png',
+] as const;
+
+const MILITIA_RETIRED_UUIDS = [
+    'cab2cabf-6ebc-4715-a54d-319f986365a6@f9941', // talent-activate
+] as const;
+
+/** 旧 FGUI 皮 / 旧按钮散落在 `image/common` 根目录的切图，已全部收敛至 `common/ui` 或工程新公共图。 */
+const RETIRED_COMMON_ROOT_ART = [
+    'anniu_01', 'anniu_02',
+    'cu_9g_bar_01_bg', 'cu_9g_bar_02', 'cu_bb_img03', 'cu_bb_pic18', 'cu_bb_pic20', 'cu_bb_pic20_sj',
+    'cu_diban_bg', 'cu_frame_white_zhijiao', 'cu_icon_fg1', 'cu_icon_fg_selected', 'cu_icon_lock_01',
+    'cu_img_jian_tou_01', 'cu_img_jian_tou_05', 'cu_img_star_bg', 'cu_img_star_fg', 'cu_list_02_9gong',
+    'cu_tag_gou', 'cu_tag_zhuang_bei_zhong', 'cu_ty_btn09', 'cu_ty_btn10', 'cu_ty_btn13', 'cu_ty_btn14',
+    'cu_ty_btn24', 'cu_ty_btn28', 'cu_ty_btn29', 'cu_tycb_pt', 'id_title_gray',
 ] as const;
 
 function walkPrefabs(dir: string, out: string[] = []): string[] {
@@ -72,10 +278,198 @@ function walkPrefabs(dir: string, out: string[] = []): string[] {
     return out;
 }
 
-test('已收敛的 26 份重复面板/按钮/返回/关闭切图已删除且不回流', () => {
+test('已收敛的重复面板/按钮/返回/关闭/标题切图已删除且不回流', () => {
     for (const rel of DELETED_DUPLICATES) {
         assert.equal(existsSync(rel), false, `重复资源不应回流：${rel}`);
         assert.equal(existsSync(`${rel}.meta`), false, `残留 meta 应一并删除：${rel}.meta`);
+    }
+});
+
+test('旧版公共按钮与关闭按钮已清理且不回流', () => {
+    const retired = [
+        ...RETIRED_BUTTONS.map((name) => `assets/resources/image/common/ui/button/${name}.png`),
+        ...RETIRED_CLOSE_BUTTONS.map((name) => `assets/resources/image/common/ui/close/${name}.png`),
+    ];
+    for (const rel of retired) {
+        assert.equal(existsSync(rel), false, `旧版公共按钮不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `旧版公共按钮残留 meta：${rel}.meta`);
+    }
+});
+
+test('旧版公共面板与旧标题图已清理且不回流', () => {
+    const retired = [
+        ...RETIRED_PANEL_ART.map((name) => `assets/resources/image/common/ui/panel/${name}.png`),
+        ...RETIRED_COMMON_TITLE,
+    ];
+    for (const rel of retired) {
+        assert.equal(existsSync(rel), false, `旧版公共面板/标题不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `旧版公共面板/标题残留 meta：${rel}.meta`);
+    }
+});
+
+test('main 目录已复用公共按钮/品质框的专属切图与未使用图已清理且不回流', () => {
+    for (const rel of MAIN_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+});
+
+test('bigmap/image/design 已复用公共按钮的专属切图与重复绿勾已清理且不回流', () => {
+    for (const rel of BIGMAP_DESIGN_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    assert.equal(existsSync('assets/resources/image/common/ui/button/btn_gou.png'), true, '公共绿勾按钮必须落盘');
+});
+
+test('bigmap/image/rally 已复用公共按钮的旧切图与未使用图已清理且不回流', () => {
+    for (const rel of BIGMAP_RALLY_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/bigmap')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of BIGMAP_RALLY_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退集结按钮 ${uuid}`);
+        }
+    }
+});
+
+test('bigmap/image/concept/popup 已复用公共按钮的旧切图已清理且不回流', () => {
+    for (const rel of BIGMAP_CONCEPT_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/bigmap')) {
+        const text = readFileSync(rel, 'utf8');
+        assert.equal(text.includes(BIGMAP_CONCEPT_RETIRED_UUID), false, `${rel} 仍引用已清退城池弹窗按钮`);
+    }
+});
+
+test('main-pages/image/card_board 已复用公共按钮的旧切图已清理且不回流', () => {
+    for (const rel of CARD_BOARD_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of CARD_BOARD_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 card_board 按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/carddetail 已复用公共按钮的旧切图已清理且不回流', () => {
+    for (const rel of CARDDETAIL_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    const targets = [...walkPrefabs('assets/bundles/main-pages'), 'assets/TestKapai.scene'];
+    for (const rel of targets) {
+        if (!existsSync(rel)) continue;
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of CARDDETAIL_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 carddetail 按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/chat 黄/绿按钮已复用公共按钮的旧切图已清理且不回流', () => {
+    for (const rel of CHAT_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of CHAT_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 chat 按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/guide 提示条/姓名牌已复用公共按钮的旧切图已清理且不回流', () => {
+    for (const rel of GUIDE_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of GUIDE_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 guide 按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/role 旧按钮已复用公共按钮/现有按钮、旧切图已清理且不回流', () => {
+    for (const rel of ROLE_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of ROLE_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 role 旧按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/roleSkin 绿/黄按钮已复用公共按钮、旧切图已清理且不回流', () => {
+    for (const rel of ROLESKIN_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of ROLESKIN_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 roleSkin 旧按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/tower 黄/蓝按钮已复用公共按钮、旧切图已清理且不回流', () => {
+    for (const rel of TOWER_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of TOWER_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 tower 旧按钮 ${uuid}`);
+        }
+    }
+});
+
+test('resources/image/militia 激活按钮已复用公共按钮、旧切图已清理且不回流', () => {
+    for (const rel of MILITIA_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of MILITIA_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 militia 旧按钮 ${uuid}`);
+        }
+    }
+});
+
+test('main-pages/image/league 旧 FGUI 残留面板/按钮已复用公共件、旧切图已清理且不回流', () => {
+    for (const rel of LEAGUE_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of LEAGUE_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 league 旧资源 ${uuid}`);
+        }
+    }
+});
+
+test('image/common 根目录旧 FGUI 皮与旧按钮已清理且不回流', () => {
+    for (const name of RETIRED_COMMON_ROOT_ART) {
+        const rel = `assets/resources/image/common/${name}.png`;
+        assert.equal(existsSync(rel), false, `旧公共资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `旧公共资源残留 meta：${rel}.meta`);
     }
 });
 
@@ -126,4 +520,82 @@ test('全仓预制体引用极简九宫母图时，均强制 SLICED(1) + CUSTOM(
         }
     }
     assert.deepEqual(bad, [], `以下九宫母图引用未按 SLICED+CUSTOM+trim=false 配置：\n${bad.join('\n')}`);
+});
+
+test('11 个已统一弹窗与 TerritoryMonsterBoxPanel 共享公共背景框、标题木牌与标题字样式', () => {
+    const bgUuid = `${JSON.parse(readFileSync('assets/resources/image/common/ui/panel/bg.png.meta', 'utf8')).uuid}@f9941`;
+    const titleUuid = `${JSON.parse(readFileSync('assets/resources/image/common/ui/panel/title.png.meta', 'utf8')).uuid}@f9941`;
+
+    const nodeByPath = (arr: Array<Record<string, any>>, targetPath: string): Record<string, any> => {
+        const byId = new Map<number, Record<string, any>>();
+        arr.forEach((o, i) => {
+            if (o?.__type__ === 'cc.Node') byId.set(i, o);
+        });
+        const pathOf = (idx: number): string => {
+            const segs: string[] = [];
+            let cur: number | null = idx;
+            while (cur !== null && byId.has(cur)) {
+                const n = byId.get(cur)!;
+                segs.unshift(n._name);
+                cur = n._parent?.__id__ ?? null;
+            }
+            return segs.join('/');
+        };
+        for (const [idx, n] of byId) {
+            if (pathOf(idx) === targetPath) return n;
+        }
+        assert.fail(`找不到节点 ${targetPath}`);
+    };
+    const compOf = (arr: Array<Record<string, any>>, node: Record<string, any>, type: string): Record<string, any> => {
+        const comp = (node._components ?? []).map((ref: { __id__: number }) => arr[ref.__id__]).find((c: any) => c?.__type__ === type);
+        assert.ok(comp, `${node._name} 缺少 ${type}`);
+        return comp;
+    };
+
+    const refArr = JSON.parse(readFileSync('assets/resources/ui/territory/TerritoryMonsterBoxPanel.prefab', 'utf8')) as Array<Record<string, any>>;
+    const refLabel = compOf(refArr, nodeByPath(refArr, 'TerritoryMonsterBoxPanel/Panel/TitleLabel'), 'cc.Label');
+
+    const targets: ReadonlyArray<{ prefab: string; bg: string; title: string; label: string }> = [
+        { prefab: 'assets/bundles/main-pages/ui/League/LeagueInfo.prefab', bg: 'LeagueInfo/PopupBg', title: 'LeagueInfo/TitleBg', label: 'LeagueInfo/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/League/LeagueCreate.prefab', bg: 'LeagueCreate/PanelBg', title: 'LeagueCreate/TitleBg', label: 'LeagueCreate/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/Friend/Friend.prefab', bg: 'Friend/PanelBg', title: 'Friend/TitleBg', label: 'Friend/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/Mail/Mail.prefab', bg: 'Mail/PanelBg', title: 'Mail/TitleBg', label: 'Mail/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/Mail/MailDetail.prefab', bg: 'MailDetail/PanelBg', title: 'MailDetail/TitleBg', label: 'MailDetail/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/Chat/Chat.prefab', bg: 'Chat/PanelBg', title: 'Chat/TitleBg', label: 'Chat/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/PlayerInfo/PlayerInfoOther.prefab', bg: 'PlayerInfoOther/PopBg/PanelWindow', title: 'PlayerInfoOther/PopBg/TitleRibbon', label: 'PlayerInfoOther/PopBg/TitleLabel' },
+        { prefab: 'assets/bundles/main-pages/ui/Friend/FriendApply.prefab', bg: 'FriendApply/PanelBg', title: 'FriendApply/TitleBg', label: 'FriendApply/Title' },
+        { prefab: 'assets/bundles/main-pages/ui/PlayerInfo/PlayerInfo.prefab', bg: 'PlayerInfo/PopBg/PanelWindow', title: 'PlayerInfo/PopBg/TitlePlaque', label: 'PlayerInfo/PopBg/TitlePlaque/TitleLabel' },
+        { prefab: 'assets/bundles/main-pages/ui/Store/StoreProbability.prefab', bg: 'StoreProbability/Panel', title: 'StoreProbability/Panel/Title/Plank', label: 'StoreProbability/Panel/Title/TitleLabel' },
+        { prefab: 'assets/bundles/main-pages/ui/card/LineupQualityBonus.prefab', bg: 'LineupQualityBonus/Panel', title: 'LineupQualityBonus/Panel/Title/Plank', label: 'LineupQualityBonus/Panel/Title/TitleLabel' },
+    ];
+
+    for (const item of targets) {
+        const arr = JSON.parse(readFileSync(item.prefab, 'utf8')) as Array<Record<string, any>>;
+        const bgSpr = compOf(arr, nodeByPath(arr, item.bg), 'cc.Sprite');
+        assert.equal(bgSpr._spriteFrame?.__uuid__, bgUuid, `${item.prefab} 背景框必须复用 common/ui/panel/bg`);
+        assert.equal(bgSpr._type, 1, `${item.prefab} 背景框必须是 SLICED`);
+        assert.equal(bgSpr._sizeMode, 0, `${item.prefab} 背景框必须是 CUSTOM`);
+        assert.equal(bgSpr._isTrimmedMode, false, `${item.prefab} 背景框必须关 trim`);
+
+        const titleNode = nodeByPath(arr, item.title);
+        const titleSpr = compOf(arr, titleNode, 'cc.Sprite');
+        const titleUi = compOf(arr, titleNode, 'cc.UITransform');
+        assert.equal(titleSpr._spriteFrame?.__uuid__, titleUuid, `${item.prefab} 标题木牌必须复用 common/ui/panel/title`);
+        assert.equal(titleSpr._type, 0, `${item.prefab} 标题木牌必须是 SIMPLE`);
+        assert.equal(titleSpr._sizeMode, 0, `${item.prefab} 标题木牌必须是 CUSTOM`);
+        assert.equal(titleSpr._isTrimmedMode, false, `${item.prefab} 标题木牌必须关 trim`);
+        assert.deepEqual([titleUi._contentSize.width, titleUi._contentSize.height], [420, 122], `${item.prefab} 标题木牌尺寸应为 420×122`);
+
+        const lbl = compOf(arr, nodeByPath(arr, item.label), 'cc.Label');
+        assert.equal(lbl._fontSize, refLabel._fontSize, `${item.prefab} 标题字号`);
+        assert.equal(lbl._lineHeight, refLabel._lineHeight, `${item.prefab} 标题行高`);
+        assert.equal(lbl._spacingX, refLabel._spacingX, `${item.prefab} 标题字距`);
+        assert.equal(lbl._isBold, refLabel._isBold, `${item.prefab} 标题粗体`);
+        assert.equal(lbl._overflow, refLabel._overflow, `${item.prefab} 标题溢出模式`);
+        assert.deepEqual(lbl._color, refLabel._color, `${item.prefab} 标题颜色`);
+        assert.equal(lbl._enableOutline, refLabel._enableOutline, `${item.prefab} 标题描边开关`);
+        assert.deepEqual(lbl._outlineColor, refLabel._outlineColor, `${item.prefab} 标题描边颜色`);
+        assert.equal(lbl._outlineWidth, refLabel._outlineWidth, `${item.prefab} 标题描边宽度`);
+        assert.equal(lbl._enableShadow, refLabel._enableShadow, `${item.prefab} 标题阴影开关`);
+    }
 });

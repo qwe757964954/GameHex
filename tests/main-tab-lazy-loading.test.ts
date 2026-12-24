@@ -323,6 +323,25 @@ test('非领地默认页（排位赛返回挑战页）ready 当帧直接 resolve
     h.host.onDestroy();
 });
 
+test('SLG 战斗返回的覆盖页就绪后结束首屏等待，不依赖 8 秒兜底', async () => {
+    let finishWorld!: () => void;
+    const worldGate = new Promise<void>(resolve => { finishWorld = resolve; });
+    const h = harness(worldGate);
+    h.host.defaultTab = 6;
+    let resolved = false;
+    void h.host.whenFirstScreenReady.then(() => { resolved = true; });
+    h.host.onLoad(); h.composition.start();
+    assert.equal(resolved, false);
+    finishWorld();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(resolved, false);
+    for (const callback of h.scheduled.slice(1)) callback();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(resolved, true);
+    h.composition.dispose();
+    h.host.onDestroy();
+});
+
 test('首屏 ready 信号丢失时兜底回调强制 resolve，避免永久卡死', async () => {
     const h = harness();
     h.attachMap();

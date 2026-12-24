@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { expandNestedPrefabs } from './prefab-expand';
 
 /** 用真实 Prefab 的层级和引用装配引擎桩，避免测试继续复制旧版 UI 构建代码。 */
 export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) => any>, path = 'assets/bundles/bigmap/ui/BigMapPage.prefab') {
-    const objects = JSON.parse(readFileSync(path, 'utf8'));
+    // 顶栏玩家卡 + 资源栏是嵌套的公共件 HudTopBar，先按 Cocos 实例覆写规则展开后再装配。
+    const objects = expandNestedPrefabs(JSON.parse(readFileSync(path, 'utf8')));
     const scriptPaths: Record<string, string> = {
         BigMapPageLayout: 'assets/script/app/bigmap/view/BigMapPageLayout.ts',
         BigMapBaseView: 'assets/script/app/bigmap/view/BigMapBaseView.ts',
@@ -12,7 +14,10 @@ export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) =
         // 顶栏与玩家卡是跨模块组件：它们在 prefab 里不是 `class {}` 占位，
         // 需要真实构造器才能验证 5 格资源与 MainResBar 的绑定。
         BigMapTopHud: 'assets/script/app/bigmap/view/BigMapTopHud.ts',
+        HudTopBar: 'assets/script/app/common/HudTopBar.ts',
+        ResBar: 'assets/script/app/common/ResBar.ts',
         MainResBar: 'assets/script/app/main/MainResBar.ts',
+        MainResBarSlot: 'assets/script/app/main/MainResBarSlot.ts',
     };
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
     const constructors = { ...types };
@@ -46,7 +51,7 @@ export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) =
                 if (component && !component.node) (component as { node?: unknown }).node = node;
                 instances.set(ref.__id__, component);
             }
-            for (const child of data._children) visit(child.__id__);
+            for (const child of data._children ?? []) visit(child.__id__);
         };
         visit(index);
         const resolve = (value: any): any => {
@@ -57,7 +62,7 @@ export function bigMapPrefabFixture(types: Record<string, new (...args: any[]) =
         for (const [id, instance] of instances) {
             const data = objects[id];
             if (data.__type__ === 'cc.Node') {
-                for (const child of data._children) instances.get(child.__id__).setParent(instance);
+                for (const child of data._children ?? []) instances.get(child.__id__).setParent(instance);
             } else {
                 for (const [key, value] of Object.entries(data)) {
                     if (!key.startsWith('_') && key !== 'node') instance[key] = resolve(value);

@@ -626,10 +626,10 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "1c600b0a-5017-4740-82b3-ae19bd7b94d7@f9941",
+      "__uuid__": "39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
-    "_type": 1,
+    "_type": 0,
     "_fillType": 0,
     "_sizeMode": 0,
     "_fillCenter": {

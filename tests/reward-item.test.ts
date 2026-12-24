@@ -535,6 +535,22 @@ test('非宝石奖励的品质覆盖优先于表解析结果（宝箱 / 外部�
     view.onDestroy();
 });
 
+test('framePath 覆写优先于表解析品质框（商店按品质传槽位框，不加载默认品质框）', async () => {
+    const h = createRewardLifecycleFixture(undefined, {
+        '../../framework/ref/RefUtil': {
+            RefUtil: { instance: { getRefAllAsync: async (table: string) => table === 'item' ? [{ resId: 16014, quality: 1 }] : [] } },
+        },
+    });
+    const view = h.createView();
+    view.render({ resId: 16014, amount: 3, amountText: '×3', framePath: 'image/league/alliance_shop_slot_frame_blue' });
+    await flushFrames();
+    assert.ok(h.loads.includes('image/league/alliance_shop_slot_frame_blue/spriteFrame'));
+    assert.ok(!h.loads.includes('image/common/cu_quality_01/spriteFrame'));
+    assert.equal(view.frame.spriteFrame, h.frames.get('image/league/alliance_shop_slot_frame_blue/spriteFrame'));
+    assert.equal(view.num.string, '×3');
+    view.onDestroy();
+});
+
 test('奖励详情由组合根响应，层级覆盖结算、预览不伪造背包数量，销毁后退订', async () => {
     const exports: Record<string, any> = {};
     const opened: Array<Record<string, any>> = [];

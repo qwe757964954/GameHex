@@ -62,6 +62,7 @@ export enum LeagueEntranceRedDotSource {
     Discount = 'discount',
     Task = 'task',
     North = 'north',
+    Donate = 'donate',
 }
 
 export const LEAGUE_ENTRANCE_RED_DOT_SOURCE: Readonly<Record<LeagueEntranceKey, LeagueEntranceRedDotSource>> = Object.freeze({
@@ -70,7 +71,7 @@ export const LEAGUE_ENTRANCE_RED_DOT_SOURCE: Readonly<Record<LeagueEntranceKey, 
     [LeagueEntranceKey.LayerLeagueDiscount]: LeagueEntranceRedDotSource.Discount,
     [LeagueEntranceKey.LayerLeagueTask]: LeagueEntranceRedDotSource.Task,
     [LeagueEntranceKey.LayerLeagueNorthernExpedition]: LeagueEntranceRedDotSource.North,
-    [LeagueEntranceKey.LayerLeagueDonate]: LeagueEntranceRedDotSource.None,
+    [LeagueEntranceKey.LayerLeagueDonate]: LeagueEntranceRedDotSource.Donate,
 });
 
 export const LEAGUE_INFO_NODES = {
@@ -87,7 +88,8 @@ export const LEAGUE_INFO_NODES = {
 export const LEAGUE_INFO_PLACEHOLDER = {
     name: '北伐中原',
     level: 'Lv.4',
-    memberCount: '成员:26/46',
+    memberCount: '成员 26/46',
+    leaderName: '盟主',
 } as const;
 
 export const LEAGUE_UNION_LEVEL_TABLE = 'unionLevel';
@@ -100,8 +102,17 @@ export interface ILeagueUnionLevelRow {
 
 export interface ILeagueLevelView {
     readonly level: number;
-    readonly title: string;
-    readonly ctx: string;
+    readonly lvText: string;
+    readonly benefitText: string;
+    readonly bonusText: string;
+    readonly current: boolean;
+}
+
+export interface ILeagueLevelSummaryView {
+    readonly level: number;
+    readonly lvText: string;
+    readonly levelText: string;
+    readonly capText: string;
 }
 
 export function findLeagueLevelRow(
@@ -173,8 +184,8 @@ export function parseUnionLevelRows(raw: unknown): ILeagueUnionLevelRow[] {
 
 export function buildLeagueLevelViews(
     rows: readonly ILeagueUnionLevelRow[],
-    titlePrefix = LEAGUE_TEXTS.levelPreview.rowTitlePrefix,
-    ctxPrefix = LEAGUE_TEXTS.levelPreview.rowCtxPrefix,
+    currentLevel = 0,
+    texts: typeof LEAGUE_TEXTS.levelPreview = LEAGUE_TEXTS.levelPreview,
 ): ILeagueLevelView[] {
     const byLevel = new Map<number, ILeagueUnionLevelRow>();
     for (const row of rows) byLevel.set(row.level, row);
@@ -183,10 +194,31 @@ export function buildLeagueLevelViews(
         const addCount = prev ? row.maxCount - prev.maxCount : row.maxCount;
         return {
             level: row.level,
-            title: `${titlePrefix}${row.level}`,
-            ctx: `${ctxPrefix}${addCount}`,
+            lvText: `${texts.lvPrefix}${row.level}`,
+            benefitText: texts.rowBenefit,
+            bonusText: `${texts.bonusPrefix}${addCount}`,
+            current: row.level === currentLevel,
         };
     });
+}
+
+export function buildLeagueLevelSummary(
+    rows: readonly ILeagueUnionLevelRow[],
+    currentLevel: number,
+    currentMaxCount = 0,
+    texts: typeof LEAGUE_TEXTS.levelPreview = LEAGUE_TEXTS.levelPreview,
+): ILeagueLevelSummaryView {
+    const rawLevel = Number.isFinite(currentLevel) ? Math.trunc(currentLevel) : 0;
+    const level = rawLevel > 0 ? rawLevel : 1;
+    const row = findLeagueLevelRow(rows, level);
+    const fallbackCap = Number.isFinite(currentMaxCount) ? Math.trunc(currentMaxCount) : 0;
+    const cap = Math.max(0, row ? row.maxCount : fallbackCap);
+    return {
+        level,
+        lvText: `${texts.lvPrefix}${level}`,
+        levelText: `${texts.headerLevelPrefix}${level}${texts.levelSuffix}`,
+        capText: `${texts.headerCapPrefix}${cap}${texts.capSuffix}`,
+    };
 }
 
 export const LEAGUE_UNION_OFFICIAL_TABLE = 'unionOfficial';
@@ -536,17 +568,57 @@ export function formatLeagueLogTime(timeMs: number): string {
     return `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
 }
 
+/** 动态卡片右侧时刻：`HH:mm`（无则空串）。 */
+export function formatLeagueLogClock(timeMs: number): string {
+    if (!Number.isFinite(timeMs) || timeMs <= 0) return '';
+    const date = new Date(timeMs);
+    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+/** 动态按天分组键：本地 `YYYY-MM-DD`（无时间返回空串）。 */
+export function leagueLogDayKey(timeMs: number): string {
+    if (!Number.isFinite(timeMs) || timeMs <= 0) return '';
+    const date = new Date(timeMs);
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+export type LeagueLogTag = 'join' | 'leave';
+
 export interface ILeagueLogView {
     readonly id: string;
     readonly ctx: string;
+    /** 老口径完整时间 `MM/DD HH:mm:ss`（保留给老调用方 / 测试） */
     readonly timeText: string;
+    /** 卡片右上角时刻 `HH:mm` */
+    readonly clockText: string;
+    /** 卡片左侧类型标签文案（加入 / 退出） */
+    readonly tagText: string;
+    readonly tag: LeagueLogTag;
     readonly join: boolean;
+    readonly timeMs: number;
+    /** 所属自然日 `YYYY-MM-DD` */
+    readonly dayKey: string;
 }
+
+export interface ILeagueLogDividerView {
+    readonly divider: true;
+    readonly id: string;
+    readonly label: string;
+}
+
+export type ILeagueLogDisplay = ILeagueLogView | ILeagueLogDividerView;
 
 export interface ILeagueLogTexts {
     readonly join: string;
     readonly kick: string;
     readonly quit: string;
+    readonly joinTag?: string;
+    readonly leaveTag?: string;
+}
+
+export interface ILeagueLogDateTexts {
+    readonly today: string;
+    readonly yesterday: string;
 }
 
 export function buildLeagueLogViews(
@@ -554,16 +626,61 @@ export function buildLeagueLogViews(
     texts: ILeagueLogTexts,
     sortDescending = true,
 ): ILeagueLogView[] {
+    const joinTag = texts.joinTag ?? '';
+    const leaveTag = texts.leaveTag ?? '';
     const views = rows.map((row) => {
         const isJoin = row.join === 1;
         let ctx: string;
         if (isJoin) ctx = fillText(texts.join, row.name);
         else if (row.opPosition === 1) ctx = fillText(texts.kick, row.name, row.opName);
         else ctx = fillText(texts.quit, row.name);
-        return { id: row.id, ctx, timeText: formatLeagueLogTime(row.timeMs), join: isJoin, timeMs: row.timeMs };
+        return {
+            id: row.id,
+            ctx,
+            timeText: formatLeagueLogTime(row.timeMs),
+            clockText: formatLeagueLogClock(row.timeMs),
+            tagText: isJoin ? joinTag : leaveTag,
+            tag: (isJoin ? 'join' : 'leave') as LeagueLogTag,
+            join: isJoin,
+            timeMs: row.timeMs,
+            dayKey: leagueLogDayKey(row.timeMs),
+        };
     });
     if (sortDescending) views.sort((a, b) => b.timeMs - a.timeMs);
-    return views.map(({ id, ctx, timeText, join: isJoin }) => ({ id, ctx, timeText, join: isJoin }));
+    return views;
+}
+
+/** 给动态流按自然日插入日期分隔条：今天 / 昨天 / `MM/DD`。 */
+export function withLeagueLogDateDividers(
+    views: readonly ILeagueLogView[],
+    texts: ILeagueLogDateTexts,
+    nowMs: number,
+): ILeagueLogDisplay[] {
+    const todayKey = leagueLogDayKey(nowMs);
+    const yesterdayKey = leagueLogDayKey(nowMs - SECONDS_PER_DAY * 1000);
+    const out: ILeagueLogDisplay[] = [];
+    let lastKey: string | null = null;
+    for (const view of views) {
+        const key = view.dayKey;
+        if (key && key !== lastKey) {
+            lastKey = key;
+            out.push({ divider: true, id: `divider:${key}`, label: leagueLogDayLabel(key, todayKey, yesterdayKey, texts) });
+        }
+        out.push(view);
+    }
+    return out;
+}
+
+function leagueLogDayLabel(
+    dayKey: string,
+    todayKey: string,
+    yesterdayKey: string,
+    texts: ILeagueLogDateTexts,
+): string {
+    if (dayKey === todayKey) return texts.today;
+    if (dayKey === yesterdayKey) return texts.yesterday;
+    const parts = dayKey.split('-');
+    return parts.length === 3 ? `${parts[1]}/${parts[2]}` : dayKey;
 }
 
 export interface ILeagueMemberView {
@@ -655,8 +772,90 @@ export function buildLeagueUnionViews(
     }));
 }
 
+/** 全服联盟排行行视图：`rank` = 列表下标 + 1；`powerText` = 战力（`formatNumberToZH`，不带前缀）。 */
+export interface ILeagueRankView extends ILeagueUnionView {
+    readonly rank: number;
+    readonly powerText: string;
+}
+
+export function buildLeagueRankViews(
+    rows: readonly ILeagueUnionRow[],
+    texts: ILeagueUnionTexts,
+): ILeagueRankView[] {
+    const rankTexts: ILeagueUnionTexts = { ...texts, memberPrefix: '' };
+    return rows.map((row, index) => ({
+        ...buildLeagueUnionViews([row], rankTexts)[0],
+        rank: index + 1,
+        powerText: StringUtil.formatNumberToZH(Number.isFinite(row.exp) ? Math.max(0, row.exp) : 0),
+    }));
+}
+
+export interface ILeagueMyRankView {
+    readonly ranked: boolean;
+    readonly rankText: string;
+    readonly name: string;
+    readonly levelText: string;
+    readonly powerText: string;
+    readonly memberText: string;
+}
+
+export interface ILeagueMyRankTexts {
+    readonly rankTemplate: string;
+    readonly unranked: string;
+    readonly levelPrefix: string;
+    readonly powerPrefix: string;
+    readonly memberTemplate: string;
+}
+
+/** 全服联盟页底部「我的联盟」条：按 `unions` 顺序找自己在榜名次；找不到 / 未入盟 ⇒ 未上榜。 */
+export function buildLeagueMyRankView(
+    unions: readonly ILeagueUnionRow[] | null | undefined,
+    myUnion: ILeagueUnionRow | null | undefined,
+    texts: ILeagueMyRankTexts,
+): ILeagueMyRankView {
+    const list = unions ?? [];
+    const id = myUnion?.id ?? '';
+    let rank = 0;
+    if (id) {
+        for (let index = 0; index < list.length; index += 1) {
+            if (list[index].id === id) {
+                rank = index + 1;
+                break;
+            }
+        }
+    }
+    const power = myUnion ? StringUtil.formatNumberToZH(Number.isFinite(myUnion.exp) ? Math.max(0, myUnion.exp) : 0) : '';
+    return {
+        ranked: !!myUnion && rank > 0,
+        rankText: rank > 0 ? fillText(texts.rankTemplate, rank) : texts.unranked,
+        name: myUnion?.name ?? '',
+        levelText: myUnion ? `${texts.levelPrefix}${myUnion.level}` : '',
+        powerText: myUnion ? `${texts.powerPrefix}${power}` : '',
+        memberText: myUnion ? fillText(texts.memberTemplate, myUnion.count, myUnion.maxCount) : '',
+    };
+}
+
 export function buildMemberCountText(prefix: string, count: number, maxCount: number): string {
     return `${prefix}${count}/${maxCount}`;
+}
+
+export function resolveLeagueLeaderName(
+    union: Pick<ILeagueUnionRow, 'leaderName'> | null | undefined,
+    members: readonly Pick<ILeagueMemberRow, 'position' | 'name'>[] | null | undefined,
+    fallback: string,
+): string {
+    const fromUnion = union?.leaderName?.trim();
+    if (fromUnion) return fromUnion;
+    if (members) {
+        for (let index = 0; index < members.length; index += 1) {
+            const member = members[index];
+            if (member.position === LeaguePosition.LEADER) {
+                const name = member.name.trim();
+                if (name) return name;
+            }
+        }
+    }
+    return fallback;
 }
 
 export interface ILeagueInfoView {
@@ -848,6 +1047,8 @@ export const LEAGUE_CREATE_COST_RES_ID = 10;
 export const LEAGUE_COIN_RES_ID = 10;
 
 export const LEAGUE_UNION_COIN_RES_ID = 11;
+
+export const LEAGUE_UNION_GOLD_RES_ID = 12;
 
 export const LEAGUE_UNION_CONTRI_RES_ID = 13;
 
@@ -1119,6 +1320,12 @@ export function hasLeagueStoreRedDot(views: readonly ILeagueStoreRowView[]): boo
     return views.some((view) => view.canBuy);
 }
 
+/** 商店余额文本：非负整数 + 千分位逗号（`12850` ⇒ `12,850`）。 */
+export function formatLeagueBalance(value: number): string {
+    const n = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 export function leagueShopBuyTimesOf(rows: readonly unknown[] | null | undefined, id: number): number {
     if (!Array.isArray(rows)) return 0;
     for (const raw of rows) {
@@ -1256,6 +1463,11 @@ export function canLeagueBuyBargain(todayBuyBargainTimes: number, bargainBuyCoun
 
 export function hasLeagueDiscountRedDot(todayBargainTimes: number, bargainBuyCount: number): boolean {
     return canLeagueBargain(todayBargainTimes, bargainBuyCount);
+}
+
+/** 老端 hasDonateRD：广告捐献剩余次数 > 0（弹窗免费按钮红点 + 大厅入口红点同源）。 */
+export function hasLeagueDonateRedDot(todayDonateAdvTimes: number, donateAdvCount: number): boolean {
+    return toCount(todayDonateAdvTimes) < toCount(donateAdvCount);
 }
 
 export const LEAGUE_DISCOUNT_RESET_DAY_SECONDS = SECONDS_PER_DAY;
@@ -1892,6 +2104,13 @@ export function hasLeagueNorthRedDot(
     if (hasLeagueNorthChallengeRedDot(act, selfRoleId, enterMaxCount)) return true;
     return hasLeagueNorthRewardRedDot(rows, cmds, LeagueNorthRewardTab.League)
         || hasLeagueNorthRewardRedDot(rows, cmds, LeagueNorthRewardTab.Role);
+}
+
+export const LEAGUE_NORTH_BUFF_MAX_LAYER = 10;
+
+export function leagueNorthBuffLayerText(addBuffTimes: number): string {
+    const n = Number.isFinite(addBuffTimes) ? Math.max(0, Math.floor(addBuffTimes)) : 0;
+    return `${n}/${LEAGUE_NORTH_BUFF_MAX_LAYER}层`;
 }
 
 export function leagueNorthBuffText(config: ILeagueNorthConfig, addBuffTimes: number): string {

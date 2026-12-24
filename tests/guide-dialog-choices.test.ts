@@ -172,7 +172,7 @@ test('按钮底图用现有主按钮做九宫格（Sliced），并把选项层�
 
 test('选项期间不自动推进、点空白不推进', () => {
     const view = readFileSync('assets/script/app/guide/ui/GuideDialogView.ts', 'utf8');
-    assert.match(view, /private onTap\(\): void \{\n        if \(this\.choicesVisible\) return;/,
+    assert.match(view, /private onTap\(\): void \{\r?\n        if \(this\.choicesVisible\) return;/,
         '点空白/点遮罩不许把选项跳过去（等于替玩家选剧情）');
     const showChoices = view.slice(view.indexOf('private showChoices('), view.indexOf('private hideChoices('));
     assert.doesNotMatch(showChoices, /this\.armIdleTimer\(\)/, '选项屏不等 8s 自动推进');
@@ -230,8 +230,9 @@ test('玩家点选项后：先播所选那句（冒险家），再点继续播�
     };
     const exported: { View?: new () => Record<string, unknown> } = {};
     runInNewContext(ts.transpileModule(
-        `exports.View = class { chosenReply = null; choicesVisible = false; forcedGuide = false; clickProbeOn = false;`
+        `exports.View = class { chosenReply = null; choicesVisible = false; forcedGuide = false;`
         + ` dialogClosed = false; canAdvance = false; index = 0;`
+        + ` isClickProbeActive() { return false; }`
         + ` ${pick('onTap')} ${pick('chooseOption')} };`,
         { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
     ).outputText, {

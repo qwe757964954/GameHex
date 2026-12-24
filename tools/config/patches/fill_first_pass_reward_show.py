@@ -3,7 +3,9 @@
 
 需求（2026-12-18）：
 - 关卡在领地上的空格子数（该关站点中没有 `buildingId` 的格，按 `tools/map-editor/presets/territory/chapter_*.json` 统计）；
-- 1-1 不展示，10004 只展示 1 个，其余空格每格放 1 个奖励：从该关 `firstPassReward` 中按权重随机抽取（`resId > 10000` 权重 50，`< 10000` 权重 10），
+- E 列 `firstPassBuildingShow` 填了展示建筑 id 时，按格号升序先占用前面这些空格（一个格子一个建筑，
+  见 `TerritoryStageReward.territoryStageDisplayCells`）；**剩余空格数**才抽首通奖励展示图标：
+  1-1 不展示，10004 只展示 1 个（特例保留），其余空格每格放 1 个奖励：从该关 `firstPassReward` 中按权重随机抽取（`resId > 10000` 权重 50，`< 10000` 权重 10）；
   共抽「空格子数」次（有放回，格子多于奖励种类时允许重复）；
 - 档位按 `number`：≤100 用 1 档、101~250 用 2 档、>250 用 3 档；
 - 图标名按游戏内实际道具：
@@ -27,11 +29,16 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import xlsx_read
+
 PROJECT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 XLSX = os.path.abspath(os.path.join(PROJECT, '..', 'doc', '塔防数据配置', 'PVP-关卡.xlsx'))
 PRESET_DIR = os.path.join(PROJECT, 'tools', 'map-editor', 'presets', 'territory')
 SHEET_NAME = '章节关卡首通奖励表'
-DATA_FIRST, DATA_LAST = 7, 76
+DATA_FIRST, DATA_LAST = 7, 78  # 7~76=10001~10070 关卡，77~78=20001/20003 异步据点
+# 异步据点不做首通奖励展示（`firstPassRewardShow` 固定 `[]`）。
+NO_REWARD_SHOW_LEVELS = frozenset((20001, 20003))
 
 CHEST_ICON = '公用_图标_紫宝箱01'
 FAMILY_BY_RES = {
@@ -127,19 +134,69 @@ def sheet_member(path):
     raise RuntimeError('找不到 sheet：%s' % SHEET_NAME)
 
 
-def read_rows(path):
-    """返回 {levelId: (rewards, row)}；用 openpyxl 只读，不保存。"""
-    from openpyxl import load_workbook
+def parse_building_show(raw):
+    """E 列 `firstPassBuildingShow`：JSON 数组（或数组），只留正整数建筑 id（顺序与重复保留）。"""
+    value = raw
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return []
+        try:
+            value = json.loads(text)
+        except ValueError:
+            return []
+    if not isinstance(value, list):
+        return []
+    ids = []
+    for entry in value:
+        if isinstance(entry, bool):
+            continue
+        try:
+            number = int(entry)
+        except (TypeError, ValueError):
+            continue
+        if number > 0:
+            ids.append(number)
+    return ids
 
-    wb = load_workbook(path, read_only=True, data_only=True)
-    ws = wb[SHEET_NAME]
-    rows = {}
-    for row_no, values in enumerate(ws.iter_rows(min_row=DATA_FIRST, max_row=DATA_LAST, values_only=True), DATA_FIRST):
-        level_id = int(values[0])
-        rewards = json.loads(values[1]) if isinstance(values[1], str) else values[1]
-        rows[level_id] = (rewards or [], row_no)
-    wb.close()
-    return rows
+
+def sheet_index_by_name(path, name):
+    for index, (sheet_name, _member) in enumerate(xlsx_read.list_sheets(path)):
+        if sheet_name == name:
+            return index
+    raise RuntimeError('找不到 sheet：%s' % name)
+
+
+def read_rows(path):
+    """返回 {levelId: (rewards, buildings, row)}；按第 5 行表头寻找列（策划可能调整列序）。"""
+    index = sheet_index_by_name(path, SHEET_NAME)
+    _name, rows = xlsx_read.read_sheet(path, index)
+    header = None
+    out = {}
+
+    def cell(values, name):
+        if header is None:
+            raise RuntimeError('缺少第 5 行表头')
+        col = header.get(name)
+        if col is None or col >= len(values):
+            return ''
+        return values[col]
+
+    for row_no, values in rows:
+        if row_no == 5:
+            header = {name: col for col, name in enumerate(values) if name}
+            continue
+        if row_no < DATA_FIRST or row_no > DATA_LAST:
+            continue
+        level_id = int(cell(values, 'levelId'))
+        raw_rewards = cell(values, 'firstPassReward')
+        if isinstance(raw_rewards, str):
+            rewards = json.loads(raw_rewards) if raw_rewards.strip() else []
+        else:
+            rewards = raw_rewards or []
+        raw_buildings = cell(values, 'firstPassBuildingShow')
+        out[level_id] = (rewards or [], parse_building_show(raw_buildings), row_no)
+    return out
 
 
 def esc(text):
@@ -153,15 +210,20 @@ def main():
     empty = empty_cells_by_level()
     rows = read_rows(XLSX)
     planned = {}
-    for level_id, (rewards, row_no) in sorted(rows.items()):
-        slots = empty.get(level_id, 0)
+    for level_id, (rewards, buildings, row_no) in sorted(rows.items()):
+        # 展示建筑按格号升序先占空格，一个格子一个；剩余格子才抽首通奖励展示图标。
+        slots = max(0, empty.get(level_id, 0) - len(buildings))
         if level_id == 10001:
             slots = 0
         elif level_id == 10004:
             slots = min(1, slots)
+        elif level_id in NO_REWARD_SHOW_LEVELS:
+            # 异步据点（20001 / 20003）：策划定稿不做奖励展示，空格只留给展示建筑 / 留空。
+            slots = 0
         icons = pick_icons(level_id, rewards, slots)
         planned[level_id] = (row_no, icons)
-        print('%d row=%d slots=%d %s' % (level_id, row_no, slots, json.dumps(icons, ensure_ascii=False)))
+        print('%d row=%d slots=%d buildings=%s %s' % (
+            level_id, row_no, slots, json.dumps(buildings), json.dumps(icons, ensure_ascii=False)))
     if not apply:
         print('dry-run：加 --apply 写回 %s' % XLSX)
         return
@@ -197,7 +259,7 @@ def main():
                 style = style_match.group(1)
         cell = '<c r="C%d" s="%s" t="inlineStr"><is><t>%s</t></is></c>' % (row_no, style, payload)
         stripped = re.sub(r'<c r="C%d"(?:\s[^>]*)?(?:/>|>.*?</c>)' % row_no, '', row_xml, flags=re.S)
-        anchor = re.search(r'<c r="D%d"(?:\s[^>]*)?(?:/>|>.*?</c>)|</row>' % row_no, stripped, re.S)
+        anchor = re.search(r'<c r="[DE]%d"(?:\s[^>]*)?(?:/>|>.*?</c>)|</row>' % row_no, stripped, re.S)
         if not anchor:
             raise RuntimeError('第 %d 行缺少 D 列/结束标签' % row_no)
         new_row = stripped[:anchor.start()] + cell + stripped[anchor.start():]

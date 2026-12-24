@@ -93,14 +93,15 @@ test('角色使用蓝湖蓝色建筑切图，不能把旧头盔改名后继续�
 });
 
 test('TopHud 接上主界面玩家数据渲染组件', () => {
-    const topHud = ARENA_ROOT.find((entry) => entry.__type__ === 'cc.Node' && entry._name === 'TopHud');
-    assert.ok(topHud, 'ArenaRoot 缺少 TopHud');
+    const hud = load(assetPath('ui/common/HudTopBar.prefab'));
+    const card = hud.find((entry) => entry.__type__ === 'cc.Node' && entry._name === 'PlayerCard');
+    assert.ok(card, 'HudTopBar 缺少 PlayerCard');
     const mainResBarCid = scriptCid('assets/script/app/main/MainResBar.ts');
-    const componentRefs = topHud!._components as Array<{ __id__: number }>;
-    const renderer = componentRefs.map(({ __id__ }) => ARENA_ROOT[__id__]).find((entry) => entry?.__type__ === mainResBarCid);
-    assert.ok(renderer, 'TopHud 未挂接已有的 MainResBar 数据渲染器');
+    const componentRefs = card!._components as Array<{ __id__: number }>;
+    const renderer = componentRefs.map(({ __id__ }) => hud[__id__]).find((entry) => entry?.__type__ === mainResBarCid);
+    assert.ok(renderer, 'PlayerCard 未挂接已有的 MainResBar 数据渲染器');
     for (const property of ['avatarIcon', 'nameLabel', 'levelLabel', 'expFill']) {
-        assert.ok(renderer![property], `TopHud 的 MainResBar.${property} 未绑定`);
+        assert.ok(renderer![property], `PlayerCard 的 MainResBar.${property} 未绑定`);
     }
 });
 

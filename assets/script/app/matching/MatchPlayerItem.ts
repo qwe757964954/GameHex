@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, easing, game, Label, Node, Sprite, SpriteFrame, Vec3 } from 'cc';
+import { _decorator, Color, Component, easing, game, Label, Node, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { ARTIFACT_ART_ROOT, MATCH_ART_ROOT, MATCH_SEARCH_BARS, MATCH_SLOT_BARS, MATCH_SLOT_PILLS, MATCH_SLOT_TINTS } from '../ArtPaths';
 import type { IIconLoader } from '../common/SpriteFrameCache';
@@ -14,6 +14,10 @@ const SEARCH_ORBIT_RADIUS = 28;
 const SEARCH_ORBIT_SECONDS_PER_TURN = 1.9;
 
 const SEARCH_ORBIT_SPEED = (Math.PI * 2) / SEARCH_ORBIT_SECONDS_PER_TURN;
+
+const MATCH_BAR_WIDTH = 638;
+const MATCH_BAR_HEIGHT = 205;
+const MATCH_SEARCH_BAR_HEIGHT = 147;
 
 export function matchPlayerPopScale(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed <= 0) return MATCH_REVEAL_POP_SCALE;
@@ -187,10 +191,15 @@ export class MatchPlayerItem extends Component {
     }
 
     private applyBarFrame(): void {
+        const useSearchBar = this.isSearching && this.searchBarSpriteFrame !== null;
         const frame = this.isSearching
             ? (this.searchBarSpriteFrame || this.normalBarFrame)
             : this.normalBarFrame;
         if (frame) this.barFrame.spriteFrame = frame;
+        const barTransform = this.barFrame.node.getComponent(UITransform);
+        if (barTransform) {
+            barTransform.setContentSize(MATCH_BAR_WIDTH, useSearchBar ? MATCH_SEARCH_BAR_HEIGHT : MATCH_BAR_HEIGHT);
+        }
     }
 
     popIn(): void {

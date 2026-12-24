@@ -404,7 +404,7 @@ export const ZC_HINT_GLOW_RING_ALPHAS: readonly number[] = Object.freeze([0.08, 
 
 export const ZC_CLAIMABLE_TILE_HIGHLIGHT_CYCLE_SECONDS = 1.2;
 
-export const ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA = 0.35;
+export const ZC_CLAIMABLE_TILE_HIGHLIGHT_MIN_ALPHA = 0.2;
 
 export function zcClaimableTileHighlightAlpha(elapsed: number): number {
     if (!Number.isFinite(elapsed) || elapsed < 0) return 0;

@@ -180,6 +180,7 @@ export class RallyInvitePopup extends PopupBase {
         this.rowDetailLabels[index].string = `${RALLY_TEXT.inviteIncomingPower} ${power} · ${onlineText}`;
         this.rowInviteCaptions[index].string = target.invited ? RALLY_TEXT.inviteAlready : RALLY_TEXT.invite;
         this.rowInviteCaptions[index].color = target.invited ? INVITED_TEXT_COLOR : INVITE_TEXT_COLOR;
+        this.rowInviteCaptions[index].enableOutline = !target.invited;
         const sprite = this.inviteSprites[index];
         if (sprite) sprite.spriteFrame = target.invited ? this.invitedFrame : this.inviteFrame;
         this.inviteButtons[index].interactable = picker.canInvite && !target.invited;

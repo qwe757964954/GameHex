@@ -16,6 +16,8 @@ import { CacheMgr } from '../../cache/CacheMgr';
 import { GameNet } from '../../net/GameNet';
 import { toCount, toIdString } from '../../net/RequestGuard';
 import { TerritoryController, type ITerritoryControllerOptions } from './TerritoryController';
+import { ChapterTitleRewardGateway } from './ChapterTitleRewardGateway';
+import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
 import { TerritoryChapterLoader } from './TerritoryChapterLoader';
 import { TerritoryCellRepository } from './TerritoryCellRepository';
 import { TerritoryChapterInfoRepository, configureTerritoryChapterInfoGateway, configureTerritoryChapterInfoStorage } from './TerritoryChapterInfoRepository';
@@ -90,6 +92,8 @@ export class TerritoryEntry {
             context,
             battle: this.createBattlePort(context),
             cells, schedule,
+            chapterTitleRewards: new ChapterTitleRewardGateway(),
+            showClaimedRewards: showRewardQueued,
             roleCache: { subscribe: (caller, callback) => {
                 CacheMgr.instance.setEventUpdate('CmdRole', caller, callback);
                 return () => CacheMgr.instance.removeEventUpdate('CmdRole', caller, callback);
@@ -145,6 +149,12 @@ export class TerritoryEntry {
             selfRoleId: this.saveOwner?.roleId };
     }
     start(): void { this.controller.start(); }
+    suspendForBattle(): boolean {
+        return this.controller.suspendForBattle();
+    }
+    resumeAfterBattle(): void {
+        this.controller.resumeAfterBattle();
+    }
     dispose(): void {
         this.controller.dispose();
         GameNet.instance.removeCaller(this);

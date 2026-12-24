@@ -3,8 +3,17 @@ import type { AssetService } from '../../../core/asset/AssetService';
 import { isResourceLoadCancelled } from '../../../core/asset/ResourceLoadQueue';
 import { LEVEL_INFO_TABLE } from '../../../core/config/TableNames';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
-import { configureTerritoryMap, TERRITORY_SITE_TYPE, type TerritorySite } from '../model/TerritoryMapConfig';
-import { buildChapterSelectRows, type IChapterSelectMapInfo, type IChapterSelectRow } from '../model/ChapterSelectRows';
+import { configureTerritoryMap } from '../model/TerritoryMapConfig';
+import {
+    CHAPTER_SELECT_CHEST_COUNT,
+    buildChapterSelectRows,
+    type IChapterSelectCellState,
+    type IChapterSelectMapInfo,
+    type IChapterSelectRow,
+} from '../model/ChapterSelectRows';
+import { readChapterNameCollectRow, validateChapterCollectTiers } from '../model/TerritoryChapterCollectProgress';
+import { collectTerritoryOpenableCells } from '../model/TerritoryOpenedProgress';
+import type { TerritorySaveStore } from '../model/TerritorySaveStore';
 import type { TerritoryChapterInfoRepository } from './TerritoryChapterInfoRepository';
 import { territoryMapPath } from './TerritoryPageAssets';
 import { createTerritorySaveStore, readTerritorySaveOwner } from './TerritorySaveStoreAdapter';
@@ -36,21 +45,26 @@ function finalBossLevelIdOf(levels: readonly ILevelStageRow[], chapterId: number
     return best ? best.levelId : null;
 }
 
-function buildAreaGroups(sites: readonly TerritorySite[]): number[][] {
-    const groups = new Map<string, number[]>();
-    for (const site of sites) {
-        if (site.type !== TERRITORY_SITE_TYPE.Stage
-            && site.type !== TERRITORY_SITE_TYPE.Boss
-            && site.type !== TERRITORY_SITE_TYPE.AsyncPvp) continue;
-        const configId = site.configId;
-        if (typeof configId !== 'string' || !/^\d+$/.test(configId)) continue;
-        const group = groups.get(configId);
-        if (group) group.push(site.cellId);
-        else groups.set(configId, [site.cellId]);
-    }
-    const result: number[][] = [];
-    for (const group of groups.values()) if (group.length > 1) result.push(group);
-    return result;
+/**
+ * 章节格子状态的只读来源（账号级 `TerritoryChapterCellStateRepository`）。
+ * 登录后按 `info.chapters` 逐章拉过 `cellInfo`，比本地存档更权威：换设备/清缓存后本地是空的。
+ */
+export interface IChapterSelectCellSource {
+    hasChapter(chapter: number): boolean;
+    readCells(chapter: number): { readonly unlocked: readonly number[]; readonly passed: readonly number[] } | null;
+}
+
+function chapterCellStateOf(
+    chapterId: number,
+    cellSource: IChapterSelectCellSource | null,
+    store: TerritorySaveStore,
+): IChapterSelectCellState {
+    const server = cellSource != null && cellSource.hasChapter(chapterId)
+        ? cellSource.readCells(chapterId)
+        : null;
+    return server
+        ? { passedCells: server.passed, serverConfirmed: true }
+        : { passedCells: store.loadOwnedCells(chapterId) };
 }
 
 async function loadMapInfo(
@@ -66,18 +80,15 @@ async function loadMapInfo(
         const bossLevelId = finalBossLevelIdOf(levels, chapterId);
         const bossConfigId = bossLevelId === null ? '' : String(bossLevelId);
         const finalBossCells: number[] = [];
-        const siteCells: number[] = [];
         for (let i = 0; i < map.sites.length; i++) {
             const site = map.sites[i];
-            siteCells.push(site.cellId);
             if (bossConfigId && site.configId === bossConfigId) {
                 finalBossCells.push(site.cellId);
             }
         }
         return {
             name: map.name,
-            siteCells,
-            areaGroups: buildAreaGroups(map.sites),
+            openableCells: Array.from(collectTerritoryOpenableCells(map)),
             ...(finalBossCells.length ? { finalBossCells } : {}),
         };
     } catch (error) {
@@ -91,6 +102,7 @@ export async function loadChapterSelectRows(
     resources: Pick<IControllerResources, 'assets' | 'configs'>,
     currentChapterId: number,
     chapterInfo: Pick<TerritoryChapterInfoRepository, 'availableChapters'>,
+    cellSource: IChapterSelectCellSource | null = null,
 ): Promise<IChapterSelectRow[]> {
     const store = createTerritorySaveStore(readTerritorySaveOwner());
     const availableChapters = chapterInfo.availableChapters;
@@ -117,17 +129,24 @@ export async function loadChapterSelectRows(
     const infos = await Promise.all(mapInfoPromises);
 
     const maps = new Map<number, IChapterSelectMapInfo>();
-    const cells = new Map<number, readonly number[]>();
+    const cellStates = new Map<number, IChapterSelectCellState>();
     for (let i = 0; i < chapterIds.length; i++) {
         const chapterId = chapterIds[i];
         const info = infos[i];
-        if (info) maps.set(chapterId, info);
-        if (availableChapters.includes(chapterId)) cells.set(chapterId, store.loadOwnedCells(chapterId));
+        if (info) {
+            const config = readChapterNameCollectRow(chapterConfigs, chapterId);
+            const { targets } = validateChapterCollectTiers(info.openableCells.length, config?.chapterCollectReward);
+            // 卡片固定四个槽位。配置异常时不显示虚假的领取门槛。
+            maps.set(chapterId, { ...info, chestTargets: targets.length === CHAPTER_SELECT_CHEST_COUNT ? targets : [] });
+        }
+        if (availableChapters.includes(chapterId)) {
+            cellStates.set(chapterId, chapterCellStateOf(chapterId, cellSource, store));
+        }
     }
     const chapterNames = new Map<number, string>();
     for (let i = 0; i < chapterConfigs.length; i++) {
         const row = chapterConfigs[i];
         chapterNames.set(row.chapterId, row.chapterName);
     }
-    return buildChapterSelectRows(availableChapters, currentChapterId, maps, cells, chapterNames, totalChapters);
+    return buildChapterSelectRows(availableChapters, currentChapterId, maps, cellStates, chapterNames, totalChapters);
 }

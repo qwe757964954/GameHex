@@ -58,7 +58,6 @@ initName
 itemCraft
 mail
 rewardPool
-roleInit
 sdkConfig
 skin
 spiritAnimal
@@ -66,7 +65,6 @@ spiritAnimalBox
 spiritAnimalLevel
 spiritAnimalStep
 spiritAnimalType
-wallSkillBook
 waveReward
 workShop
 workShopLevel
@@ -99,9 +97,7 @@ plotDialogue
 plotGuanka
 pvpTreasureSuite
 pvpTreasureSuiteStar
-rallyBattleConfig
 rallyBattleMatch
-rallyBattleTarget
 rankShop
 rewardClientPool
 serverRank

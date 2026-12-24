@@ -32,9 +32,9 @@ export function dotArtForType(type: number): string {
 }
 
 const MONTHCARD_SHARED_ART: Readonly<Record<string, { root: string; name: string }>> = Object.freeze({
-    [MONTHCARD_ART.btnBase]: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn23' },
-    [MONTHCARD_ART.btnClaim]: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn21' },
-    [MONTHCARD_ART.btnTaken]: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn22' },
+    [MONTHCARD_ART.btnBase]: { root: COMMON_ART_ROOT, name: 'ui/button/btn_secondary_green' },
+    [MONTHCARD_ART.btnClaim]: { root: COMMON_ART_ROOT, name: 'ui/button/btn_primary_yellow' },
+    [MONTHCARD_ART.btnTaken]: { root: COMMON_ART_ROOT, name: 'ui/button/btn_secondary_green' },
 });
 
 export function monthCardArtRef(name: string): { root: string; name: string } {

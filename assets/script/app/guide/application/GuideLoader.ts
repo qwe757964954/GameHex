@@ -3,7 +3,8 @@ import type { ResourceScope } from '../../../core/asset/ResourceScope';
 import type { IControllerResources } from '../../../framework/controller/ControllerBase';
 import { RefUtil } from '../../../framework/ref/RefUtil';
 import { spriteFramePathOf } from '../../ArtPaths';
-import { GUIDE_INTRO_SKIP_NORMAL_FRAME, GUIDE_INTRO_SKIP_PRESSED_FRAME, GUIDE_INTRO_TABLE, parseGuideIntroVideoConfig, type GuideIntroVideoConfig } from '../model/GuideIntroVideoConfig';
+import { parseGuideIntroVideoConfig, type GuideIntroVideoConfig } from '../../../core/guide/GuideIntroVideo';
+import { GUIDE_INTRO_SKIP_NORMAL_FRAME, GUIDE_INTRO_SKIP_PRESSED_FRAME, GUIDE_INTRO_TABLE } from '../model/GuideIntroVideoConfig';
 import { GUIDE_PORTRAIT_ENTRIES, GUIDE_OPTION_BUTTON_FRAME, groupGuideDialogLines, parseGuideDialogLines, type GuideDialogLine } from '../model/GuideDialogConfig';
 import { parseGuideSteps, type GuideStep } from '../model/GuideStepConfig';
 

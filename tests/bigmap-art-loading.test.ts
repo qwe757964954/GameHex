@@ -25,6 +25,9 @@ function artLoader(warn = console.warn) {
             if (name === '../model/BigMapTypes') return bigMapTypes;
             if (name === '../../ArtPaths') return artifactPaths;
             if (name === '../../../core/asset/BundleCatalog') return bundleCatalog;
+            if (name === '../../common/RewardItemArt') return {
+                resolveRewardItemArt: async () => ({ framePath: '', iconPath: '' }),
+            };
             throw new Error(`未预期依赖 ${name}`);
         },
     });

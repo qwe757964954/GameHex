@@ -80,9 +80,17 @@ function serviceFixture(decoder?: (bytes: unknown, name: string) => unknown) {
             } }) },
         },
         '../net/GameNet': {
-            GameNet: { instance: { isConnected: true, addEvent: (name: string, caller: object, fn: (msg: unknown) => void) => {
-                added.push({ name, fire: fn.bind(caller) });
-            } } },
+            GameNet: { instance: {
+                isConnected: true,
+                addEvent: (name: string, caller: object, fn: (msg: unknown) => void) => {
+                    added.push({ name, fire: fn.bind(caller) });
+                },
+                removeEvent: (name: string) => {
+                    for (let i = added.length - 1; i >= 0; i -= 1) {
+                        if (added[i].name === name) added.splice(i, 1);
+                    }
+                },
+            } },
         },
         '../net/RequestGuard': { toCount },
         './BattleResultTable': BattleResultTable,
@@ -466,4 +474,38 @@ test('结算等待按真实 caller 取消，旧局取消不解除新局等待', 
     service.cancelWait(oldOwner); await Promise.resolve();
     assert.equal(resolved, false);
     service.cancelWait(newOwner); assert.equal(await current, null);
+});
+
+test('waitForBattleResult 自动挂监听，reset 终止在途等待并支持重置后重订阅', async () => {
+    const f = serviceFixture();
+    const pending = f.BattleResultService.waitForBattleResult(1002, 10000, {});
+    assert.deepEqual(f.added.map(event => event.name), ['CmdBattleResultBroMsg', 'trtReconnect']);
+    f.BattleResultService.reset();
+    assert.equal(await pending, null);
+    assert.deepEqual(f.added, []);
+
+    const next = f.BattleResultService.waitForBattleResult(1002, 1000, {});
+    assert.deepEqual(f.added.map(event => event.name), ['CmdBattleResultBroMsg', 'trtReconnect']);
+    f.added[0].fire(chapterBroadcast(new Uint8Array([])));
+    assert.equal((await next)?.code, 1);
+});
+
+test('battleResultOf 校验排位赛结算边界，畸形字段不产出 rankMatch', () => {
+    assert.equal(BattleResultTable.battleResultOf(1006, 'bad').rankMatch, undefined);
+    assert.equal(BattleResultTable.battleResultOf(1006, {
+        newPoint: Number.NaN, scoreDelta: 10, newRank: 1, rankChange: 0, newGradeId: 1001, isPromote: false,
+    }).rankMatch, undefined);
+    assert.equal(BattleResultTable.battleResultOf(1006, {
+        newPoint: 100, scoreDelta: 10, newRank: 1, rankChange: 0, newGradeId: 1001, isPromote: 'yes',
+    }).rankMatch, undefined);
+    assert.deepEqual(BattleResultTable.battleResultOf(1006, {
+        newPoint: 120, scoreDelta: -15, newRank: 5, rankChange: -2, newGradeId: 1002, isPromote: true,
+        firstReward: [{ resId: 18003, number: '5' }],
+    }), {
+        goods: [{ resId: 18003, number: 5 }],
+        treasureId: 0,
+        rankMatch: {
+            newPoint: 120, scoreDelta: -15, newRank: 5, rankChange: -2, newGradeId: 1002, isPromote: true,
+        },
+    });
 });

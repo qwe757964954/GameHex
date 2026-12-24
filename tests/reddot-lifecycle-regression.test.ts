@@ -368,7 +368,7 @@ function makeRedDotInstance(Ctor: new () => any, opts: { parentActive?: boolean;
 test('RedDot：异步加载失败复位 appliedArtKey 允许重试，缓存命中同步赋帧', async () => {
     let attempt = 0;
     const numberFrame = { name: 'cm_red_dot_num' };
-    const cachedNewFrame = { name: 'cm_red_dot_new' };
+    const cachedOrdinaryFrame = { name: 'cm_red_dot' };
     const loadCalls: string[] = [];
 
     const RedDot = loadRedDotHarness({
@@ -377,10 +377,10 @@ test('RedDot：异步加载失败复位 appliedArtKey 允许重试，缓存命�
             attempt += 1;
             return attempt === 1 ? null : numberFrame;
         },
-        peekFrame: (key) => (key === RedDotState.RedDotArtKey.New ? cachedNewFrame : null),
+        peekFrame: (key) => (key === RedDotState.RedDotArtKey.Ordinary ? cachedOrdinaryFrame : null),
     });
 
-    const { dot } = makeRedDotInstance(RedDot, { parentActive: true, initialRootActive: false });
+    const { dot } = makeRedDotInstance(RedDot, { parentActive: true, initialRootActive: false, hasSkeleton: false });
 
     // 第 1 次加载失败：保留旧帧但复位 appliedArtKey
     dot.setRedDot(3, RedDotState.RED_DOT_TYPE_NUMBER);
@@ -394,9 +394,9 @@ test('RedDot：异步加载失败复位 appliedArtKey 允许重试，缓存命�
     assert.deepEqual(loadCalls, ['number', 'number'], '加载失败后下次刷新必须重试');
     assert.equal(dot.icon.spriteFrame, numberFrame);
 
-    // 切到已命中缓存的 New 红点：同步赋帧且不发异步 load
-    dot.setRedDot(1, RedDotState.RED_DOT_TYPE_NEW);
-    assert.equal(dot.icon.spriteFrame, cachedNewFrame, '缓存命中应同步赋帧');
+    // 切到已命中缓存的普通红点：同步赋帧且不发异步 load
+    dot.setRedDot(1, RedDotState.RED_DOT_TYPE_ORDINARY);
+    assert.equal(dot.icon.spriteFrame, cachedOrdinaryFrame, '缓存命中应同步赋帧');
     assert.deepEqual(loadCalls, ['number', 'number']);
 });
 

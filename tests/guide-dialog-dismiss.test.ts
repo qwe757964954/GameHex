@@ -37,7 +37,7 @@ const signals: ISignal[] = [];
 
 const exports: { View?: new () => object } = {};
 runInNewContext(ts.transpileModule(
-    `exports.View = class { dialogClosed = false; ${methodText('onTap')} ${methodText('dismissDialog')} ${methodText('emitDialogProgress')} };`,
+    `exports.View = class { dialogClosed = false; isClickProbeActive() { return false; } ${methodText('onTap')} ${methodText('dismissDialog')} ${methodText('emitDialogProgress')} };`,
     { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } },
 ).outputText, {
     exports,
@@ -201,7 +201,7 @@ test('玩家自己点出来的换步不挡（4-1 点关卡 → 4-2）：只拦�
 });
 
 test('`render` 先判「要不要等台词」，`hide` 丢掉暂存状态', () => {
-    assert.match(viewSource, /if \(this\.shouldHoldForDialog\(state\)\) \{\n            this\.pendingState = state;/,
+    assert.match(viewSource, /if \(this\.shouldHoldForDialog\(state\)\) \{\r?\n            this\.pendingState = state;/,
         'render 开头就要拦，不能先改 stepId 再判');
     assert.match(methodText('dismissDialog'), /this\.flushPendingState\(\);/, '收起台词的那一帧补上换步');
     assert.match(methodText('hide'), /this\.pendingState = null;/, '整层收起时别留着旧状态');
@@ -241,7 +241,7 @@ test('强制引导（holeLock）不 arm 8s 自动收：只剩光圈时台词得�
     // 标记只从表面数据来：换步 / 重画都按这一刻的 maskType 重算，不靠业务侧另喂一份。
     assert.match(viewSource, /this\.forcedGuide = state\.maskType === GuideMaskType\.HoleLock;/);
     // 孔上的透明点击区也不许铺（铺了就是命中即止，卡牌 / 升级按钮收不到点击）。
-    const catcher = methodText('syncHoleCatchers');
-    assert.match(catcher, /this\.currentMaskType === GuideMaskType\.Hole && this\.canAdvance/,
+    const overlaySource = readFileSync('assets/script/app/guide/ui/GuideFocusOverlay.ts', 'utf8');
+    assert.match(overlaySource, /maskType === GuideMaskType\.Hole && canAdvance/,
         '只有「点哪都推进」的 hole 步才铺孔上点击区');
 });

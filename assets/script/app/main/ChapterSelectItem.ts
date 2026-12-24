@@ -5,10 +5,10 @@ import { COMMON_THEME_COLORS } from '../common/CommonTheme';
 import { TerritoryIntent, TerritoryUiEvent } from '../territory/application/TerritoryEvents';
 import { CHAPTER_SELECT_TEXTS } from './ChapterSelectTexts';
 import {
-    CHAPTER_SELECT_CHEST_TIERS,
+    CHAPTER_SELECT_CHEST_COUNT,
     CHAPTER_SELECT_STATE,
     chapterChestClaimable,
-    chapterChestGlowIndex,
+    chapterClaimableIndexes,
     type IChapterSelectRow,
 } from '../territory/model/ChapterSelectRows';
 
@@ -58,8 +58,8 @@ export class ChapterSelectItem extends Component {
     @property({ type: [Node], group: '节点引用', tooltip: 'Card/Chest1..4/Glow：达成那一档的宝箱光效' })
     private chestGlows: Node[] = [];
 
-    @property({ type: [Button], group: '节点引用', tooltip: 'Card/Chest1..4：可领取宝箱点击按钮（顺序对应 1..4 档）' })
-    private chestButtons: Button[] = [];
+    @property({ type: Button, group: '节点引用', tooltip: 'Card：奖励框整框点击领取（点框一次领完该章可领档位）' })
+    private rewardBoxButton: Button = null!;
 
     @property({ type: Sprite, group: '节点引用', tooltip: 'Card/Track/TrackFill：横进度条黄色填充（FILLED 横向）' })
     private trackFill: Sprite = null!;
@@ -67,7 +67,7 @@ export class ChapterSelectItem extends Component {
     @property({ type: [Sprite], group: '节点引用', tooltip: 'Card/Track/TrackDot1..4：刻度圆点' })
     private trackDots: Sprite[] = [];
 
-    @property({ type: [Label], group: '节点引用', tooltip: 'Card/Tier1..4：刻度数字 25 / 40 / 60 / 80' })
+    @property({ type: [Label], group: '节点引用', tooltip: 'Card/Tier1..4：各档所需通关格数' })
     private tierLabels: Label[] = [];
 
     @property({ type: SpriteFrame, group: '美术', tooltip: '当前章金色圆点 dot_on' })
@@ -76,10 +76,10 @@ export class ChapterSelectItem extends Component {
     @property({ type: SpriteFrame, group: '美术', tooltip: '其它章节灰色圆点 dot_off' })
     private dotOffFrame: SpriteFrame = null!;
 
-    @property({ type: SpriteFrame, group: '美术', tooltip: '已达成宝箱（开着）chest_on' })
+    @property({ type: SpriteFrame, group: '美术', tooltip: '已领取宝箱（开着）chest_on' })
     private chestOnFrame: SpriteFrame = null!;
 
-    @property({ type: SpriteFrame, group: '美术', tooltip: '未达成宝箱（关着）chest_off' })
+    @property({ type: SpriteFrame, group: '美术', tooltip: '未领取宝箱（关着）chest_off' })
     private chestOffFrame: SpriteFrame = null!;
 
     @property({ type: SpriteFrame, group: '美术', tooltip: '已达成的刻度点 track_dot_on' })
@@ -94,13 +94,11 @@ export class ChapterSelectItem extends Component {
     private chapterId = 0;
     private row: IChapterSelectRow | null = null;
 
-    onClaim: ((chapterId: number, index: number) => void) | null = null;
+    onClaim: ((chapterId: number) => void) | null = null;
 
     protected onLoad(): void {
         this.selectButton.node.on(Button.EventType.CLICK, this.selectChapter, this);
-        for (let i = 0; i < this.chestButtons.length; i++) {
-            this.chestButtons[i].node.on(Button.EventType.CLICK, this.claimChest, this);
-        }
+        this.rewardBoxButton.node.on(Button.EventType.CLICK, this.claimRewardBox, this);
     }
 
     private selectChapter(): void {
@@ -110,15 +108,14 @@ export class ChapterSelectItem extends Component {
         this.panel.close();
     }
 
-    private claimChest(button?: Button): void {
+    private claimRewardBox(): void {
         const row = this.row;
-        if (!row || !button) return;
-        const slot = this.chestButtons.indexOf(button);
-        if (slot < 0 || !this.onClaim) return;
-        this.onClaim(row.chapterId, slot + 1);
+        if (!row || !this.onClaim) return;
+        if (chapterClaimableIndexes(row.chestLevel, row.claimedIndexes).length === 0) return;
+        this.onClaim(row.chapterId);
     }
 
-    render(row: IChapterSelectRow, nextReached: boolean, pending?: ReadonlySet<number>): void {
+    render(row: IChapterSelectRow, nextReached: boolean, pending: boolean = false): void {
         const locked = row.state === CHAPTER_SELECT_STATE.Locked;
         this.chapterId = row.chapterId;
         this.row = row;
@@ -132,8 +129,11 @@ export class ChapterSelectItem extends Component {
         this.scene.color = locked ? COMMON_THEME_COLORS.chapterSceneLocked : COMMON_THEME_COLORS.chapterSceneNormal;
         this.scene.spriteFrame = this.chapterScenes[row.chapterId - 1] ?? this.chapterScenes[0] ?? null;
 
-        this.countLabel.string = locked ? '—' : String(row.count);
-        this.countCaption.string = CHAPTER_SELECT_TEXTS.chapterPassedCells;
+        const showProgress = !locked && row.total > 0;
+        this.countLabel.string = locked ? '—' : showProgress ? `${row.count}/${row.total}` : String(row.count);
+        this.countLabel.color = showProgress ? COMMON_THEME_COLORS.chapterHighlight : COMMON_THEME_COLORS.white;
+        this.countCaption.string = showProgress
+            ? CHAPTER_SELECT_TEXTS.chapterCompletion(row.percent) : CHAPTER_SELECT_TEXTS.chapterPassedCells;
         this.dotLabel.string = String(row.index);
         this.dot.spriteFrame = row.current && !locked ? this.dotOnFrame : this.dotOffFrame;
         this.axisFill.node.active = row.reached;
@@ -142,26 +142,29 @@ export class ChapterSelectItem extends Component {
         this.applyChests(row, pending);
     }
 
-    private applyChests(row: IChapterSelectRow, pending?: ReadonlySet<number>): void {
+    private applyChests(row: IChapterSelectRow, pending: boolean): void {
         const level = row.chestLevel;
-        const glowIndex = chapterChestGlowIndex(level, row.claimedIndexes);
-        for (let i = 0; i < CHAPTER_SELECT_CHEST_TIERS.length; i++) {
+        for (let i = 0; i < CHAPTER_SELECT_CHEST_COUNT; i++) {
             const index = i + 1;
             const reached = i < level;
-            const claimable = chapterChestClaimable(level, row.claimedIndexes, index) && !pending?.has(index);
-            this.tierLabels[i].string = String(CHAPTER_SELECT_CHEST_TIERS[i]);
+            this.tierLabels[i].string = String(row.chestTargets[i] ?? '—');
             this.tierLabels[i].color = reached ? COMMON_THEME_COLORS.chapterHighlight : COMMON_THEME_COLORS.white;
-            this.chestSprites[i].spriteFrame = reached ? this.chestOnFrame : this.chestOffFrame;
+            // 开着只在领取后展示；已达成的可领取档位仍显示关箱（配发光提示）。
+            const claimed = row.claimedIndexes.includes(index);
+            this.chestSprites[i].spriteFrame = claimed ? this.chestOnFrame : this.chestOffFrame;
             this.trackDots[i].spriteFrame = reached ? this.trackDotOnFrame : this.trackDotOffFrame;
-            this.chestGlows[i].active = index === glowIndex;
-            const button = this.chestButtons[i];
-            if (button) button.interactable = claimable;
+            // 只有已达成且未领取的档位发光；已领取/未达成都不发光。
+            this.chestGlows[i].active = chapterChestClaimable(level, row.claimedIndexes, index);
         }
+        // 整框一个按钮：该章还有可领档位且未在领奖中才可点（一次领完该章全部可领档位）。
+        this.rewardBoxButton.interactable = !pending
+            && chapterClaimableIndexes(level, row.claimedIndexes).length > 0;
         this.trackFill.fillRange = this.trackProgress(row);
     }
 
     private trackProgress(row: IChapterSelectRow): number {
-        const tiers = CHAPTER_SELECT_CHEST_TIERS;
+        const tiers = row.chestTargets;
+        if (!tiers.length) return 0;
         const level = row.chestLevel;
         if (level >= tiers.length) return 1;
         const start = level === 0 ? 0 : tiers[level - 1];

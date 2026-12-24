@@ -3,7 +3,8 @@ import { loadArt } from '../card/CardLineupIcons';
 import { leagueRewardIconRef, type ILeagueGoodsInfo } from './LeagueArt';
 import {
     qualityFrameLevel,
-    QUALITY_FRAME_NAMES,
+    qualityFrameNameOfLevel,
+    QUALITY_FRAME_LEVELS,
     QUALITY_FRAME_ROOT,
 } from '../common/QualityFrameArt';
 
@@ -19,9 +20,10 @@ export async function loadLeagueRewardArt(
     resources: ReadonlyMap<number, ILeagueGoodsInfo>,
 ): Promise<ILeagueRewardArt> {
     const qualities = new Map<number, SpriteFrame | null>();
-    await Promise.all(QUALITY_FRAME_NAMES.map(async (name, index) => {
-        const frame = await loadArt(name, QUALITY_FRAME_ROOT);
-        qualities.set(index + 1, frame);
+    await Promise.all(Array.from({ length: QUALITY_FRAME_LEVELS }, async (_, index) => {
+        const level = index + 1;
+        const frame = await loadArt(qualityFrameNameOfLevel(level), QUALITY_FRAME_ROOT);
+        qualities.set(level, frame);
     }));
 
     const icons = new Map<number, SpriteFrame | null>();

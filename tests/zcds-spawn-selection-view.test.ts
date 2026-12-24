@@ -7,14 +7,16 @@ import { loadViews } from './helpers/zcds-view-fixtures';
 /**
  * 自选主城 HUD（`ZCSpawnSelectionView` + `ZCSpawnSelection.prefab`）的结构守卫。
  *
- * 这一版是**蓝湖「落点选择」稿**的切图版：顶部信息带 / 绿勾全部用设计稿导出的单图
- * （`image/gameui/` 下的 `bg_01`、`btn_gou`、`progress_b_01/02`），吐司底板使用 prefab 中的 white Sprite。
+ * 这一版是**蓝湖「落点选择」稿**的切图版：顶部信息带 / 进度条全部用设计稿导出的单图
+ * （`image/gameui/` 下的 `progress_b_01/02`，斜纹信息带底板复用公共 `resources/image/common/ui/panel/panel_striped_dark`），绿勾复用公共 `resources/image/common/ui/button/btn_gou`，
+ * 吐司底板使用 prefab 中的 white Sprite。
  * 🔴 左下「收回提示」按钮（`btn_01` + `jiantou_01`）2026-12-14 随区域气泡一起删除。
  *
  * 判据分四层：
  *   ① 源码里不许再退回「代码搭节点 / 代码画面板底」；
  *   ② prefab 的树形、尺寸、相对几何逐项等于**下面手抄的设计稿量测表**（独立于生成脚本，别让两边一起错）；
- *   ③ 每张切图都真的指到 `image/gameui/<名>.png`，且 `sizeMode=CUSTOM` + `trim=false`；
+ *   ③ 每张切图都真的指到对应 PNG（`image/gameui/<名>.png`，绿勾走公共 `common/ui/button/btn_gou.png`），
+ *      且 `sizeMode=CUSTOM` + `trim=false`；
  *   ④ 视图的每个 `@property` 在 prefab 上都反解到正确类型的对象（漏绑 = 运行时空指针）。
  */
 const viewSource = readFileSync('assets/script/app/zcds/view/ZCSpawnSelectionView.ts', 'utf8');
@@ -87,9 +89,15 @@ const widgetOf = (node: any) => componentOf(node, 'cc.Widget');
 const spriteOf = (node: any) => componentOf(node, 'cc.Sprite');
 const labelOf = (node: any) => componentOf(node, 'cc.Label');
 
+/** 不在 battle `image/gameui/` 下的共享切图：绿勾已收敛到公共按钮目录，斜纹信息带底板收敛到公共面板目录，battle 与 bigmap 共引。 */
+const SHARED_ART_META: Record<string, string> = {
+    btn_gou: 'assets/resources/image/common/ui/button/btn_gou.png.meta',
+    panel_striped_dark: 'assets/resources/image/common/ui/panel/panel_striped_dark.png.meta',
+};
+
 /** 美术名 → SpriteFrame uuid（`.meta` 的 subMetas uuid **已自带 `@f9941`**，别再拼）。 */
 const frameOf = (art: string): string =>
-    JSON.parse(readFileSync(assetPath(`image/gameui/${art}.png.meta`), 'utf8')).subMetas.f9941.uuid;
+    JSON.parse(readFileSync(SHARED_ART_META[art] ?? assetPath(`image/gameui/${art}.png.meta`), 'utf8')).subMetas.f9941.uuid;
 
 test('视图脚本不再自己建节点 / 不再用 Graphics 画面板底', () => {
     const code = stripComments(viewSource);
@@ -234,9 +242,9 @@ test('ZCSpawnSelection.prefab：Toast 出厂隐藏，layer 全 UI_2D，Widget �
     assert.equal(confirmWidget._horizontalCenter, DESIGN.confirm.centerX, '设计稿绿勾比屏心偏右 28');
 });
 
-test('切图逐张指到 image/gameui 下的对应美术，且 sizeMode=CUSTOM + trim=false', () => {
+test('切图逐张指到对应美术（绿勾走公共 btn_gou），且 sizeMode=CUSTOM + trim=false', () => {
     const expected: Record<string, string> = {
-        'ZCSpawnSelection/SpawnInfoBand': 'bg_01',
+        'ZCSpawnSelection/SpawnInfoBand': 'panel_striped_dark',
         'ZCSpawnSelection/SpawnInfoBand/Progress': 'progress_b_02',
         'ZCSpawnSelection/SpawnInfoBand/Progress/ProgressFill': 'progress_b_01',
         'ZCSpawnSelection/ConfirmSpawn': 'btn_gou',

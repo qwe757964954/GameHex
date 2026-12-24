@@ -323,6 +323,21 @@ test('★接线：查弹窗、去重已播、飞向底栏图标中心并传实�
     assert.match(tabs, /\.then\(\(popup\) => \{\s*if \(!popup\) \{\s*settle\(\);\s*return;\s*\}\s*\/\/ 真的开出来了才记[\s\S]*?this\.rememberAnnouncedUnlock\(content\.refId\);/);
 });
 
+test('★IconRoot 的 Widget 是 ALWAYS 每帧对齐，飞行前必须停用否则图标停在中间缩光淡出', () => {
+    const prefab = JSON.parse(readFileSync('assets/bundles/main-pages/ui/featureUnlock/FeatureUnlocked.prefab', 'utf8')) as Record<string, any>[];
+    const iconRoot = prefab.find(record => record.__type__ === 'cc.Node' && record._name === 'IconRoot');
+    assert.ok(iconRoot, '缺少 IconRoot');
+    const widgetId = iconRoot._components
+        .map((item: { __id__: number }) => item.__id__)
+        .find((id: number) => prefab[id].__type__ === 'cc.Widget');
+    assert.ok(widgetId !== undefined, 'IconRoot 缺 cc.Widget');
+    assert.equal(prefab[widgetId]._alignMode, 1, 'Widget ALWAYS（1）= 每帧对齐，会把 setPosition 掰回垂直居中');
+    const page = readFileSync('assets/script/app/main/FeatureUnlockedPopupPage.ts', 'utf8');
+    assert.match(page, /import \{[^}]*\bWidget\b[^}]*\} from 'cc';/);
+    assert.match(page, /const widget = this\.iconRoot\.getComponent\(Widget\);\s*if \(widget\) widget\.enabled = false;/,
+        'onInit 要停用 IconRoot 的 Widget，位置交给脚本的飞行/归位');
+});
+
 test('★底栏按住语义：解锁弹窗飞行期间目标页签保持置灰挂锁，落地释放才点亮（锁抖动消失 0.42s ≤ 0.5s）', () => {
     interface IFakeButton {
         tabType: number;

@@ -31,6 +31,10 @@ export interface ResBarSlot {
     readonly amount: number;
     readonly cap: number;
     readonly showPlus: boolean;
+    /** false = 数值未知（大地图未拉到资源快照）：只显示 `valueText`，不播增减反馈 */
+    readonly amountKnown?: boolean;
+    /** 滚动/收尾时的文本口径（大地图按 K 缩写 + 体力 `当前/上限`；缺省走 formatResBarAmountText） */
+    readonly formatAmount?: (amount: number, cap: number) => string;
 }
 
 export interface PlayerInfoView {

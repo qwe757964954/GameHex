@@ -43,6 +43,8 @@ import * as territoryDecorationScatterModule from '../../assets/script/app/terri
 import * as territoryMonsterBoxAuraModule from '../../assets/script/app/territory/model/TerritoryMonsterBoxAura';
 // 巡逻宝箱预告判据（2026-12-15 挪到 model 层，供模型与视图同源）⇒ 给**真模块**。
 import * as territoryMonsterPatrolModule from '../../assets/script/app/territory/model/TerritoryMonsterPatrol';
+import * as territoryHeroRewardModule from '../../assets/script/app/territory/view/TerritoryHeroReward';
+import * as territoryCameraBoundsModule from '../../assets/script/app/territory/model/TerritoryCameraBounds';
 import * as territoryViewUtilModule from '../../assets/script/app/territory/view/TerritoryViewUtil';
 import { buildTerritoryStationStates } from '../../assets/script/app/territory/application/TerritoryViewState';
 
@@ -222,6 +224,9 @@ function loadTerritoryViewModule(entry: string, emit = (_event: string): void =>
         if (id === './TerritoryMonsterPatrolView') return { TerritoryMonsterPatrolView: class {} };
         // 随机格「飞向英雄按钮」（2026-11-10 需求 ②）：夹具只关心站点文案，给个空壳即可。
         if (id === './TerritoryHeroFlight') return { TerritoryHeroFlight: class {} };
+        // 飞行时长 / 曲线真源（纯函数 + cc easing）：给真模块，避免桩里抄速度 / 时长。
+        if (id === './TerritoryHeroReward') return territoryHeroRewardModule;
+        if (id === '../model/TerritoryCameraBounds') return territoryCameraBoundsModule;
         // 喷发粒子（2026-10-16 row17）：夹具只关心站点文案，给个空壳即可。
         if (id === './TerritoryGainBurst') return {
             TerritoryGainBurst: class {},

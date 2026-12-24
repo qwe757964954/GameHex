@@ -35,16 +35,14 @@ import {
     type ResBarRoleRow,
 } from '../assets/script/app/main/MainResBarTypes';
 import { assetPath } from './helpers/asset-paths';
+import { prefabUuidOf } from './helpers/prefab-expand';
 
 const RESOURCES = 'assets/resources';
-// ⚠️ 2026-09-24：资源栏已从 `ArenaRoot.prefab`（主界面外壳）**搬到 `ArenaRoot.prefab`（竞技页）**。
-//    口径变化：它是「竞技页自己的常驻 HUD」，随 ArenaRoot 一起 instantiate / destroy
-//    （切到角色页就收起来），不再挂在外壳上。读 prefab 的路径随之改到 ArenaRoot。
+// 领地页外壳与公共顶栏：`ArenaRoot/TopHud` 嵌套 `HudTopBar.prefab`（玩家卡 + 资源栏公共件），
+// 大地图 `BigMapPage/TopHud` 也嵌套同一份；内部排版只在 HudTopBar 里维护一次。
 const HUD_PREFAB = assetPath('ui/main/ArenaRoot.prefab');
-// ⚠️ 2026-09-29：货币三格**不再内联在 ArenaRoot 里**，而是 `common/ResBar.prefab` 的
-//    嵌套 prefab 实例（宿主只存 `PrefabInfo.asset.__uuid__` + `cc.PrefabInstance`）。
-//    好处：改公共件穿透所有宿主（HUD / 商城 / 天赋页）。代价：宿主文件里**看不到** `Res0/1/2`
-//    ⇒ 想断言几何只能「实例位置（本文件守） ⊕ 公共件内部相对坐标（militia-talent-ui.test.ts 守）」。
+const HUD_TOP_BAR = assetPath('ui/common/HudTopBar.prefab');
+// `common/ResBar.prefab` 仍是公共货币条母版；HudTopBar 内联了一份副本（领地 2 格横排 / 大地图 5 格网格）。
 const COMMON_RESBAR = assetPath('ui/common/ResBar.prefab');
 const COMMON_RESBAR_UUID = (JSON.parse(readFileSync(`${COMMON_RESBAR}.meta`, 'utf8')) as { uuid: string }).uuid;
 
@@ -253,65 +251,76 @@ function cidOf(tsPath: string): string {
     return cid;
 }
 
-test("ArenaRoot.prefab：TopHud 玩家信息绑定完整，经验使用水平填充", () => {
-    const prefab=readPrefab(HUD_PREFAB);
-    const top=prefab.find(o=>o.__type__==='cc.Node' && o._name==='TopHud')!;assert.ok(top);
-    assert.deepEqual(sizeOf(transform(prefab,top)),{width:720,height:130});
-    const renderer=component(prefab,top,'avatarIcon');
+test("HudTopBar.prefab：PlayerCard 玩家信息绑定完整，经验使用水平填充", () => {
+    const prefab=readPrefab(HUD_TOP_BAR);
+    const card=prefab.find(o=>o.__type__==='cc.Node' && o._name==='PlayerCard')!;assert.ok(card);
+    assert.deepEqual(sizeOf(transform(prefab,card)),{width:720,height:122});
+    const renderer=component(prefab,card,'avatarIcon');
     for(const key of ['avatarIcon','nameLabel','levelLabel','expFill','powerLabel']) assert.ok(binding(prefab,renderer,key),key);
     assert.equal('uidLabel' in renderer, false, '当前HUD不显示UID，组件不再保留 uidLabel 绑定');
     assert.equal(hostNode(prefab,binding(prefab,renderer,'avatarIcon'))._name,'AvatarHead');
     assert.equal(binding(prefab,renderer,'expFill')._type,3);
     assert.equal(binding(prefab,renderer,'expFill')._fillType,0);
     for(const node of prefab.filter(o=>o.__type__==='cc.Node' && Array.isArray(o._components))) assert.equal(node._layer,33554432,String(node._name));
+    // 「只统一内部排版、高度不动」：领地 TopHud 顶栏高度维持 720×130
+    const arena=readPrefab(HUD_PREFAB);
+    const top=arena.find(o=>o.__type__==='cc.Node' && o._name==='TopHud')!;
+    assert.ok(top);
+    assert.deepEqual(sizeOf(transform(arena,top)),{width:720,height:130});
 });
 
 test('竞技页和大地图的玩家卡在 prefab 固定头像和经验尺寸，并绑定战力与头像交互', () => {
     const mainResBarId = cidOf('assets/script/app/main/MainResBar.ts');
+    const hudUuid = prefabUuidOf(HUD_TOP_BAR);
     for (const path of [HUD_PREFAB, 'assets/bundles/bigmap/ui/BigMapPage.prefab']) {
-        const prefab = readPrefab(path);
-        const cards = prefab.filter((object) => object.__type__ === mainResBarId);
-        assert.equal(cards.length, 1, path);
-        const [card] = cards;
-        assert.equal('uidLabel' in card, false, `${path} 不绑定已移除的 uidLabel`);
-        const labels = { nameLabel: 'NameLabel', levelLabel: 'LevelLabel', powerLabel: 'PowerLabel' };
-        for (const [prop, nodeName] of Object.entries(labels)) {
-            const label = binding(prefab, card, prop);
-            assert.equal(label.__type__, 'cc.Label', `${path} ${prop}`);
-            assert.equal(hostNode(prefab, label)._name, nodeName, path);
-        }
-        const avatar = binding(prefab, card, 'avatarIcon');
-        const exp = binding(prefab, card, 'expFill');
-        for (const sprite of [avatar, exp]) {
-            assert.equal(sprite.__type__, 'cc.Sprite', path);
-            assert.equal(sprite._sizeMode, 0, path);
-            assert.equal(sprite._isTrimmedMode, false, path);
-            assert.deepEqual(anchorOf(transform(prefab, hostNode(prefab, sprite))),
-                { __type__: 'cc.Vec2', x: 0.5, y: 0.5 }, path);
-        }
-        assert.equal(hostNode(prefab, avatar)._name, 'AvatarHead', path);
-        assert.equal(hostNode(prefab, exp)._name, 'ExpFill', path);
-        assert.deepEqual(sizeOf(transform(prefab, hostNode(prefab, avatar))), { width: 84, height: 85 }, path);
-        assert.deepEqual(sizeOf(transform(prefab, hostNode(prefab, exp))), { width: 189, height: 15 }, path);
-        assert.equal(exp._type, 3, path);
-        assert.equal(exp._fillType, 0, path);
-        const button = compsOf(hostNode(prefab, avatar))
-            .map((ref) => prefab[ref.__id__])
-            .find((item) => item.__type__ === 'cc.Button');
-        assert.ok(button, path);
-        assert.equal(button._transition, 0, path);
-        assert.equal(button._target, null, path);
+        const host = readPrefab(path);
+        assert.equal(host.some((object) => object.__type__ === mainResBarId), false, `${path} 不再内联 MainResBar`);
+        assert.equal(host.some((object) => object.__type__ === 'cc.PrefabInfo' && (object.asset as { __uuid__?: string } | undefined)?.__uuid__ === hudUuid),
+            true, `${path} 必须嵌套 HudTopBar 公共件`);
     }
+    const prefab = readPrefab(HUD_TOP_BAR);
+    const cards = prefab.filter((object) => object.__type__ === mainResBarId);
+    assert.equal(cards.length, 1, HUD_TOP_BAR);
+    const [card] = cards;
+    assert.equal('uidLabel' in card, false, `${HUD_TOP_BAR} 不绑定已移除的 uidLabel`);
+    const labels = { nameLabel: 'NameLabel', levelLabel: 'LevelLabel', powerLabel: 'PowerLabel' };
+    for (const [prop, nodeName] of Object.entries(labels)) {
+        const label = binding(prefab, card, prop);
+        assert.equal(label.__type__, 'cc.Label', prop);
+        assert.equal(hostNode(prefab, label)._name, nodeName);
+    }
+    const avatar = binding(prefab, card, 'avatarIcon');
+    const exp = binding(prefab, card, 'expFill');
+    for (const sprite of [avatar, exp]) {
+        assert.equal(sprite.__type__, 'cc.Sprite');
+        assert.equal(sprite._sizeMode, 0);
+        assert.equal(sprite._isTrimmedMode, false);
+        assert.deepEqual(anchorOf(transform(prefab, hostNode(prefab, sprite))),
+            { __type__: 'cc.Vec2', x: 0.5, y: 0.5 });
+    }
+    assert.equal(hostNode(prefab, avatar)._name, 'AvatarHead');
+    assert.equal(hostNode(prefab, exp)._name, 'ExpFill');
+    assert.deepEqual(sizeOf(transform(prefab, hostNode(prefab, avatar))), { width: 84, height: 85 });
+    assert.deepEqual(sizeOf(transform(prefab, hostNode(prefab, exp))), { width: 189, height: 15 });
+    assert.equal(exp._type, 3);
+    assert.equal(exp._fillType, 0);
+    const button = compsOf(hostNode(prefab, avatar))
+        .map((ref) => prefab[ref.__id__])
+        .find((item) => item.__type__ === 'cc.Button');
+    assert.ok(button);
+    assert.equal(button._transition, 0);
+    assert.equal(button._target, null);
 });
 
-test("ArenaRoot.prefab：战力占位不许是假数字（切回主界面不闪 15.98K）", () => {
+test("HudTopBar.prefab：战力占位不许是假数字（切回主界面不闪 15.98K）", () => {
     // 2026-11-23 用户：「从别的页面切回来，攻击力会闪一下，从 15.98K 闪成玩家真实的攻击力」。
     // 根因不在计算，在 **prefab 占位**：这一格写死过 `15.98K`，而战力是异步算的
     // （卡表 + 成长表 + 等级表），页面重建的第一帧只能显示这个占位 ⇒ 真值一到就跳。
     // 修法两条：① 占位改成中性 `—`；② `MainResBar` 首帧铺 repository 缓存的上次真值。
-    const prefab = readPrefab(HUD_PREFAB);
-    const top = prefab.find(o => o.__type__ === 'cc.Node' && o._name === 'TopHud')!;
-    const renderer = component(prefab, top, 'powerLabel');
+    const prefab = readPrefab(HUD_TOP_BAR);
+    const card = prefab.find(o => o.__type__ === 'cc.Node' && o._name === 'PlayerCard')!;
+    assert.ok(card);
+    const renderer = component(prefab, card, 'powerLabel');
     const labelNode = hostNode(prefab, binding(prefab, renderer, 'powerLabel'));
     const label = labelNode._components
         .map((ref: { __id__: number }) => prefab[ref.__id__])
@@ -330,17 +339,19 @@ test("ArenaRoot.prefab：战力占位不许是假数字（切回主界面不闪 
         '没有缓存时不许把战力写成 `--`（看着像负号），要留 prefab 的中性占位');
 });
 
-test("ArenaRoot.prefab：货币条复用公共实例，按目标fileId还原两格覆写", () => {
-    const {host,objects}=currentHudBar();
-    const root=objects[(objects[0].data as ObjRef).__id__];
-    assert.equal(root._name,'ResBar');
-    assert.deepEqual(root._lpos,{__type__:'cc.Vec3',x:188,y:45,z:0});
-    assert.deepEqual(sizeOf(transform(objects,root)),{width:300,height:52});
-    const bar=objects.find(o=>o.resKeys!==undefined)!;
-    assert.equal(bar.resKeys,'gold,end');
-    assert.equal(objects.filter(o=>o.__type__==='cc.Node' && /^Res\d$/.test(String(o._name)) && o._active).length,2);
-    assert.equal(host.some(o=>o.__type__===cidOf('assets/script/app/common/ResBar.ts')),false);
-    assert.equal(host.some(o=>o.__type__===cidOf('assets/script/app/main/MainResBarSlot.ts')),false);
+test("HudTopBar.prefab：内联公共货币条（母体 5 槽），领地实例为 2 格横排（银币 + 体力）", () => {
+    const { host, resBar } = currentHudBar();
+    assert.equal(resBar._name, 'ResBar');
+    assert.deepEqual(posOf(resBar), { __type__: 'cc.Vec3', x: 188, y: 45, z: 0 });
+    assert.deepEqual(sizeOf(transform(host, resBar)), { width: 300, height: 52 });
+    const bar = component(host, resBar, 'resKeys');
+    assert.equal(bar.resKeys, 'gold,end');
+    assert.equal(host.filter(o => o.__type__ === 'cc.Node' && /^Res\d$/.test(String(o._name))).length, 5, '母体保留 5 个槽位供大地图实例覆写');
+    assert.equal(host.filter(o => o.__type__ === 'cc.Node' && /^Res\d$/.test(String(o._name)) && o._active).length, 2);
+    // ArenaRoot / BigMapPage 宿主本身不再直接挂 ResBar 组件（都收进 HudTopBar 实例里）
+    const arena = readPrefab(HUD_PREFAB);
+    assert.equal(arena.some(o => o.__type__ === cidOf('assets/script/app/common/ResBar.ts')), false);
+    assert.equal(arena.some(o => o.__type__ === cidOf('assets/script/app/main/MainResBarSlot.ts')), false);
 });
 
 test('公共货币条及五个宿主的图标均按预制体尺寸显示', () => {
@@ -366,8 +377,9 @@ test('公共货币条及五个宿主的图标均按预制体尺寸显示', () =>
 
     const standard = [44, 44, 44] as const;
     verifyIcons(common, standard, COMMON_RESBAR);
+    // HudTopBar 内联了 5 槽副本（领地实例只启用前 2 格），5 格图标都按 44×44 落位
+    verifyIcons(readPrefab(HUD_TOP_BAR), [44, 44, 44, 44, 44], HUD_TOP_BAR);
     const variants = [
-        [HUD_PREFAB, standard],
         ['assets/bundles/main-pages/ui/Store/Store.prefab', [42, 42, 42]],
         ['assets/bundles/main-pages/ui/adventure/AdventurePage.prefab', standard],
         ['assets/bundles/main-pages/ui/card/CardSkill.prefab', standard],
@@ -512,16 +524,19 @@ test("资源栏几何：实际实例覆写同步到两个槽位的背景、图�
     }
 });
 
-test("资源栏几何：两格资源位于屏幕右上范围内", () => {
-    const {host,objects}=currentHudBar();
-    const top=host.find(o=>o._name==='TopHud')!;
-    const root=objects[(objects[0].data as ObjRef).__id__];
-    const size=sizeOf(transform(objects,root));
-    const pos=root._lpos as {x:number;y:number};
-    const parentPos=top._lpos as {x:number;y:number};
-    assert.ok(pos.x-size.width/2>=-360 && pos.x+size.width/2<=360);
-    assert.ok(parentPos.y+pos.y+size.height/2<=640);
-    assert.ok(parentPos.y+pos.y-size.height/2>0);
+test("资源栏几何：两格资源位于屏幕右上范围内（领地 TopHud 高度/竖向位置不动）", () => {
+    const { host, resBar } = currentHudBar();
+    const arena = readPrefab(HUD_PREFAB);
+    const top = arena.find(o => o.__type__ === 'cc.Node' && o._name === 'TopHud')!;
+    assert.ok(top);
+    const hudRoot = host[(host[0].data as ObjRef).__id__];
+    const size = sizeOf(transform(host, resBar));
+    const pos = posOf(resBar);
+    const hudPos = posOf(hudRoot);
+    const parentPos = posOf(top);
+    assert.ok(pos.x + hudPos.x - size.width / 2 >= -360 && pos.x + hudPos.x + size.width / 2 <= 360);
+    assert.ok(parentPos.y + hudPos.y + pos.y + size.height / 2 <= 640);
+    assert.ok(parentPos.y + hudPos.y + pos.y - size.height / 2 > 0);
 });
 
 test('点头像弹个人信息：prefab 的 AvatarHead 挂 cc.Button + 脚本监听节点 CLICK 打开 PlayerInfoPage', () => {
@@ -550,9 +565,9 @@ test('点头像弹个人信息：prefab 的 AvatarHead 挂 cc.Button + 脚本监
     assert.match(src, /PlayerInfoPage\.open\(\)/, '点击回调必须打开 PlayerInfoPage');
 
     // prefab 侧：AvatarHead 必须挂 cc.Button —— 缺了这条，`Button.EventType.CLICK` 永远不派发（静默死按钮）
-    const data = JSON.parse(readFileSync('assets/resources/ui/main/ArenaRoot.prefab', 'utf8')) as any[];
+    const data = JSON.parse(readFileSync(HUD_TOP_BAR, 'utf8')) as any[];
     const head = data.find((o) => o?.__type__ === 'cc.Node' && o._name === 'AvatarHead');
-    assert.ok(head, 'ArenaRoot.prefab 里必须有 AvatarHead 节点');
+    assert.ok(head, 'HudTopBar.prefab 里必须有 AvatarHead 节点');
     const button = (head._components ?? [])
         .map((c: any) => data[c.__id__])
         .find((c: any) => c.__type__ === 'cc.Button');
@@ -596,60 +611,14 @@ function resIconRootForTest(iconName: string): string {
     return RESOURCE_ICON_ART_ROOT;
 }
 
-test('ArenaRoot 的货币条：两格图标跟 resKeys 走（不覆盖 iconOverride），占位图 = 表里的 银币/体力', () => {
-    const prefab = readPrefab(HUD_PREFAB);
-    const common = readPrefab(COMMON_RESBAR);
+test('HudTopBar 的货币条：两格图标跟 resKeys 走（不覆盖 iconOverride），占位图 = 表里的 银币/体力', () => {
+    const prefab = readPrefab(HUD_TOP_BAR);
+    const { resBar } = currentHudBar();
+    const bar = component(prefab, resBar, 'resKeys');
+    const keys = String(bar.resKeys).split(',');
+    assert.deepEqual(keys, ['gold', 'end'], 'HUD 两格 = 银币 + 体力');
 
-    // ── 源 prefab 的 fileId → 节点名（覆盖项的 TargetInfo.localID 落在这一套上）──
-    const prefabInfoOwner = new Map<number, number>();
-    for (let i = 0; i < common.length; i += 1) {
-        const entry = common[i];
-        for (const key of ['_prefab', '__prefab'] as const) {
-            const ref = entry?.[key] as ObjRef | undefined;
-            if (ref && typeof ref.__id__ === 'number') prefabInfoOwner.set(ref.__id__, i);
-        }
-    }
-    const fileIdIndex = new Map<string, number>();
-    for (let i = 0; i < common.length; i += 1) {
-        const fileId = common[i]?.fileId as string | undefined;
-        if (fileId) fileIdIndex.set(fileId, i);
-    }
-    /** localID → 「节点名 · 组件类型」（解析不出返回空串）。 */
-    const ownerOf = (localID: string): string => {
-        const infoIndex = fileIdIndex.get(localID);
-        if (infoIndex === undefined) return '';
-        const ownerIndex = prefabInfoOwner.get(infoIndex);
-        if (ownerIndex === undefined) return '';
-        const owner = common[ownerIndex];
-        if (owner.__type__ === 'cc.Node') return String(owner._name ?? '');
-        const node = owner.node ? common[(owner.node as ObjRef).__id__] : null;
-        return `${String(node?._name ?? '?')} · ${String(owner.__type__)}`;
-    };
-
-    // ── ResBar 实例：覆盖项 = (属性路径, 归属节点名, 值) ──
-    const shell = childrenOf(
-        prefab.find((entry) => entry.__type__ === 'cc.Node' && entry._name === 'ResBarLayer')!,
-    ).map((ref) => prefab[ref.__id__]).find((node) => node._name === undefined)!;
-    const info = prefab[(shell._prefab as ObjRef).__id__];
-    const instance = prefab[(info.instance as ObjRef).__id__];
-    const overrides = ((instance.propertyOverrides ?? []) as ObjRef[]).map((ref) => {
-        const ov = prefab[ref.__id__] as { propertyPath?: string[]; value?: unknown; targetInfo?: ObjRef };
-        const target = prefab[(ov.targetInfo as ObjRef).__id__] as { localID?: string[] };
-        return {
-            path: (ov.propertyPath ?? []).join('.'),
-            owner: ownerOf((target.localID ?? [])[0] ?? ''),
-            value: ov.value,
-        };
-    });
-
-    // ① 不许再覆盖 iconOverride —— 否则「改 resKeys 图标不跟随」会静默复发
-    assert.deepEqual(
-        overrides.filter((one) => one.path === 'iconOverride').map((one) => one.owner),
-        [],
-        '宿主不许覆盖 iconOverride：两格图标必须由 resKeys → roleProperty.icon 决定',
-    );
-
-    // ② 占位图 = 表里那两张（首帧异步加载完成前不会闪成别的资源）
+    // 占位图 = 表里那两张（首帧异步加载完成前不会闪成别的资源）
     const rows = JSON.parse(readFileSync('assets/remoteRef/roleProperty.json', 'utf8')) as {
         resId?: number;
         key?: string;
@@ -660,27 +629,32 @@ test('ArenaRoot 的货币条：两格图标跟 resKeys 走（不覆盖 iconOverr
         assert.ok(row?.icon, `roleProperty 表里 key=${key} 没配 icon`);
         return row!.icon!;
     };
-    // `resKeys` 的两格顺序 = Res0 / Res1 的覆盖项顺序（_spriteFrame 按 slot 依次出现）
-    const keys = String(overrides.find((one) => one.path === 'resKeys')!.value).split(',');
-    assert.deepEqual(keys, ['gold', 'end'], 'HUD 两格 = 银币 + 体力');
-    const iconFrames = overrides
-        .filter((one) => one.path === '_spriteFrame' && one.owner.startsWith('Icon · '))
-        .map((one) => (one.value as { __uuid__?: string })?.__uuid__ ?? '');
-    assert.equal(iconFrames.length, 2, `两格各有一张占位图，实际 ${iconFrames.length} 张`);
-    assert.deepEqual(
-        iconFrames,
-        keys.map((key) => iconSpriteFrameUuid(iconOfKey(key))),
-        '占位图必须与 roleProperty 里 gold/end 配的图标是同一张（否则加载完成前会闪错图）',
-    );
-
-    // ③ 44×44 已收归公共件 ResBar.prefab 母版，ArenaRoot 不再重复覆写 Icon 尺寸或额外挂载第二个 Widget。
-    assert.equal((instance.mountedComponents ?? []).length, 0, 'ArenaRoot 不得在 ResBar 实例上重复挂载第二个 cc.Widget');
-    const resolved = applyInstanceOverrides(common, prefab, instance);
-    for (const slotName of ['Res0', 'Res1']) {
-        const slotNode = resolved.find((entry) => entry.__type__ === 'cc.Node' && entry._name === slotName)!;
-        const iconNode = child(resolved, slotNode, 'Icon');
-        assert.deepEqual(sizeOf(transform(resolved, iconNode)), { width: 44, height: 44 }, `${slotName}/Icon 必须是 44×44`);
+    for (const [index, key] of keys.entries()) {
+        const slotNode = prefab.find((entry) => entry.__type__ === 'cc.Node' && entry._name === `Res${index}`)!;
+        assert.ok(slotNode, `Res${index} 必须存在`);
+        const slot = component(prefab, slotNode, 'iconOverride');
+        assert.equal(slot.iconOverride ?? null, null,
+            `Res${index} 不许覆盖 iconOverride：图标必须由 resKeys → roleProperty.icon 决定`);
+        const iconNode = child(prefab, slotNode, 'Icon');
+        const sprite = component(prefab, iconNode, '_spriteFrame');
+        assert.equal(sprite._spriteFrame.__uuid__, iconSpriteFrameUuid(iconOfKey(key)),
+            `Res${index} 占位图必须与 roleProperty 里 ${key} 配的图标是同一张（否则加载完成前会闪错图）`);
+        assert.deepEqual(sizeOf(transform(prefab, iconNode)), { width: 44, height: 44 }, `Res${index}/Icon 必须是 44×44`);
     }
+    // ③ 内联副本只保留母版那一套 Widget/Layout，不重复挂载
+    const comps = compsOf(resBar).map((ref) => prefab[ref.__id__]);
+    assert.equal(comps.filter((c) => c.__type__ === 'cc.Widget').length, 1, 'ResBar 只能挂一个 cc.Widget');
+    assert.equal(comps.filter((c) => c.__type__ === 'cc.Layout').length, 1, 'ResBar 只能挂一个 cc.Layout');
+    // 领地实例（ArenaRoot）不得再覆写 iconOverride
+    const arena = readPrefab(HUD_PREFAB);
+    const hudUuid = prefabUuidOf(HUD_TOP_BAR);
+    const info = arena.find((o) => o.__type__ === 'cc.PrefabInfo'
+        && (o.asset as { __uuid__?: string } | undefined)?.__uuid__ === hudUuid)!;
+    assert.ok(info, 'ArenaRoot 必须嵌套 HudTopBar');
+    const instance = arena[(info.instance as ObjRef).__id__] as { propertyOverrides?: ObjRef[] };
+    const overridePaths = (instance.propertyOverrides ?? [])
+        .map((ref) => (arena[ref.__id__] as { propertyPath?: string[] }).propertyPath?.[0]);
+    assert.equal(overridePaths.includes('iconOverride'), false, 'ArenaRoot 不许覆盖 iconOverride');
 });
 
 test('ResBar 已彻底移除无调用的单格 Graphics 闪光与 playGainFeedback', () => {
@@ -694,9 +668,8 @@ function stripSourceComments(src: string): string {
 }
 
 function currentHudBar() {
-    const host=readPrefab(HUD_PREFAB); const common=readPrefab(COMMON_RESBAR);
-    const uuid=JSON.parse(readFileSync(COMMON_RESBAR+'.meta','utf8')).uuid;
-    const info=host.find(o=>o.__type__==='cc.PrefabInfo' && (o.asset as any)?.__uuid__===uuid)!;
-    assert.ok(info);
-    return {host,objects:applyInstanceOverrides(common,host,host[(info.instance as ObjRef).__id__])};
+    const host = readPrefab(HUD_TOP_BAR);
+    const root = host[(host[0].data as ObjRef).__id__];
+    const resBar = child(host, root, 'ResBar');
+    return { host, objects: host, root, resBar };
 }

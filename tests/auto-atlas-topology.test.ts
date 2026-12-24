@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pngSize } from '../tools/verify/auto_atlas_capacity.mjs';
+import { atlasReport, pngSize } from '../tools/verify/auto_atlas_capacity.mjs';
 
 const ASSETS = 'assets';
 
@@ -52,6 +52,9 @@ const KNOWN_NON_ATLAS_DIRS: ReadonlySet<string> = new Set([
     'assets/bundles/bigmap/image',
     'assets/bundles/battle/image',
     'assets/bundles/main-pages/image/carddetail_bg',
+    // mail 切图按 tests/mail.test.ts B1/B3 全部显式 packable:false（进图集会改 uv，九宫错位）；
+    // 目录里没有可打包帧，保留空 auto-atlas.pac 会让构建期反复报 No invalid SpriteFrame found in folder。
+    'assets/bundles/main-pages/image/mail',
     'assets/bundles/battle/units/projectiles/全屏特效_水浪',
     'assets/bundles/battle/units/projectiles/急冻瓜_冰山陨落',
     'assets/bundles/battle/units/projectiles/战士通用剑气',
@@ -114,4 +117,32 @@ test('T3 image 与 icons 根目录禁止放图集', () => {
         .filter((dir) => dir.endsWith('/image') || dir.endsWith('/icons'))
         .sort();
     assert.deepEqual(rootLevel, [], '图集应放在 image/ 或 icons/ 的分类目录内');
+});
+
+/**
+ * 2026-12-24：`battle/image/effects/` 原来只有根目录一份 pac，5 套特效 40 帧被打成共享页
+ * （实测 1004×1018 + 96×525 两页，只加载 128×128 的神器暖环也会把整张 1004×1018 页拉进显存），
+ * 改成每个特效目录各自一份 pac，按目录懒加载才真的能按特效隔离显存。
+ * 单页是硬要求：5 份 pac 都是 remove*InBundle:true，分页/装不下会在运行期出现坏帧。
+ */
+const EFFECTS_ROOT = 'assets/bundles/battle/image/effects';
+const EFFECT_ATLAS_DIRS = [
+    'artifact_claim_burst',
+    'artifact_fly_fx',
+    'fx_smoke_wheel',
+    'hex_ground_glow',
+    'hex_pulse_seq',
+].map((name) => `${EFFECTS_ROOT}/${name}`);
+
+test('T4 battle/image/effects 按特效各建独立图集：根目录不放 pac，5 套特效各自 1024² 单页装得下', () => {
+    assert.ok(!atlasDirs.has(EFFECTS_ROOT), 'effects 根不得放 pac：会把 5 套特效重新打进同一张共享页');
+    const dirs = [...atlasDirs].filter((dir) => dir.startsWith(`${EFFECTS_ROOT}/`)).sort();
+    assert.deepEqual(dirs, EFFECT_ATLAS_DIRS.slice().sort(),
+        'effects 下应且只应在 5 个特效目录各放一份 auto-atlas.pac（新增特效目录同步补 pac 与这份清单）');
+    for (const dir of EFFECT_ATLAS_DIRS) {
+        const report = atlasReport(`${dir}/auto-atlas.pac.meta`);
+        assert.ok(report.files > 0, `${dir} 没扫到可打包帧 ⇒ 路径或 meta 失效`);
+        assert.equal(report.ok, true,
+            `${dir} 独立图集须 1024² 单页装得下（分页即运行期坏帧）：${report.reasons.join('；')}`);
+    }
 });

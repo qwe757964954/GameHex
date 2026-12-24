@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 import { bigMapPrefabFixture } from './helpers/bigmap-prefab-fixture';
+import { loadTsModule } from './helpers/cc-sandbox';
 import * as geometry from '../assets/script/app/bigmap/view/BigMapBasePresentation';
 import * as presentationText from '../assets/script/app/bigmap/view/BigMapPresentationText';
 import { bigMapFootprintHexIds } from '../assets/script/app/bigmap/model/BigMapBase';
@@ -46,7 +47,15 @@ class Transform {
     }
 }
 class Sprite { static SizeMode = { RAW: 1, CUSTOM: 0 }; static Type = { SLICED: 1 }; node!: MockNode; spriteFrame: unknown = null; }
-class Graphics { node!: MockNode; enabled = true; strokes = 0; clears = 0; clear() { this.clears++; this.strokes = 0; } fill() {} stroke() { this.strokes++; } rect() {} ellipse() {} moveTo() {} lineTo() {} close() {} }
+class Graphics {
+    node!: MockNode; enabled = true; strokes = 0; clears = 0;
+    strokeColor: unknown = null; lineWidth = 0;
+    strokeCalls: Array<{ color: unknown; lineWidth: number }> = [];
+    clear() { this.clears++; this.strokes = 0; this.strokeCalls = []; }
+    fill() {}
+    stroke() { this.strokes++; this.strokeCalls.push({ color: this.strokeColor, lineWidth: this.lineWidth }); }
+    rect() {} ellipse() {} moveTo() {} lineTo() {} close() {}
+}
 class Label { static HorizontalAlign = { CENTER: 0 }; static Overflow = { SHRINK: 0 }; node!: MockNode; }
 class Mask { static Type = { GRAPHICS_RECT: 0 }; node!: MockNode; }
 class Color { static WHITE = {}; constructor(..._args: number[]) {} }
@@ -56,7 +65,14 @@ const createNode = (name: string, parent: MockNode, w = 0, h = 0) => {
 interface IView {
     node: MockNode;
     content: MockNode;
-    slots: Map<number, { root: MockNode; icon: Sprite; resource: Sprite; selection: Graphics; name: Label }>;
+    plotViews: Map<number, {
+        node: MockNode;
+        icon: Sprite;
+        resource: Sprite;
+        glow: Sprite;
+        nameLabel: Label;
+        selection: Graphics;
+    }>;
     layout: geometry.IBigMapBaseLayout;
     camera: geometry.IBigMapBaseCamera;
     onTap: (id: number) => void;
@@ -75,9 +91,38 @@ function harness(options: {
     buildingConfigs?: ReadonlyMap<number, { canMove: boolean; visualScale?: number }>;
     moveableHexIds?: readonly number[];
 } = {}) {
-    class Plot {}
     let instantiate: (template: object) => object;
     const exports: { BigMapBaseView?: new () => IView } = {};
+    const skinColors = {
+        text: {}, muted: {}, gold: {}, dark: {}, cyan: {},
+        placeOk: {}, placeGlowOuter: {}, placeGlowInner: {}, placeBad: {},
+        glowFill: {}, ringUnder: {}, ringDone: {}, ringUrgent: {},
+        plotArea: {}, plotFootprint: {}, plotLocked: {}, placeLocked: {},
+    };
+    const skin = {
+        BIGMAP_SKIN_COLORS: skinColors,
+        requireBigMapTransform: (n: MockNode) => n.getComponent(Transform),
+        createBigMapSprite: (name: string, parent: MockNode) => createNode(name, parent, 80, 80).addComponent(Sprite),
+        fitBigMapSprite: (s: Sprite, frame: unknown, width: number, x: number, y: number) => {
+            s.spriteFrame = frame; s.node.active = !!frame; s.node.setPosition(x, y);
+            s.node.getComponent(Transform)!.setContentSize(width, width);
+        },
+    };
+    const presentationStub = {
+        ...presentationText,
+        BIGMAP_PRESENTATION_TEXT: { ...presentationText.BIGMAP_PRESENTATION_TEXT, emptyPlot: '空地' },
+    };
+    const plotModule = loadTsModule<{ BigMapBasePlot: new () => object }>(
+        'assets/script/app/bigmap/view/BigMapBasePlot.ts',
+        { modules: {
+            cc: { _decorator: { ccclass: () => (c: unknown) => c, property: () => () => {} },
+                Component: class {}, Label, Sprite, UITransform: Transform },
+            '/BigMapSkin': skin,
+            '/BigMapPresentationText': presentationStub,
+        } },
+    );
+    assert.deepEqual(plotModule.unresolved, []);
+    const Plot = plotModule.exports.BigMapBasePlot;
     const code = ts.transpileModule(readFileSync('assets/script/app/bigmap/view/BigMapBaseView.ts', 'utf8'), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
     }).outputText;
@@ -91,31 +136,10 @@ function harness(options: {
         if (id.endsWith('/model/BigMapBase')) return { bigMapFootprintHexIds };
         if (id.endsWith('/BigMapViewState')) return { bigMapPlotFootprintHexIds };
         if (id.endsWith('/BigMapBasePresentation')) return geometry;
-        if (id.endsWith('/BigMapSkin')) return {
-            // 选中双环 / 底光 / 进度环用到的色值都要给，否则 `strokeColor` 被赋成 undefined，
-            // 断言虽然只看 strokes 次数，但假绿会掩盖"忘了补色"的真实问题。
-            BIGMAP_SKIN_COLORS: {
-                text: {}, muted: {}, gold: {}, dark: {}, cyan: {},
-                selectOuter: {}, selectInner: {}, placeOk: {}, placeBad: {},
-                glowFill: {}, ringUnder: {}, ringDone: {}, ringUrgent: {},
-                plotArea: {}, plotFootprint: {}, plotLocked: {}, placeLocked: {},
-            },
-            requireBigMapTransform: (n: MockNode) => n.getComponent(Transform),
-            createBigMapSprite: (name: string, parent: MockNode) => createNode(name, parent, 80, 80).addComponent(Sprite),
-            fitBigMapSprite: (s: Sprite, frame: unknown, width: number, x: number, y: number) => {
-                s.spriteFrame = frame; s.node.active = !!frame; s.node.setPosition(x, y);
-                s.node.getComponent(Transform)!.setContentSize(width, width);
-            },
-        };
+        if (id.endsWith('/BigMapSkin')) return skin;
         if (id.endsWith('/BigMapTheme')) return { BIGMAP_COLORS: {}, createUiNode: createNode,
             createLabel: (p: MockNode) => createNode('Label', p).addComponent(Label) };
-        if (id.endsWith('/BigMapPresentationText')) return {
-            // 用真实纯函数：`bigMapHexCorners` / `buildBigMapProgressPolyline` / `formatBigMapDuration`
-            // 都是零引擎依赖的几何与格式化，直接引用比在 mock 里再抄一份可靠
-            // （抄一份的话，改了真实实现测试仍然绿）。
-            ...presentationText,
-            BIGMAP_PRESENTATION_TEXT: { ...presentationText.BIGMAP_PRESENTATION_TEXT, emptyPlot: '空地' },
-        };
+        if (id.endsWith('/BigMapPresentationText')) return presentationStub;
         return {};
     } });
     const view = new exports.BigMapBaseView!();
@@ -147,7 +171,7 @@ function harness(options: {
             buildingConfigs: options.buildingConfigs ?? new Map(),
             moveableHexIds: options.moveableHexIds ?? [], ...fields }));
     };
-    return { view, cells, render, taps, harvests, moveBegins };
+    return { view, cells, render, taps, harvests, moveBegins, skinColors };
 }
 const touch = (x: number, y: number, count = 1) => ({ getUILocation: () => new Vec(x, y),
     getAllTouches: () => Array.from({ length: count }, (_, i) => ({ getUILocation: () => new Vec(x + i * 100, y) })) });
@@ -157,14 +181,14 @@ test('400格基地使用同一背景内容层，空格平时隐藏，屏外建�
     assert.ok(view.content.children.some((n) => n.name === 'BaseGround'));
     const hasFoundation = (n: MockNode): boolean => n.name === 'Foundation' || n.children.some(hasFoundation);
     assert.equal(hasFoundation(view.node), false);
-    assert.equal(view.slots.get(210)!.root.active, true);
-    assert.equal(view.slots.get(0)!.root.active, false);
-    assert.equal(view.slots.get(209)!.name.node.active, false);
+    assert.equal(view.plotViews.get(210)!.node.active, true);
+    assert.equal(view.plotViews.get(0)!.node.active, false);
+    assert.equal(view.plotViews.get(209)!.nameLabel.node.active, false);
 });
 
 test('平时整片格子隐藏：只有建造 / 搬移态才点亮可放置区域，退出后恢复干净场景', () => {
     const { view, render } = harness();
-    const empty = view.slots.get(209)!;
+    const empty = view.plotViews.get(209)!;
     const selectionLayerOf = () => (view as unknown as {
         selectionLayer: Graphics | null;
     }).selectionLayer;
@@ -174,7 +198,7 @@ test('平时整片格子隐藏：只有建造 / 搬移态才点亮可放置区�
     // 平时：单层共享选区关闭、不描边、不挂名字牌、地皮整片隐藏（2026-12-08 用户口径）。
     assert.equal(selectionLayerOf()?.strokes ?? 0, 0);
     assert.equal(selectionLayerOf()?.enabled ?? false, false);
-    assert.equal(empty.name.node.active, false);
+    assert.equal(empty.nameLabel.node.active, false);
     assert.equal(terrainOf(209).node.active, false);
     render({ ui: { pendingBuildingId: 2 } });
     assert.equal(selectionLayerOf()?.enabled, true, '建造态开启单层共享选区');
@@ -184,7 +208,7 @@ test('平时整片格子隐藏：只有建造 / 搬移态才点亮可放置区�
     assert.equal(selectionLayerOf()?.clears, clears, '相同选择签名不得清空共享绘制层');
     assert.equal(selectionLayerOf()?.strokes, 399);
     assert.equal(terrainOf(209).node.active, true, '建造态点亮可放置区域');
-    assert.equal(empty.name.node.active, false, '空地不再挂「空地」名字牌');
+    assert.equal(empty.nameLabel.node.active, false, '空地不再挂「空地」名字牌');
     render({ ui: { pendingBuildingId: 0 } });
     assert.equal(selectionLayerOf()?.strokes ?? 0, 0);
     assert.equal(selectionLayerOf()?.enabled ?? false, false);
@@ -197,7 +221,7 @@ test('平时整片格子隐藏：只有建造 / 搬移态才点亮可放置区�
     assert.equal(selectionLayerOf()?.strokes ?? 0, 0);
     assert.equal(selectionLayerOf()?.enabled ?? false, false);
     assert.equal(terrainOf(209).node.active, false);
-    assert.equal(empty.name.node.active, false);
+    assert.equal(empty.nameLabel.node.active, false);
 });
 
 test('可放置区与 ghost 足迹分成两档颜色：一块浅、一块浅绿，退出建造整片收回', () => {
@@ -250,12 +274,83 @@ test('建造态铺满整片建造区：未解锁格暗色可见，确认按钮�
     assert.ok(point.y < view.camera.y + hex.y * view.camera.zoom, '按钮落在落点下方');
 });
 
+test('建造态可放六边形为绿色填充，内外两侧 1~2px 淡绿发光', () => {
+    const { view, render, cells, skinColors } = harness({
+        buildingConfigs: new Map([[2, { occupyHex: 3, canMove: true }]]),
+    });
+    const lockedIds = [0, 1, 2, 3, 4];
+    const emptyIds = cells.filter((cell) => cell.slot === 'empty').map((cell) => cell.hexId);
+    const unlockedPlotHexIds = emptyIds.filter((id) => !lockedIds.includes(id));
+    const placeable = unlockedPlotHexIds.filter((id) => id !== 209);
+    const layer = (view as unknown as { selectionLayer: Graphics }).selectionLayer;
+    const terrain = (hexId: number) => (view as unknown as {
+        terrainByHex: Map<number, { node: { active: boolean }; color: unknown }>;
+    }).terrainByHex.get(hexId)!;
+    render({ ui: { pendingBuildingId: 2, aimPlotHexId: 210 },
+        placeableHexIds: placeable, unlockedPlotHexIds, plotRows: 20, plotCols: 20 });
+
+    // 填充：可放区与足迹两档绿，未解锁格仍暗色。
+    assert.equal(terrain(209).color, skinColors.plotArea, '可放区六边形绿填充');
+    assert.equal(terrain(0).color, skinColors.plotLocked, '未解锁格保持暗色');
+    const footprint = bigMapFootprintHexIds(20, 20, 3, 210);
+    assert.equal(terrain(footprint[0]).color, skinColors.plotFootprint, '足迹格更实的绿填充');
+
+    // 描边：每个 placeOk 格三层（外 2px 淡绿发光 / 主边 2px 绿 / 内 1.5px 淡绿发光），其余单条。
+    assert.equal(layer.strokes, placeable.length * 3 + (emptyIds.length - placeable.length));
+
+    const outerIndexes: number[] = [];
+    layer.strokeCalls.forEach((call, index) => {
+        if (call.color === skinColors.placeGlowOuter) outerIndexes.push(index);
+    });
+    assert.equal(outerIndexes.length, placeable.length, '每个可放格都有外侧发光');
+    for (const index of outerIndexes) {
+        const group = layer.strokeCalls.slice(index, index + 3);
+        assert.deepEqual(group.map((call) => call.color),
+            [skinColors.placeGlowOuter, skinColors.placeOk, skinColors.placeGlowInner],
+            '外发光 → 绿主边 → 内发光');
+        assert.deepEqual(group.map((call) => call.lineWidth), [2, 2, 1.5],
+            '内外发光 1~2px，主边 2px');
+    }
+    const bad = layer.strokeCalls.filter((call) => call.color === skinColors.placeBad);
+    assert.equal(bad.length, 1, '不可放格仍单条红边');
+    const locked = layer.strokeCalls.filter((call) => call.color === skinColors.placeLocked);
+    assert.equal(locked.length, lockedIds.length, '未解锁格仍单条灰边');
+});
+
+test('普通点击选中空地：绿色六边形填充 + 内外 1~2px 淡绿发光，不再画黑边', () => {
+    const { view, render, skinColors } = harness();
+    const layer = (view as unknown as { selectionLayer: Graphics }).selectionLayer;
+    const terrain = (hexId: number) => (view as unknown as {
+        terrainByHex: Map<number, { node: { active: boolean }; color: unknown }>;
+    }).terrainByHex.get(hexId)!;
+    const glow = (view.plotViews.get(209) as unknown as {
+        glow: { node: { active: boolean }; color: unknown };
+    }).glow;
+
+    render({ ui: { selectedPlotHexId: 209, pendingBuildingId: 0 } });
+    assert.equal(terrain(209).node.active, true, '选中格点亮绿色六边形地皮');
+    assert.equal(terrain(209).color, skinColors.plotFootprint, '选中格为统一绿填充');
+    assert.equal(terrain(208).node.active, false, '未选中格仍隐藏，不铺满屏幕');
+    assert.equal(layer.strokes, 3, '选中格只画三层绿边');
+    assert.deepEqual(layer.strokeCalls.map((call) => call.color),
+        [skinColors.placeGlowOuter, skinColors.placeOk, skinColors.placeGlowInner],
+        '外淡绿发光 → 绿主边 → 内淡绿发光，无黑色双环');
+    assert.deepEqual(layer.strokeCalls.map((call) => call.lineWidth), [2, 2, 1.5]);
+    assert.equal(glow.node.active, true);
+    assert.equal(glow.color, skinColors.glowFill, '底光改为绿色');
+
+    render({ ui: { selectedPlotHexId: -1, pendingBuildingId: 0 } });
+    assert.equal(terrain(209).node.active, false, '取消选中后收回地皮');
+    assert.equal(layer.strokes, 0);
+    assert.equal(layer.enabled, false);
+});
+
 test('建筑视觉缩放 visualScale 只放大图标绘制，不改占格数', () => {
     // 主城配 visualScale=1.5，图标应比 1.0 时更大；占格足迹（footprint）不受影响。
     const normal = harness({ buildingConfigs: new Map([[1, { canMove: true, visualScale: 1 }]]) });
     const scaled = harness({ buildingConfigs: new Map([[1, { canMove: true, visualScale: 1.5 }]]) });
     const iconSize = (view: IView) => {
-        const icon = view.slots.get(210)!.icon.node;
+        const icon = view.plotViews.get(210)!.icon.node;
         return icon.getComponent(Transform)!;
     };
     normal.view.focusOn(210);
@@ -273,7 +368,7 @@ test('缩放后点击资源图标仍能收取，拖动到图标松手不误收�
     const { view, harvests, taps } = harness();
     view.zoomBy(1.2);
     view.focusOn(210);
-    const icon = view.slots.get(210)!.resource.node;
+    const icon = view.plotViews.get(210)!.resource.node;
     const point = view.layout.points.get(210)!;
     const x = (point.x + icon.position.x) * view.camera.zoom + view.camera.x;
     const y = (point.y + icon.position.y) * view.camera.zoom + view.camera.y;
@@ -307,7 +402,7 @@ test('销毁时不访问已销毁的 viewport，清空展示数据与槽位', ()
     (viewport as unknown as { destroyed: boolean }).destroyed = true;
     assert.doesNotThrow(() => (view as unknown as { onDestroy(): void }).onDestroy());
     assert.equal(node.targetOffCount, 0);
-    assert.equal(view.slots.size, 0);
+    assert.equal(view.plotViews.size, 0);
     const state = view as unknown as { data: unknown; art: unknown };
     assert.equal(state.data, null);
     assert.equal(state.art, null);
@@ -327,7 +422,7 @@ test('重复构建与禁用再启用不重复绑定或移除 viewport 监听', (
 
 // 长按手势专用：取某格建筑 icon 的屏幕坐标（含相机 zoom / 偏移）。
 const iconScreenOf = (view: IView, hexId: number) => {
-    const iconNode = view.slots.get(hexId)!.icon.node;
+    const iconNode = view.plotViews.get(hexId)!.icon.node;
     const point = view.layout.points.get(hexId)!;
     return {
         x: (point.x + iconNode.position.x) * view.camera.zoom + view.camera.x,

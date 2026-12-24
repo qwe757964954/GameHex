@@ -498,6 +498,38 @@ test('HUD 按区域刷新：顶部计时与金币、逐席位地块数与兵力'
     assert.equal(hud.rowCalls[1].unitText, '2/100', '★兵力四行都显示（不再只第 1 行）');
 });
 
+test('塔防局玩家列表只保留本人行：其他 NPC 席位的头像与名字不展示，切回普通对局恢复', () => {
+    const { hud, model } = createHud();
+    hud.setDefenceMode(true);
+    hud.initialize();
+    const profiles = new Map([
+        ['player', { name: '我方玩家', headKey: '' }],
+        ['enemy', { name: '敌方NPC', headKey: '' }],
+    ]) as any;
+    hud.setSeatProfiles(profiles);
+    assert.equal(hud.playerList.totalCount, 1, '塔防选点阶段也只刷本人一行');
+    assert.equal(hud.rowCalls[0].owner, 'player');
+    assert.equal(hud.rowCalls[0].name, '我方玩家');
+    hud.rowCalls.length = 0;
+    hud.render({ ...model, defenceWaveProgress: { spawnedWaves: 1 } } as any);
+    assert.equal(hud.playerList.totalCount, 1, '塔防战斗中 NPC 行不展示');
+    assert.deepEqual(hud.rowCalls.map((row: { owner: string }) => row.owner), ['player']);
+    assert.equal(hud.rowCalls[0].name, '我方玩家');
+    assert.equal(hud.rowCalls[0].unitText, '1/100', '本人行的兵力仍按原席位数据');
+
+    // 切回普通匹配局：两行整组恢复（虚拟列表复用不能残留塔防过滤）。
+    const normal = createHud();
+    normal.hud.initialize();
+    normal.hud.setSeatProfiles(new Map([
+        ['player', { name: '蓝方', headKey: '' }],
+        ['enemy', { name: '红方', headKey: '' }],
+    ]) as any);
+    assert.equal(normal.hud.playerList.totalCount, 2);
+    normal.hud.rowCalls.length = 0;
+    normal.hud.render(normal.model);
+    assert.deepEqual(normal.hud.rowCalls.map((row: { owner: string }) => row.owner), ['player', 'enemy']);
+});
+
 test('神器按钮可释放时画一圈 3px 边缘光并呼吸；不可释放即熄、再亮从最暗起表', () => {
     const { hud, model, hudModule } = createHud();
     const {

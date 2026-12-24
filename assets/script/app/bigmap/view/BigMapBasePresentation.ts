@@ -54,6 +54,13 @@ export function buildBigMapBaseLayout(
     };
 }
 
+export interface IBigMapPlotFootprintBox {
+    readonly centerX: number;
+    readonly centerY: number;
+    readonly width: number;
+    readonly height: number;
+}
+
 export interface IBigMapBaseCamera {
     readonly zoom: number;
     readonly x: number;

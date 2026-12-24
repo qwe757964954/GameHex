@@ -1,5 +1,5 @@
 import { _decorator, Button, Color, Component, instantiate, Label, Layers, Node, Prefab, Sprite, SpriteFrame, UITransform, Widget, view } from 'cc';
-import type { GuideIntroSkipLayout } from '../model/GuideIntroVideoConfig';
+import type { GuideIntroSkipLayout } from '../../../core/guide/GuideIntroVideo';
 
 const { ccclass, property } = _decorator;
 
@@ -101,7 +101,7 @@ export class GuideIntroVideoView extends Component {
             this.skipButtonLabel.lineHeight = options.layout.height;
             this.skipButtonLabel.horizontalAlign = Label.HorizontalAlign.CENTER;
             this.skipButtonLabel.verticalAlign = Label.VerticalAlign.CENTER;
-            this.skipButtonLabel.color = new Color(255, 255, 255, 255);
+            this.skipButtonLabel.color = Color.WHITE;
         }
         skip.on(Button.EventType.CLICK, this.onSkipClick, this);
         skip.on(Node.EventType.TOUCH_START, this.onSkipTouchStart, this);

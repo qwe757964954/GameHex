@@ -379,10 +379,12 @@ test('C4 MT_ART_TILED 为空（本模块一张平铺图都没有）', () => {
     assert.equal(MT_ART_TILED.size, 0);
 });
 
-test('C5 本模块自有图落在 maintask/ 下，公用弹窗皮指 common/ui/panel/', () => {
+test('C5 本模块自有图落在 maintask/ 下，公用皮指 common/ 与 main/hud/（复用既有真源，不拷副本）', () => {
     const wrong: string[] = [];
     for (const [key, rel] of Object.entries(MT_ART_NAMES)) {
-        const ok = rel.startsWith('maintask/') || rel.startsWith('common/');
+        const ok = rel.startsWith('maintask/')
+            || rel.startsWith('common/')
+            || rel.startsWith('main/hud/');
         if (!ok) wrong.push(`${key} → ${rel}`);
     }
     assert.deepEqual(wrong, [], `路径不在允许的目录下：\n  ${wrong.join('\n  ')}`);
@@ -529,7 +531,7 @@ test('D8 「前往」按钮底图必须铺满按钮（loader 的 `fill="scaleFre
 
 test('D9 九宫图必须 `_type = SLICED(1)`、非九宫图必须 `SIMPLE(0)`（错了会拉伸变形/糊）', () => {
     const rects = collectRects(detail);
-    for (const path of ['PopBg/PanelWindow']) {
+    for (const path of ['PopBg/PanelWindow', 'PopBg/RewardFrame', 'PopBg/BtnGo/GoPlate']) {
         const r = rects.get(path);
         assert.ok(r, `${path} 不存在`);
         const sprite = compOf(detail, r!.id, 'cc.Sprite');
@@ -538,7 +540,7 @@ test('D9 九宫图必须 `_type = SLICED(1)`、非九宫图必须 `SIMPLE(0)`（
         assert.equal(sprite._type, 1, `${path} 的 _type 应为 SLICED(1)`);
         assert.equal(sprite._sizeMode, 0, `${path} 的 sizeMode 应为 CUSTOM(0)（其他模式会按原图回写 contentSize）`);
     }
-    for (const path of ['PopBg/TitleRibbon', 'PopBg/RewardFrame', 'PopBg/BtnGo/GoPlate', 'PopBg/CloseBtn']) {
+    for (const path of ['PopBg/TitleRibbon', 'PopBg/CloseBtn']) {
         const r = rects.get(path);
         assert.ok(r, `${path} 不存在`);
         const sprite = compOf(detail, r!.id, 'cc.Sprite');

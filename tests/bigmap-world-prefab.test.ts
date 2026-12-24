@@ -41,7 +41,8 @@ test('世界视图只引用独立模板资产，层级中不含 Templates 或模
     assert.deepEqual(root._children.map((ref) => templates[ref.__id__]._name),
         ['GroundTemplate', 'DecorTemplate', 'MarkerTemplate']);
     const viewRoot = objects[objects[0].data.__id__];
-    assert.deepEqual(viewRoot._children.map((ref) => objects[ref.__id__]._name), ['Viewport', 'Controls']);
+    assert.deepEqual(viewRoot._children.map((ref) => objects[ref.__id__]._name),
+        ['Viewport', 'Controls', 'WorldActionRoot'], '迁城浮层须在根节点最末，压在世界图层之上');
     const view = objects.find((item) => 'viewport' in item);
     assert.ok(view);
     assert.equal((view.templatesPrefab as { __uuid__: string }).__uuid__, meta.uuid);
@@ -120,16 +121,21 @@ test('编辑器预制体绑定视口、地图图层、操作按钮和三种池�
     assert.ok(viewComponent, '预制体必须挂 BigMapWorldView');
     const view = viewComponent as unknown as Record<string, IPrefabRef>;
     for (const field of ['viewport', 'content', 'rootTransform', 'viewportTransform', 'background', 'sand', 'sandTransform',
-        'tileLayer', 'decorLayer', 'terrainLayer', 'markerLayer', 'iconLayer',
+        'tileLayer', 'decorLayer', 'terrainLayer', 'markerLayer', 'selectionLayer', 'iconLayer',
         'zoomInButton', 'zoomOutButton', 'focusButton']) {
         assert.ok(view[field] && objects[view[field].__id__], `未绑定必填引用：${field}`);
     }
     for (const [field, type] of [['rootTransform', 'cc.UITransform'], ['viewportTransform', 'cc.UITransform'],
         ['background', 'cc.Sprite'], ['sand', 'cc.Sprite'], ['sandTransform', 'cc.UITransform'],
-        ['terrainLayer', 'cc.Graphics'], ['markerLayer', 'cc.Graphics'], ['zoomInButton', 'cc.Button'],
+        ['terrainLayer', 'cc.Graphics'], ['markerLayer', 'cc.Graphics'], ['selectionLayer', 'cc.Graphics'],
+        ['zoomInButton', 'cc.Button'],
         ['zoomOutButton', 'cc.Button'], ['focusButton', 'cc.Button']] as const) {
         assert.equal(objects[view[field].__id__].__type__, type, field);
     }
+    const viewportNodes = objects[view.viewport.__id__];
+    assert.deepEqual(viewportNodes._children.map((ref: { __id__: number }) => objects[ref.__id__]._name),
+        ['WastelandBackdrop', 'Sand', 'MapContent', 'SelectionLayer'],
+        '选中格描边层须位于视口最末，压在势力颜色与地图标记之上');
     const viewport = objects[view.viewport.__id__];
     assert.ok(viewport._components.some((ref: { __id__: number }) => objects[ref.__id__].__type__ === 'cc.Mask'));
     const content = objects[view.content.__id__];

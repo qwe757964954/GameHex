@@ -25,16 +25,16 @@ export function leagueTaskBreathScale(elapsed: number): number {
 
 @ccclass('LeagueTaskBox')
 export class LeagueTaskBox extends Component {
-    @property({ type: Sprite, tooltip: '按钮_章节宝箱：宝箱图（zb0 不可领取 / zb1 可领取 / zb2 已领取）' })
+    @property({ type: Sprite, tooltip: 'Box：分级宝箱图（tier*_closed 不可领取/可领取 / tier*_open 已领取），呼吸缩放也挂它' })
     chest: Sprite = null!;
 
-    @property({ type: Label, tooltip: 'lab_value：里程碑数字（3 / 5 / 8）' })
+    @property({ type: Label, tooltip: 'Pill/Value：里程碑数字（3 / 5 / 8）' })
     valueLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'n67：已领取对勾（仅「已领取」页）' })
+    @property({ type: Node, tooltip: 'Check：已领取对勾（仅「已领取」页）' })
     checkMark: Node = null!;
 
-    @property({ type: Node, tooltip: 'com_rd：可领取红点（仅「可领取」页）' })
+    @property({ type: Node, tooltip: 'RedDot：可领取红点（仅「可领取」页）' })
     redDot: Node = null!;
 
     onBoxClick: ((view: ILeagueTaskBoxView) => void) | null = null;

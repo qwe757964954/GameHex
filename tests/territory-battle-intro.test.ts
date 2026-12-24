@@ -915,7 +915,7 @@ test('★★★方向表：四个方向都有意义，节点名不重复，且�
         .filter((target) => target.dir === dir).map((target) => target.name);
     assert.deepEqual(byDir('down').sort(), ['BeginGame', 'BottomHud', 'BottomNav'].sort(), '底部三件一起往下');
     assert.ok(byDir('left').includes('PlayerCard'), '左上玩家卡往左');
-    assert.ok(byDir('right').includes('ResBarLayer'), '右上资源条往右');
+    assert.ok(byDir('right').includes('ResBar'), '右上资源条往右');
     assert.ok(byDir('right').includes('ChestBar'), '右下宝箱栏往右');
     assert.equal(byDir('up').length, 0, '没有"整体往上推"的顶栏（顶栏要拆左右，见注释）');
     // 向量与方向一一对应
@@ -1041,7 +1041,7 @@ test('★★★给 HUD 的 `UIOpacity` 归 prefab：过场只收引用、不查�
 
 test('★★★过场点名的 HUD 在 prefab 上都有 UIOpacity（acquire 不会再补）', () => {
     const nodes: Array<{ name: string; types: string[] }> = [];
-    for (const path of [ARENA_PREFAB, MAIN_ROOT_PREFAB]) {
+    for (const path of [ARENA_PREFAB, MAIN_ROOT_PREFAB, 'assets/resources/ui/common/HudTopBar.prefab']) {
         const objects = JSON.parse(readFileSync(path, 'utf8')) as Array<{
             __type__?: string;
             _name?: string;

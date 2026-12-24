@@ -13,6 +13,7 @@ import { BIGMAP_BATTLE_READY, BigMapUiEvent, BigMapViewEvent, type BigMapIntent 
 import { BATTLE_START_SETTLED } from '../assets/script/app/battle/BattleStartModel';
 import type { IBigMapViewState } from '../assets/script/app/bigmap/application/BigMapViewState';
 import { createMemoryBigMapStorage } from '../assets/script/app/bigmap/application/BigMapSaveKeys';
+import { BigMapOccupantKind, bigMapOccupantOf } from '../assets/script/app/bigmap/model/BigMapWorld';
 import { loadBigMapConfig } from './helpers/bigmap-fixtures';
 
 /** 每个 harness 自己的网络端口；Controller 直连的单例在下面桥过来。 */
@@ -175,7 +176,7 @@ test('点击联机城池同时查询详情与排行榜，不再跳过榜单请�
     } finally { h.dispose(); }
 });
 
-test('驻守玩家入口可翻页，迁城先选格确认且拒绝城外位置与重复提交', async () => {
+test('驻守玩家入口可翻页，迁城选格描绿/置灰且拒绝城外位置与重复提交', async () => {
     const repository = new BigMapCampRepository({ fetchSimple: async () => null, fetchDetail: async () => null,
         fetchRoles: async () => null, requestMove: async () => ({ status: 'unconfirmed' }) });
     const h = create(repository);
@@ -196,16 +197,135 @@ test('驻守玩家入口可翻页，迁城先选格确认且拒绝城外位置�
         assert.deepEqual(moves, []);
         const outside = [...h.model.world.tileById.keys()].find((pos) => !territory.hexIds.includes(pos));
         h.intent({ kind: 'worldTap', hexId: outside });
-        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, -1);
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, outside, '城外格也进选点态，由按钮置灰表达不可迁城');
+        assert.equal(h.controller.snapshot.ui.campMoveTargetValid, false);
+        h.intent({ kind: 'primary' });
+        assert.deepEqual(moves, [], '不可迁城格不提交请求');
         const pos = territory.hexIds[0];
         h.intent({ kind: 'worldTap', hexId: pos });
         assert.equal(h.controller.snapshot.ui.selectedBaseHexId, pos);
+        assert.equal(h.controller.snapshot.ui.campMoveTargetValid, true, '可迁城格描绿');
         h.intent({ kind: 'primary' });
         h.intent({ kind: 'primary' });
         assert.deepEqual(moves, [[territory.id, pos]]);
         finish({ ok: true, message: '' });
         await new Promise((resolve) => setImmediate(resolve));
         assert.equal(h.controller.snapshot.ui.pendingCampMoveId, 0);
+    } finally { h.dispose(); }
+});
+
+test('直接点击大地图空白格即进入迁城选点态，合法格描绿、范围外按钮置灰', () => {
+    const repository = new BigMapCampRepository({ fetchSimple: async () => null, fetchDetail: async () => null,
+        fetchRoles: async () => null, requestMove: async () => ({ status: 'unconfirmed' }) });
+    const h = create(repository);
+    try {
+        const isBlank = (id: number) => {
+            const occupant = bigMapOccupantOf(h.model.world, id, h.model.playerBaseHexId);
+            return occupant.kind === BigMapOccupantKind.Empty
+                || (occupant.kind === BigMapOccupantKind.City
+                    && id !== h.model.world.cities.get(occupant.cityId)?.anchorHexId);
+        };
+        const target = h.model.territoryRegions()
+            .flatMap((region) => region.hexIds.filter(isBlank).map((id) => ({ region, id })))[0];
+        assert.ok(target, '据点迁城范围内应有空白格');
+        const { region: territory, id: pos } = target;
+        h.intent({ kind: 'worldTap', hexId: pos });
+        assert.equal(h.controller.snapshot.ui.pendingCampMoveId, territory.id, '自动取该格所属可迁城据点');
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, pos, '立即出迁城浮层');
+        assert.equal(h.controller.snapshot.ui.campMoveTargetValid, true, '可迁城格描绿');
+        h.intent({ kind: 'clear' });
+        assert.equal(h.controller.snapshot.ui.pendingCampMoveId, 0);
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, -1);
+        const outside = [...h.model.world.tileById.keys()].find((id) => isBlank(id)
+            && h.model.territoryRegions().every((item) => !item.hexIds.includes(id)));
+        h.intent({ kind: 'worldTap', hexId: outside });
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, outside, '范围外空地也选中并弹按钮');
+        assert.equal(h.controller.snapshot.ui.campMoveTargetValid, false, '范围外按钮置灰');
+        h.intent({ kind: 'worldTap', hexId: outside });
+        assert.equal(h.controller.snapshot.ui.pendingCampMoveId, 0, '移除橙色取消按钮后，再点同一格退出选点态');
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, -1);
+    } finally { h.dispose(); }
+});
+
+test('迁城浮层取消意图清除待落点，不提交迁城请求', () => {
+    const repository = new BigMapCampRepository({ fetchSimple: async () => null, fetchDetail: async () => null,
+        fetchRoles: async () => null, requestMove: async () => ({ status: 'unconfirmed' }) });
+    const h = create(repository);
+    const territory = h.model.territoryRegions()[0];
+    const city = h.model.world.cities.get(territory.id);
+    const moves: [number, number][] = [];
+    h.model.requestMoveCamp = (campId, pos) => { moves.push([campId, pos]); return Promise.resolve({ ok: true, message: '' }); };
+    try {
+        h.intent({ kind: 'worldTap', hexId: city.anchorHexId });
+        h.intent({ kind: 'campRoles' });
+        h.intent({ kind: 'primary' });
+        h.intent({ kind: 'worldTap', hexId: territory.hexIds[0] });
+        assert.equal(h.controller.snapshot.ui.pendingCampMoveId, territory.id);
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, territory.hexIds[0]);
+        h.intent({ kind: 'clear' });
+        assert.equal(h.controller.snapshot.ui.pendingCampMoveId, 0);
+        assert.equal(h.controller.snapshot.ui.selectedBaseHexId, -1);
+        assert.deepEqual(moves, []);
+    } finally { h.dispose(); }
+});
+
+test('点击其他玩家基地显示三图标状态，防御信息、进入与关闭走既有意图', () => {
+    const h = create();
+    const npcBase = [...h.model.world.bases].find((site) => !site.isPlayer
+        && bigMapOccupantOf(h.model.world, site.hexId, h.model.playerBaseHexId).kind === BigMapOccupantKind.Base);
+    assert.ok(npcBase, '世界须存在可点击的非玩家基地');
+    try {
+        h.intent({ kind: 'worldTap', hexId: npcBase.hexId });
+        assert.equal(h.controller.snapshot.ui.selectedOtherBaseHexId, npcBase.hexId);
+        assert.equal(h.controller.snapshot.ui.selectedCityId, 0);
+        assert.equal(h.controller.snapshot.ui.otherBaseDefenseVisible, false);
+        h.intent({ kind: 'viewBaseDefense' });
+        assert.equal(h.controller.snapshot.ui.otherBaseDefenseVisible, true);
+        // 关闭防御信息弹窗走 Clear，清除选中并回到三图标之前的干净态。
+        h.intent({ kind: 'clear' });
+        assert.equal(h.controller.snapshot.ui.otherBaseDefenseVisible, false);
+        assert.equal(h.controller.snapshot.ui.selectedOtherBaseHexId, -1);
+
+        h.intent({ kind: 'worldTap', hexId: npcBase.hexId });
+        h.intent({ kind: 'enterOtherBase' });
+        assert.equal(h.controller.snapshot.ui.mode, 'base');
+        assert.equal(h.controller.snapshot.ui.selectedOtherBaseHexId, -1);
+    } finally { h.dispose(); }
+});
+
+test('其他玩家基地攻打意图优先命中该格驻守角色，否则打最近可攻城池', async () => {
+    const roleId = '18446744073709551615';
+    const fighter = { roleId, pos: 0, serverId: '1', roleName: '守军', img: '1', defenseHp: 100 };
+    const repository = new BigMapCampRepository({
+        fetchSimple: async (ids) => ({ infos: ids.map((campId) => ({ campId, opType: 0, occupyRoleId: '', occupyRoleName: '' })) }),
+        fetchDetail: async () => null,
+        requestMove: async () => ({ status: 'unconfirmed' }),
+        fetchRoles: async campId => ({ campId, infos: [fighter] }),
+    });
+    const h = create(repository, '7');
+    const territory = h.model.territoryRegions()[0];
+    const npcBase = [...h.model.world.bases].find((site) => !site.isPlayer
+        && bigMapOccupantOf(h.model.world, site.hexId, h.model.playerBaseHexId).kind === BigMapOccupantKind.Base);
+    assert.ok(npcBase);
+    const playerTargets: string[] = [];
+    const cityTargets: number[] = [];
+    h.model.requestAttackPlayer = (campId, id) => { playerTargets.push(id); return { ok: false, message: '' }; };
+    h.model.requestAttackCity = (campId) => { cityTargets.push(campId); return { ok: false, message: '' }; };
+    try {
+        await repository.refreshSimple([territory.id]);
+        // 无驻守角色时落到最近可攻城池。
+        h.intent({ kind: 'worldTap', hexId: npcBase.hexId });
+        h.intent({ kind: 'attackOtherBase' });
+        assert.deepEqual(playerTargets, []);
+        assert.equal(cityTargets.length, 1);
+        assert.ok(h.model.allCityViews().some((view) => view.cityId === cityTargets[0] && view.canAttack));
+
+        // 目标格有非本人驻守角色时优先按角色发起挑战（保持已选中的其他玩家基地）。
+        fighter.pos = npcBase.hexId;
+        await repository.refreshRoles(territory.id);
+        h.intent({ kind: 'attackOtherBase' });
+        assert.deepEqual(playerTargets, [roleId]);
+        assert.equal(cityTargets.length, 1);
     } finally { h.dispose(); }
 });
 
@@ -869,6 +989,21 @@ test('摆放态点格只吸附落点：不落位，点 ✓ 才真正开工', asy
     } finally { h.dispose(); }
 });
 
+test('摆放提交被拒后退出摆放态，不把玩家卡在落点确认里', async () => {
+    const h = create();
+    try {
+        h.intent({ kind: 'mode', mode: 'base' });
+        h.intent({ kind: 'build', buildingKind: 2 });
+        assert.notEqual(h.controller.snapshot.ui.pendingBuildingId, 0, '先进入摆放态');
+        // 非法落点：提交时会被规则拒绝。
+        h.intent({ kind: 'plotTap', hexId: 999999 });
+        h.intent({ kind: 'placeConfirm' });
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(h.controller.snapshot.ui.pendingBuildingId, 0, '失败后清空待摆放建筑');
+        assert.equal(h.controller.snapshot.ui.aimPlotHexId, -1, '失败后清空落点');
+    } finally { h.dispose(); }
+});
+
 test('联机空基地进基地即进入「放主城」态：只提示一次，切回大地图不打扰', () => {
     const h = create();
     const messages: string[] = [];
@@ -1112,4 +1247,48 @@ test('Controller 将 SLG 仓储结构化结果统一映射为 UI 文案与奖励
         controller.dispose();
         EventMgr.instance.offTarget(owner);
     }
+});
+
+test('未解锁建筑在建造列表里就拦截：点击不进入摆放态、不弹反馈', () => {
+    const h = create();
+    const messages: string[] = [];
+    const owner = {};
+    EventMgr.instance.on(BigMapViewEvent.Command, (event: { command: { kind: string; message?: string } }) => {
+        if (event.command.kind === 'feedback' && event.command.message) messages.push(event.command.message);
+    }, owner);
+    try {
+        h.intent({ kind: 'mode', mode: 'base' });
+        const before = h.controller.snapshot.ui.pendingBuildingId;
+        // 木材田（kind 3）需通关冒险第 7 章解锁，夹具当前第 3 章。
+        h.intent({ kind: 'build', buildingKind: 3 });
+        assert.equal(h.controller.snapshot.ui.pendingBuildingId, before, '未解锁建筑不得进入摆放态');
+        assert.deepEqual(messages, [], '未解锁建筑点击无反馈');
+        // 粮食田（kind 2）第 2 章解锁，仍可正常进入摆放态。
+        h.intent({ kind: 'build', buildingKind: 2 });
+        assert.notEqual(h.controller.snapshot.ui.pendingBuildingId, 0, '已解锁建筑可进入摆放态');
+    } finally { h.dispose(); EventMgr.instance.offTarget(owner); }
+});
+
+
+test('SLG 连续 20 次挂起恢复复用世界模型，暂停轮询且网络订阅数不增长', () => {
+    const h = create();
+    try {
+        const world = h.controller.snapshot.world;
+        for (let index = 0; index < 20; index += 1) {
+            h.controller.suspendForBattle();
+            const count = h.snapshots.length;
+            assert.equal([...h.network.handlers.values()].flat().length, 0);
+            h.tick();
+            h.intent({ kind: 'mode', mode: 'base' });
+            assert.equal(h.snapshots.length, count);
+            h.controller.resumeAfterBattle(0);
+            assert.equal(h.controller.snapshot.world, world);
+            assert.equal(h.controller.snapshot.ui.mode, 'world');
+            assert.equal(h.controller.snapshot.ui.enteringBattle, false);
+            assert.equal([...h.network.handlers.values()].flat().length, 5);
+        }
+        assert.equal(h.stopped(), 20);
+    } finally { h.dispose(); }
+    assert.equal(h.stopped(), 21);
+    assert.equal([...h.network.handlers.values()].flat().length, 0);
 });

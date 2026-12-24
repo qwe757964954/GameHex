@@ -94,6 +94,11 @@ import {
     formatText,
 } from '../assets/script/app/friend/FriendTexts';
 import { assetPath } from './helpers/asset-paths';
+import { ccStub, loadTsModule } from './helpers/cc-sandbox';
+import * as FriendTable from '../assets/script/app/friend/FriendTable';
+import * as FriendTexts from '../assets/script/app/friend/FriendTexts';
+import { FriendRowEvent } from '../assets/script/app/friend/FriendEvents';
+import { NetRequestStatus } from '../assets/script/app/net/RequestGuard';
 
 // ============================================================
 // 夹具
@@ -106,6 +111,7 @@ function row(over: Partial<IFriendRow> = {}): IFriendRow {
         level: 1,
         power: '100',
         avatarId: '',
+        serverId: 0,
         online: false,
         lastOfflineMs: 0,
         todaySend: false,
@@ -293,6 +299,8 @@ test('A12 `normalizeFriendRow`：`Long` 形状归一化成十进制字符串；�
         level: 12,
         power: 98765,
         img: long,
+        serverId: 3,
+        selectServerId: 12,
         online: true,
         lastOfflineTime: 1700000000000,
         todaySend: true,
@@ -303,8 +311,11 @@ test('A12 `normalizeFriendRow`：`Long` 形状归一化成十进制字符串；�
     assert.equal(parsed!.id, '18446744073709551615', 'uint64 超 2^53 也不能丢精度');
     assert.equal(parsed!.power, '98765');
     assert.equal(parsed!.avatarId, '18446744073709551615');
+    assert.equal(parsed!.serverId, 12, '优先取 selectServerId');
     assert.equal(parsed!.level, 12);
     assert.equal(parsed!.online, true);
+    assert.equal(normalizeFriendRow({ friendId: '2', serverId: 5, selectServerId: 0 })!.serverId, 5, 'selectServerId 为 0 时回落 serverId');
+    assert.equal(normalizeFriendRow({ friendId: '3' })!.serverId, 0, '两项均缺省为 0');
 
     // 缺 friendId ⇒ null（认不出身份的行不能进列表，复用时会串行）
     assert.equal(normalizeFriendRow({ name: '甲' }), null);
@@ -694,7 +705,7 @@ test('B1 新切图与复用图齐（少一张就是一个白框，且**不报错
 test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `scale9grid` 的 w/h', () => {
     // name: [目录, rawW, rawH, top, bottom, left, right, packable]
     const EXPECT_SLICED: Readonly<Record<string, readonly [string, number, number, number, number, number, number, boolean]>> = {
-        fd_panel_bg: [ART_DIR, 624, 953, 120, 80, 64, 64, false],
+        bg: [assetPath('image/common/ui/panel'), 101, 126, 73, 49, 48, 49, true],
         fd_list_bg: [ART_DIR, 120, 120, 24, 24, 24, 24, false],
         bg_item_card: [MAIL_DIR, 200, 236, 28, 28, 28, 28, false],
         btn_blue_primary: [MAIL_DIR, 180, 68, 20, 20, 24, 24, false],
@@ -773,9 +784,9 @@ test('B4 `FRIEND_ART` 共享映射 / `friendSpriteType` / `friendTint` 查表入
     }
     assert.equal(friendSpriteType('不存在的图'), 0);
 
-    assert.equal(FRIEND_ART.panelBgRoot, FRIEND_ART_ROOT, '弹窗底框为好友专属素材');
+    assert.equal(FRIEND_ART.panelBgRoot, 'image/common/ui/panel', '弹窗底框统一复用公共面板');
     assert.equal(FRIEND_ART.listBgRoot, FRIEND_ART_ROOT, '列表凹槽为好友专属素材');
-    assert.equal(FRIEND_ART.titleBgRoot, 'image/mail', '标题木牌复用邮件的干净透明木牌');
+    assert.equal(FRIEND_ART.titleBgRoot, 'image/common/ui/panel', '标题木牌统一复用公共标题板');
     assert.equal(FRIEND_ART.rowBgRoot, 'image/mail', '好友卡片复用邮件的描边卡片');
     assert.equal(FRIEND_ART.tabRoot, 'image/chat', '页签、输入框和徽标复用 chat 包');
     assert.equal(FRIEND_ART.frameRoot, FRIEND_ART_ROOT, '好友使用圆形头像框');
@@ -1046,8 +1057,8 @@ const EXPECT: Readonly<Record<string, Readonly<Record<string, Rect>>>> = {
         'Friend/ListBg/ScrollBar': { left: 610.5, top: 483, w: 11, h: 464 },
         'Friend/ListBg/ScrollBar/Track': { left: 610.5, top: 483, w: 11, h: 464 },
         'Friend/ListBg/ScrollBar/Thumb': { left: 612.5, top: 485, w: 7, h: 414 },
-        'Friend/TitleBg': { left: 129.5, top: 119.5, w: 461, h: 119 },
-        'Friend/Title': { left: 210, top: 149, w: 300, h: 56 },
+        'Friend/TitleBg': { left: 150, top: 118, w: 420, h: 122 },
+        'Friend/Title': { left: 210, top: 154, w: 300, h: 54 },
         'Friend/CloseBtn': { left: 612, top: 158, w: 64, h: 64 },
         'Friend/TabBar': { left: 91, top: 267, w: 538, h: 64 },
         'Friend/TabBar/Tab1': { left: 91, top: 267, w: 172, h: 64 },
@@ -1111,8 +1122,8 @@ const EXPECT: Readonly<Record<string, Readonly<Record<string, Rect>>>> = {
     FriendApply: {
         FriendApply: { left: 0, top: 0, w: 720, h: 1280 },
         'FriendApply/PanelBg': { left: 48, top: 210, w: 624, h: 910 },
-        'FriendApply/TitleBg': { left: 140, top: 152.5, w: 440, h: 113 },
-        'FriendApply/Title': { left: 210, top: 183, w: 300, h: 56 },
+        'FriendApply/TitleBg': { left: 150, top: 148, w: 420, h: 122 },
+        'FriendApply/Title': { left: 210, top: 184, w: 300, h: 54 },
         'FriendApply/CloseBtn': { left: 612, top: 198, w: 64, h: 64 },
         'FriendApply/SummaryBar': { left: 89, top: 339, w: 542, h: 94 },
         'FriendApply/SummaryBar/FriendIcon': { left: 115, top: 365, w: 48, h: 42 },
@@ -1169,17 +1180,18 @@ test('C4 ⚠️ 几何：三个 prefab 的每个节点反解回画布像素后�
     assert.deepEqual(failures, [], `节点位置偏离 FGUI 原值：\n${failures.join('\n')}`);
 });
 
-test('C4b 标题文字对齐木牌：字号 44 / 行高 54 / 暖白字 + 深棕描边，标题 300×56', () => {
+test('C4b 标题文字统一巡逻宝箱样式：字号 40 / 行高 50 / 字距 4 / 暖白字 + 2px 深棕描边', () => {
     const { all } = PREFABS.find((item) => item.rootName === 'Friend')!;
     const title = all.find((entry) => entry && entry.__type__ === 'cc.Node' && entry._name === 'Title')!;
     const label = all[((title._components as { __id__: number }[])[1]).__id__];
-    assert.equal(label._fontSize, 44);
-    assert.equal(label._lineHeight, 54);
+    assert.equal(label._fontSize, 40);
+    assert.equal(label._lineHeight, 50);
+    assert.equal(label._spacingX, 4);
     assert.equal(label._isBold, true);
-    assert.deepEqual(label._color, { __type__: 'cc.Color', r: 255, g: 248, b: 232, a: 255 });
+    assert.deepEqual(label._color, { __type__: 'cc.Color', r: 255, g: 250, b: 235, a: 255 });
     assert.equal(label._enableOutline, true);
-    assert.equal(label._outlineWidth, 3);
-    assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 76, g: 43, b: 21, a: 255 });
+    assert.equal(label._outlineWidth, 2);
+    assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 92, g: 45, b: 12, a: 255 });
     // 关闭按钮 2026-12-14 起统一成红色圆 X；好友弹窗按效果图贴在木牌右上角，
     // 位置例外登记在 `tests/close-button-placement.test.ts` 的 KEEP_POSITION。
 });
@@ -1309,15 +1321,12 @@ test('C8 三个页签：x 升序 = 好友列表 / 添加好友 / 黑名单，且
 });
 
 test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所有 Sprite 都该是 1', () => {
-    // 新好友页走 mail/chat 公共九宫格；旧子弹窗（FriendApply / FriendGetEnd）仍用老图，一并登记。
+    // 新好友页走 mail/chat 公共九宫格；FriendApply 仍用老图，FriendGetEnd 已换公共三色按钮，一并登记。
     const SLICED_META: Readonly<Record<string, string>> = {
-        fd_panel_bg: `${ART_DIR}/fd_panel_bg.png.meta`,
+        bg: `${assetPath('image/common/ui/panel')}/bg.png.meta`,
         fd_list_bg: `${ART_DIR}/fd_list_bg.png.meta`,
-        bg_chat_frame: `${CHAT_DIR}/bg_chat_frame.png.meta`,
-        bg_chat_header_wood: `${CHAT_DIR}/bg_chat_header_wood.png.meta`,
         bg_chat_content: `${CHAT_DIR}/bg_chat_content.png.meta`,
         bg_chat_card_plain: `${CHAT_DIR}/bg_chat_card_plain.png.meta`,
-        bg_popup_frame: `${MAIL_DIR}/bg_popup_frame.png.meta`,
         bg_list_content: `${MAIL_DIR}/bg_list_content.png.meta`,
         bg_item_card: `${MAIL_DIR}/bg_item_card.png.meta`,
         btn_blue_primary: `${MAIL_DIR}/btn_blue_primary.png.meta`,
@@ -1333,9 +1342,8 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         tab_selected: `${CHAT_DIR}/tab_selected.png.meta`,
         tab_normal: `${CHAT_DIR}/tab_normal.png.meta`,
         bg_input_field: `${CHAT_DIR}/bg_input_field.png.meta`,
-        cu_panel_window_01_9gong: `${assetPath('image/common')}/ui/panel/cu_panel_window_01_9gong.png.meta`,
-        cu_frame_zhikuang06: `${assetPath('image/common')}/ui/panel/cu_frame_zhikuang06.png.meta`,
-        cu_ty_btn06: `${assetPath('image/common')}/ui/button/cu_ty_btn06.png.meta`,
+        frame_tan: `${assetPath('image/common')}/ui/panel/frame_tan.png.meta`,
+        btn_primary_yellow: `${assetPath('image/common')}/ui/button/btn_primary_yellow.png.meta`,
     };
     const SLICED_UUIDS = new Set<string>();
     for (const [name, metaPath] of Object.entries(SLICED_META)) {
@@ -1651,6 +1659,225 @@ test('D12 判定与文案分层：`FriendTable` 不 import `FriendTexts`（保�
     // FriendTable 只依赖纯时间常量与零 import 的 RequestGuard（不引 UI/文案/美术）
     const imports = [...TABLE_SRC.matchAll(/^import .*? from '(.+?)';/gm)].map((hit) => hit[1]);
     assert.deepEqual(imports, ['../../core/time/TimeMs', '../net/RequestGuard'], `FriendTable 的依赖集变了：${imports.join(', ')}`);
+});
+
+test('D13 点击好友行打开其他玩家信息：主弹窗（列表/添加/黑名单）与两个子弹窗均接入 onItemClickFn', async () => {
+    for (const [label, code, prop] of [
+        ['FriendPage', PAGE_CODE, 'this.rowList.onItemClickFn ='],
+        ['FriendApplyPage', APPLY_PAGE_CODE, 'this.applyList.onItemClickFn ='],
+        ['FriendGetEndPage', GET_END_PAGE_CODE, 'this.rowList.onItemClickFn ='],
+    ] as const) {
+        const initAt = code.indexOf('onInit(');
+        const openAt = code.indexOf('onOpen(');
+        const bindAt = code.indexOf(prop);
+        assert.equal(code.split(prop).length - 1, 1, `${label}: onItemClickFn 必须恰好绑定 1 次`);
+        assert.ok(bindAt > initAt && bindAt < openAt, `${label}: onItemClickFn 必须在 onInit 中绑定`);
+    }
+
+    const opened: Array<{ userData?: { roleId: string; serverId: number } }> = [];
+    const PlayerInfoOtherPage = {
+        open: async (params: { userData?: { roleId: string; serverId: number } }) => {
+            opened.push(params);
+            return null;
+        },
+    };
+    const fakeEventMgr = { on() {}, offTarget() {}, emit() {} };
+    const cc = ccStub({
+        Button: class { static EventType = { CLICK: 'click' }; },
+        EditBox: class {},
+        Label: class {},
+        Node: class { static EventType = { TRANSFORM_CHANGED: 't', SIZE_CHANGED: 's' }; },
+        Sprite: class {},
+        SpriteFrame: class {},
+        UITransform: class {},
+    });
+    class FakePopupBase {
+        isPopupOpen = true;
+        node = { isValid: true, getChildByName: () => null };
+        closeByButton() {}
+    }
+    const baseModules = {
+        cc,
+        '/EventMgr': { EventMgr: { instance: fakeEventMgr } },
+        '/FW': { FW: { showTip() {} } },
+        '/PopupBase': { PopupBase: FakePopupBase },
+        '/VScrollView': { VirtualScrollView: class {} },
+        '/CardLineupIcons': { loadArt: async () => null },
+        '/ChatPage': { ChatPage: { open: async () => null } },
+        '/ChatTable': { ChatChannel: { Private: 3 } },
+        '/PlayerInfoOtherPage': { PlayerInfoOtherPage },
+        '/RedDot': { RedDot: class {} },
+        '/RedDotState': { RED_DOT_TYPE_NUMBER: 1 },
+        '/PanelHeader': { PanelHeader: class {} },
+        '/FriendArt': { FRIEND_ART },
+        '/FriendRepository': { friendRepository: {} },
+        '/FriendApplyPage': { FriendApplyPage: { open: async () => null } },
+        '/FriendGetEndPage': { FriendGetEndPage: { open: async () => null } },
+        '/FriendEvents': { FriendRowEvent },
+        '/FriendRow': { FriendRow: class {} },
+        '/FriendApplyRow': { FriendApplyRow: class {} },
+        '/FriendGetEndRow': { FriendGetEndRow: class {} },
+        '/FriendTabButton': { FriendTabButton: class {} },
+        '/FriendTable': FriendTable,
+        '/FriendTexts': FriendTexts,
+        '/RequestGuard': { NetRequestStatus },
+    };
+
+    const makeNode = () => ({
+        active: true,
+        position: { x: 0, y: 0, z: 0 },
+        on() {},
+        off() {},
+        setPosition() {},
+        getComponent: () => ({ height: 400, setContentSize() {} }),
+        getChildByName: () => null,
+        getComponentsInChildren: () => [],
+    });
+    const makeLabel = () => ({ string: '', node: makeNode() });
+    const makeSprite = () => ({ node: makeNode() });
+
+    // 1. FriendPage：好友列表 / 黑名单 / 删除模式
+    const friendMod = loadTsModule<{ FriendPage: new () => any }>(`${FRIEND_DIR}/FriendPage.ts`, { modules: baseModules });
+    assert.deepEqual(friendMod.unresolved, []);
+    const page = new friendMod.exports.FriendPage();
+    page.header = { bindClose() {} };
+    page.rowList = { spacing: 0, content: null, node: makeNode(), refreshViewportSize() {}, refreshList() {}, scrollToTop() {} };
+    page.listBackground = makeSprite();
+    page.scrollBar = makeNode();
+    page.scrollTrack = makeSprite();
+    page.scrollThumb = makeSprite();
+    page.batchRemoveButton = makeNode();
+    page.batchRemoveLabel = makeLabel();
+    page.sendOneKeyButton = makeNode();
+    page.sendOneKeyLabel = makeLabel();
+    page.getEndButton = makeNode();
+    page.getEndLabel = makeLabel();
+    page.removeOneKeyButton = makeNode();
+    page.removeOneKeyLabel = makeLabel();
+    page.refreshButton = makeNode();
+    page.refreshLabel = makeLabel();
+    page.applyListButton = makeNode();
+    page.applyListLabel = makeLabel();
+    page.searchButton = makeNode();
+    page.searchField = makeNode();
+    page.searchInput = { string: '' };
+    page.tabBar = makeNode();
+    page.friendCountLabel = makeLabel();
+    page.blackCountLabel = makeLabel();
+    page.sendTimesLabel = makeLabel();
+    page.removeCountLabel = makeLabel();
+    page.statBar = makeNode();
+    page.sendStatCell = makeNode();
+    page.statSep = makeNode();
+    page.blackStatBar = makeNode();
+    page.tagRow = makeNode();
+    page.tagTitleLabel = makeLabel();
+    page.tagCountLabel = makeLabel();
+    page.removeCountPill = makeNode();
+    page.setRepository({
+        load: async () => ({
+            friendRows: [row({ id: '9007199254740993', serverId: 12 })],
+            suggestRows: [row({ id: '200', serverId: 8 })],
+            blackRows: [row({ id: '300', serverId: 9 })],
+            applyRows: [],
+            appliedIds: new Set<string>(),
+            config: FRIEND_CONFIG_DEFAULTS,
+            leftSendTimes: 3,
+            leftGetTimes: 3,
+            selfId: '1',
+            selfName: '我',
+            now: 1_000_000,
+        }),
+        refreshSuggest: async () => NetRequestStatus.Ok,
+    });
+    page.onInit();
+    await page.onOpen();
+
+    await page.rowList.onItemClickFn(null, 0);
+    assert.deepEqual(opened.map((item) => ({
+        roleId: item.userData?.roleId,
+        serverId: item.userData?.serverId,
+    })), [{ roleId: '9007199254740993', serverId: 12 }]);
+
+    // 删除模式下点击行不打开他人信息（避免误触勾选）
+    page.onBatchRemoveClick();
+    await page.rowList.onItemClickFn(null, 0);
+    assert.equal(opened.length, 1);
+
+    // 切黑名单页签点击可打开他人信息
+    await page.onTabClick(FriendTab.Black);
+    await page.rowList.onItemClickFn(null, 0);
+    assert.deepEqual(
+        { roleId: opened[1]?.userData?.roleId, serverId: opened[1]?.userData?.serverId },
+        { roleId: '300', serverId: 9 },
+    );
+
+    // 2. FriendApplyPage & FriendGetEndPage
+    const applyMod = loadTsModule<{ FriendApplyPage: new () => any }>(`${FRIEND_DIR}/FriendApplyPage.ts`, { modules: baseModules });
+    assert.deepEqual(applyMod.unresolved, []);
+    const applyPage = new applyMod.exports.FriendApplyPage();
+    applyPage.header = { bindClose() {} };
+    applyPage.applyList = { refreshList() {}, scrollToTop() {} };
+    applyPage.refuseOneKeyButton = makeNode();
+    applyPage.refuseOneKeyLabel = makeLabel();
+    applyPage.agreeOneKeyButton = makeNode();
+    applyPage.agreeOneKeyLabel = makeLabel();
+    applyPage.emptyLabel = makeLabel();
+    applyPage.pendingLabel = makeLabel();
+    applyPage.capacityLabel = makeLabel();
+    applyPage.setRepository({
+        load: async () => ({
+            friendRows: [],
+            suggestRows: [],
+            blackRows: [],
+            applyRows: [row({ id: '400', serverId: 15 })],
+            appliedIds: new Set<string>(),
+            config: FRIEND_CONFIG_DEFAULTS,
+            leftSendTimes: 3,
+            leftGetTimes: 3,
+            selfId: '1',
+            selfName: '我',
+            now: 1_000_000,
+        }),
+    });
+    applyPage.onInit();
+    await applyPage.onOpen();
+    await applyPage.applyList.onItemClickFn(null, 0);
+    assert.deepEqual(
+        { roleId: opened[2]?.userData?.roleId, serverId: opened[2]?.userData?.serverId },
+        { roleId: '400', serverId: 15 },
+    );
+
+    const getEndMod = loadTsModule<{ FriendGetEndPage: new () => any }>(`${FRIEND_DIR}/FriendGetEndPage.ts`, { modules: baseModules });
+    assert.deepEqual(getEndMod.unresolved, []);
+    const getEndPage = new getEndMod.exports.FriendGetEndPage();
+    getEndPage.header = { bindClose() {} };
+    getEndPage.rowList = { refreshList() {}, scrollToTop() {} };
+    getEndPage.getEndOneKeyButton = makeNode();
+    getEndPage.getEndOneKeyLabel = makeLabel();
+    getEndPage.timesLabel = makeLabel();
+    getEndPage.setRepository({
+        load: async () => ({
+            friendRows: [row({ id: '500', serverId: 21, todayReceive: true, todayTake: false })],
+            suggestRows: [],
+            blackRows: [],
+            applyRows: [],
+            appliedIds: new Set<string>(),
+            config: FRIEND_CONFIG_DEFAULTS,
+            leftSendTimes: 3,
+            leftGetTimes: 3,
+            selfId: '1',
+            selfName: '我',
+            now: 1_000_000,
+        }),
+    });
+    getEndPage.onInit();
+    await getEndPage.onOpen();
+    await getEndPage.rowList.onItemClickFn(null, 0);
+    assert.deepEqual(
+        { roleId: opened[3]?.userData?.roleId, serverId: opened[3]?.userData?.serverId },
+        { roleId: '500', serverId: 21 },
+    );
 });
 
 // ============================================================

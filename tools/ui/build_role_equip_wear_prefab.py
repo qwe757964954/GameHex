@@ -262,8 +262,8 @@ def build() -> list:
     row_frame = main_art('role/equip_detail/equip_row_card.png.meta')
     line_frame = main_art('role/equip_detail/equip_section_line.png.meta')
     pill_frame = main_art('role/equip_detail/equip_chip_pill.png.meta')
-    arrow_frame = main_art('role_forge/rl_forge_arrow.png.meta')
-    quality_frame = main_art('role/rl_bag_quality_02.png.meta')
+    arrow_frame = res_art('common/ui/icon/arrow_green.png.meta')
+    quality_frame = res_art('frame/common_img_pzk_03.png.meta')
     hat_icon_frame = icon_art('equip/图标_装备_帽子1.png.meta')
 
     stat_row_cid = compress_uuid(json.load(open(STAT_ROW_META, encoding='utf8'))['uuid'])

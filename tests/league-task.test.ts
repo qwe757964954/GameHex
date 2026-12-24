@@ -1,60 +1,54 @@
 /**
  * 「联盟」P5（**联盟任务 `LeagueTask`**）的回归网。
  *
- * 与 `league-hall*.test.ts` / `league-apply-edit.test.ts` / `league-join-create.test.ts` /
- * `league-mgr-info.test.ts` / `league-store-donate-discount.test.ts` 同一套五段口径：
+ * 2026-12-23 按 720×1280 效果图改版后，本文件守的是新一套口径（`ui/League/LeagueTask.prefab`、
+ * `LeagueTaskBox.prefab` + 公共 `ui/common/RewardItem.prefab`）：
  *
  *   A. **文案口径**（`LeagueTexts`）—— 标题 / 两颗按钮 / 百分比模板 / 广告行模板 / 跳转缺省提示。
- *   B. **美术口径**（`LeagueArt`）—— P5 的图名别名（与大厅 / 商店共用哪几张）、
- *      **宝箱三态图「图名数字 ≠ 状态名」**、九宫格集合（`bar_bg_01` / 按钮进、
- *      `bar_bg_01_hong` / `BB_img03` / `zb*` / `tag_gou` **不进**）。
+ *   B. **美术口径**（`LeagueArt`）—— `LEAGUE_TASK_ART` 图名别名（公共弹窗件 / 商店卡片 / 增量切片）、
+ *      `leagueTaskSlotFramePath` 品质框覆写、`leagueTaskBoxArt(state, tier)` 三档宝箱双态、
+ *      九宫格集合与 prefab `Sprite._type` 的对应。
  *   C. **数据口径**（`LeagueTable`）—— `parseTaskUnionRows` / `parseTaskUnionProgressRows` /
  *      `leagueTaskStateOf` / `buildLeagueTaskRowView(s)` / `leagueTaskProgress` /
  *      `leagueTaskBoxState` / `buildLeagueTaskBoxViews` / `hasLeagueTaskRedDot`，
  *      并对 `remoteRef/taskUnion.json` + `taskUnionProgress.json` 的**现网真行**做探针。
- *   D. **prefab 结构 + 几何**（`ui/League/LeagueTask.prefab` + `LeagueTaskBox.prefab`）
- *      —— `D1`~`D11`：脚本 cid（从 `.ts.meta` 反解，禁手抄）、全 UI_2D、顶层渲染序、
- *      每个视觉框逐条对 FGUI 原 XML、图 uuid + 九宫格 type、Label 排版、虚拟列表装配、
- *      嵌套实例（3 个宝箱 / 1 颗红点）、`@property` 逐条。
+ *   D. **prefab 结构 + 几何**（`LeagueTask.prefab` + `LeagueTaskBox.prefab` + 公共 `RewardItem.prefab`）
+ *      —— `D1`~`D12b`：脚本 cid（从 `.ts.meta` 反解，禁手抄）、全 UI_2D、渲染序、每张图的
+ *      spriteFrame uuid（从 `.png.meta` 反查）+ 九宫格 `_type`、Label 字号/颜色/描边/粗体、
+ *      虚拟列表装配、嵌套实例（3 个宝箱 / 1 颗红点 / 3 个 RewardItem）与根/子覆写、`@property` 逐条。
  *   E. **页面逻辑 / 调用约定**（源码文本）—— 「列表不发请求」、`nextPopupFrame` 时序、
- *      防连点、宝箱三支、浮框定位、三处「别按直觉改」（红点同源 / 不建 go·adv 红点 / adv 恒灭）。
+ *      防连点、宝箱三支、浮框定位、顶部进度 472、行内满宽 194、X 前缀奖励数量、公共 RewardItemView。
  *
- * ## 口径真源
+ * ## 效果图口径（720×1280，cocos 中心原点）
  *
- *   - 设计：`zarts/art/UIProject/trunk/UIProject/assets/主界面_联盟/任务/组件_联盟_任务.xml`、
- *     `…/任务/组件_联盟_任务item.xml`、`…/任务/组件_联盟_宝箱.xml`、
- *     `…/任务/组件_联盟_任务_奖励框.xml`、`…/组件/组件_联盟_进度条.xml`、
- *     `共用组件/组件/弹窗/组件_公共弹窗_新.xml`、`共用组件/组件/物品框/组件_公用_道具.xml`、
- *     `共用组件/组件/按钮/按钮_公共_通用.xml`、`共用组件/组件/按钮/按钮_公共_通用_图标.xml`、
- *     `共用组件/组件/按钮/按钮_公共_通用自动大小_变暗.xml`
- *   - 表：`assets/remoteRef/taskUnion.json`（33 行，`subType==1` 的 **8** 行）、
- *     `assets/remoteRef/taskUnionProgress.json`（3 行：1→3 / 2→5 / 3→8）
- *   - 老端：`client/.../league/play/LayerLeagueTask.ts`、`client/.../model/league/ModelLeague.ts`
- *     （`hasTaskRD` / `hasTaskHeadRewardRD`）、`model/vo/Other/VOLeagueTask.ts`
- *   - 本项目：`assets/script/app/league/**`
+ *   - PopupBg 656×997 at (0,−65)；TitleBg 444×124 at (0,430)（Title 44px 白字，描边 #4E2A12 宽 4）
+ *   - MilestonePanel 568×142 at (0,282)：[MilestoneTrack, Badge, Box1, Box2, Box3]；
+ *     Badge 76×76 at (−220,0)，CountLabel 34px 描边 #643B16 宽 3；Track 480×28 at (16,0)，Fill 1×16；
+ *     Box1/2/3 at (−70,6)/(64,6)/(204,6) 86×86；Pill at (0,−53) 56×26，Value 20px
+ *   - ListBg 564×661 at (−5,−138)；TaskListView 564×643 at (−8,176)（anchor 顶对齐），spacing 20
+ *   - 行 524×148（中心在屏幕 x=352）：Title 26px #40210C 左对齐；Progress 202×28 at (143,48)，
+ *     Fill 满宽 194 左内缩 4，Label 22px 白字描边 #5C3C20 宽 2；Reward(−196,−19)/Reward1(−91,−19)
+ *     为公共 RewardItem 实例（内图标 78×78、数量 Xnn 24px 右对齐描边 #2C180A 宽 3）；
+ *     BtnGet/BtnGo/DoneTag at (185,−27)，BtnAdv 80×56 at (75,−27)，按钮字 26px 描边 #7A3C0D 宽 3
+ *   - ScrollBar 10×628 at (271,−138)，Thumb 10×326 at (0,−150)
+ *   - AdNotice 360×38 at (0,−504)，AdLabel 22px #5A3618 模板「每日观看广告跳过剩余次数 {0}/{1}」
+ *   - Reward 浮框 110×110 at (−70,393)，white_jiao8 染 (51,51,51,255)，默认隐藏
  *
- * ## ⚠️ P5 里几条**刻意与直觉相反**的口径（回归点，别"顺手改对"）
+ * ## ⚠️ 几条**刻意与直觉相反**的口径（回归点，别"顺手改对"）
  *
- *   ① **宝箱图名里的数字不是状态名**：`gearIcon pages="2,1,0" values="zb0|zb1|zb2"`
- *      ⇒ `zb0` 是「不可领取」、`zb2` 是「已领取」。
- *   ② **`btn_get` 的红点与它的可见性同源**：老端两者都由 `CanBeReward()` 决定
- *      ⇒ 按钮一出现红点必然亮。看着冗余，照抄。
- *   ③ **`btn_go` / `btn_adv` 不建红点**：FGUI 按钮组件自带 `组件_红点`，但老端**从没驱动**
- *      ⇒ 建出来只是恒灭（有意偏离）。
- *   ④ **`btn_adv` 恒不可见**：广告子系统没迁（`LEAGUE_AD_PLAYBACK_AVAILABLE = false`）。
- *   ⑤ **领宝箱的请求体只有 `subType`**（没有宝箱 id）：服务端按
- *      `CmdRoleUnion.todayTaskGetProgressCount` 自己推进。
- *   ⑥ **顶部进度条的分母是「有 VO 的任务数」**，不是 `taskUnion` 表行数。
- *   ⑦ **嵌套 prefab 实例的壳节点名默认 = 源 prefab 的根名**（`prefab_prefab_instance
- *      instantiate` 不吃名字）⇒ `Box1/Box2/Box3` 必须在实例化后用 `node_transform { name }`
- *      补一刀才叫这个名字；补完会落成实例 `propertyOverrides` 里的 `['_name']`。
- *      同类：`BtnGet/RedDot` 与 `LeagueTaskBox/RedDot` 之所以「本来就对」，只是因为源
- *      prefab 根名恰好叫 `RedDot` —— **不是**因为有人改过名。
- *   ⑧ **实例壳上不序列化 UITransform**（尺寸为 0）、**也不序列化 `_layer`**
- *      ⇒ D3/D6/D7/D8 对壳只查位置（`propertyOverrides._lpos`），不查尺寸与层级。
- *      壳的真实尺寸在源 prefab 自己的回归里钉（本文件 D8 的「根 90×100」）。
- *   ⑨ **`CountLabel` 的宽高查不了**：FGUI 无 `autoSize` ⇒ `overflow NONE(0)`，
- *      引擎按文本重写 `contentSize`（21×39 只是设计稿占位）。
+ *   ① **宝箱图名按 tier + 状态取**：`leagueTaskBoxArt(state, tier)`，tier 0/1/2 = 里程碑 3/5/8；
+ *      未领取（含可领取）用 `tier*_closed`，只有已领取用 `tier*_open`。
+ *   ② **`BtnGet` 的红点与它的可见性同源**：老端两者都由 `CanBeReward()` 决定 ⇒ 按钮一出现红点必然亮。
+ *   ③ **`BtnGo` / `BtnAdv` 不建红点**；**`BtnAdv` 恒不可见**（`LEAGUE_AD_PLAYBACK_AVAILABLE = false`）。
+ *   ④ **领宝箱的请求体只有 `subType`**（没有宝箱 id）：服务端自己推进。
+ *   ⑤ **顶部进度条的分母是「有 VO 的任务数」**，不是 `taskUnion` 表行数。
+ *   ⑥ **嵌套 RewardItem 实例的壳节点盘上没有 `_children`** ⇒ 内部节点只能在 `propertyOverrides` 里核对；
+ *      且同一属性可能同时覆写根与子节点（`_lpos` 既有 Reward 根的 (−196,−19)，也有 Num 的 (44,−28)），
+ *      必须按 `targetInfo.localID[0] === info.fileId` 只取根覆写。
+ *   ⑦ **行内与浮框物品格统一走公共 `RewardItemView`**：行内两格 + 浮框一格都是 `RewardItem.prefab`
+ *      的嵌套实例，数量前缀 `X`；品质框覆写复用商店 `alliance_shop_slot_frame_*`（1/3/4/5 档）。
+ *   ⑧ **关闭钮在木牌右上角**（305,421，64×64）：`tests/close-button-placement.test.ts` 的
+ *      `KEEP_POSITION` 例外，效果图如此。
  */
 
 import assert from 'node:assert/strict';
@@ -63,11 +57,10 @@ import test from 'node:test';
 
 import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
 import {
-    LEAGUE_HALL_ART,
-    LEAGUE_POPUP_ART,
     LEAGUE_STORE_ART,
-    leagueSpriteType,
+    LEAGUE_TASK_ART,
     leagueTaskBoxArt,
+    leagueTaskSlotFramePath,
 } from '../assets/script/app/league/LeagueArt';
 import {
     buildLeagueTaskBoxViews,
@@ -79,6 +72,7 @@ import {
     LeagueUnionTaskType,
     LEAGUE_TASK_PROGRESS_TABLE,
     LEAGUE_TASK_UNION_TABLE,
+    LeagueTaskBoxState,
     leagueTaskBoxState,
     leagueTaskProgress,
     leagueTaskStateOf,
@@ -124,13 +118,11 @@ test('A1 面板文案：标题 / 两颗按钮 / 百分比模板 / 跳转缺省�
     assert.equal(LEAGUE_TEXTS.task.percentTemplate, '{0}%');
 });
 
-test('A2 ⚠️ 广告行模板：FGUI 静态串带半角冒号、代码模板不带（运行时以表为准）', () => {
-    assert.equal(LEAGUE_TEXTS.task.adTextTemplate, '每日观看广告跳过剩余次数{0}/{1}');
-    assert.equal(fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, 1, 1), '每日观看广告跳过剩余次数1/1');
-    // FGUI `组件_联盟_任务.xml` 的 `lab_jump` 静态串是「…剩余次数:1/1」（**带半角冒号**）；
-    // 运行时文案来自 `mL.json`（`VIEW_AD_SKIP_TEXT`，不带冒号）⇒ 两者**有意**差一个冒号。
-    // prefab 里落的是 FGUI 设计稿原串（见 D7 的 Label 表），代码里用不带冒号的模板。
-    assert.notEqual(LEAGUE_TEXTS.task.adTextTemplate, '每日观看广告跳过剩余次数:{0}/{1}');
+test('A2 广告行模板：效果图「剩余次数 1/1」数字前带空格，与 prefab 静态串同口径', () => {
+    assert.equal(LEAGUE_TEXTS.task.adTextTemplate, '每日观看广告跳过剩余次数 {0}/{1}');
+    assert.equal(fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, 1, 1), '每日观看广告跳过剩余次数 1/1');
+    // prefab 的 `AdNotice/AdLabel` 静态串与模板同形（见 D9），运行时由 `applyAdLabel` 用 `fillLeagueText` 覆盖。
+    assert.ok(LEAGUE_TEXTS.task.adTextTemplate.startsWith('每日观看广告跳过剩余次数 '), '数字前应留一个半角空格（对齐效果图）');
 });
 
 test('A3 广告能力闸：仅调试构建启用 Mock 播放，发布构建显式关闭且不发奖', () => {
@@ -145,94 +137,90 @@ test('A3 广告能力闸：仅调试构建启用 Mock 播放，发布构建显�
 // B. 美术
 // ============================================================
 
-test('B1 图名别名：与大厅 / 商店共用哪几张（别以为 FGUI 用了新图）', () => {
-    // 顶部横幅底 = 行底框 = 大厅等级行底框（同一张 frame_Zhikuang01，只差一层色调）
-    assert.equal(LEAGUE_POPUP_ART.task.headBg, LEAGUE_POPUP_ART.levelRowBg);
-    assert.equal(LEAGUE_POPUP_ART.task.headBg, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_POPUP_ART.task.rowBg, LEAGUE_POPUP_ART.levelRowBg);
-    // 行标题衬底 = 大厅行标题衬底
-    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBar, LEAGUE_POPUP_ART.levelRowTitleBar);
-    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBar, 'BB_img03');
-    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBarAlpha, LEAGUE_POPUP_ART.levelRowTitleBarAlpha);
-    assert.equal(LEAGUE_POPUP_ART.task.rowTitleBarAlpha, 128);
-    // 进度条 = 大厅经验条
-    assert.equal(LEAGUE_POPUP_ART.task.progressBg, LEAGUE_HALL_ART.progressBg);
-    assert.equal(LEAGUE_POPUP_ART.task.progressBg, 'bar_bg_01');
-    assert.equal(LEAGUE_POPUP_ART.task.progressFill, LEAGUE_HALL_ART.progressFill);
-    assert.equal(LEAGUE_POPUP_ART.task.progressFill, 'bar_bg_01_hong');
-    // 浮框底 = 创建页 / 等级行的衬底（原图纯白，全靠 tint 上色）
-    assert.equal(LEAGUE_POPUP_ART.task.rewardBg, LEAGUE_POPUP_ART.levelRowCtxBar);
-    assert.equal(LEAGUE_POPUP_ART.task.rewardBg, 'white_jiao8');
-    // 两颗按钮 = 申请行的「加入」/「拒绝」同图
-    assert.equal(LEAGUE_POPUP_ART.task.getBtn, LEAGUE_POPUP_ART.btnJoin);
-    assert.equal(LEAGUE_POPUP_ART.task.getBtn, 'TY_btn06');
-    assert.equal(LEAGUE_POPUP_ART.task.goBtn, LEAGUE_POPUP_ART.opsBtn);
-    assert.equal(LEAGUE_POPUP_ART.task.goBtn, 'TY_btn07');
-    assert.equal(LEAGUE_POPUP_ART.task.adBtn, LEAGUE_POPUP_ART.opsBtn);
-    assert.equal(LEAGUE_POPUP_ART.task.adBadge, LEAGUE_STORE_ART.adVideo);
-    assert.equal(LEAGUE_POPUP_ART.task.adBadge, 'img_video');
-    // 圆环装饰
-    assert.equal(LEAGUE_POPUP_ART.task.circle, 'frame_yuan_pic02');
+test('B1 图名别名：公共弹窗件复用 common / mail / chat / league，奖励品质框与商店同源', () => {
+    // 弹窗骨架：公共底板 / 木牌 / 红 X / 内凹列底（与商店 / 砍价同一套）
+    assert.equal(LEAGUE_TASK_ART.popupFrame, 'bg');
+    assert.equal(LEAGUE_TASK_ART.titleWood, 'title');
+    assert.equal(LEAGUE_TASK_ART.closeRed, 'common/ui/close/btn_close_red');
+    assert.equal(LEAGUE_TASK_ART.innerRecessed, 'bg_list_content');
+    // 行卡 / 滚动条 / 黄色主按钮与商店共用
+    assert.equal(LEAGUE_TASK_ART.itemCard, LEAGUE_STORE_ART.itemCard);
+    assert.equal(LEAGUE_TASK_ART.itemCard, 'alliance_shop_item_card_bg');
+    assert.equal(LEAGUE_TASK_ART.scrollTrack, LEAGUE_STORE_ART.scrollTrack);
+    assert.equal(LEAGUE_TASK_ART.scrollThumb, LEAGUE_STORE_ART.scrollThumb);
+    assert.equal(LEAGUE_TASK_ART.actionButton, LEAGUE_STORE_ART.buyButton);
+    assert.equal(LEAGUE_TASK_ART.actionButton, 'common/ui/button/btn_primary_yellow');
+    // 奖励格品质框：直接引用商店表（不另建平行表）
+    assert.equal(LEAGUE_TASK_ART.slotFrames, LEAGUE_STORE_ART.slotFrames);
+    // 已领取标与宝箱对勾仍是公共件
+    assert.equal(LEAGUE_TASK_ART.doneTag, 'common/act_taken_stamp');
+    assert.equal(LEAGUE_TASK_ART.checkMark, 'tag_gou');
+    // 增量切片：里程碑面板三件 + 行内进度两件 + 绿广告钮两图标 + 页脚胶囊 + 三级宝箱
+    assert.equal(LEAGUE_TASK_ART.milestonePanel, 'alliance_task_progress_panel_bg');
+    assert.equal(LEAGUE_TASK_ART.progressBadge, 'alliance_task_progress_badge_circle');
+    assert.equal(LEAGUE_TASK_ART.milestoneTrack, 'alliance_task_milestone_bar_track');
+    assert.equal(LEAGUE_TASK_ART.milestoneFill, 'alliance_task_milestone_bar_fill');
+    assert.equal(LEAGUE_TASK_ART.milestonePill, 'alliance_task_milestone_num_pill_bg');
+    assert.equal(LEAGUE_TASK_ART.progressTrack, 'alliance_task_progress_track');
+    assert.equal(LEAGUE_TASK_ART.progressFill, 'alliance_task_progress_fill');
+    assert.equal(LEAGUE_TASK_ART.adButton, 'alliance_task_btn_green_ad');
+    assert.equal(LEAGUE_TASK_ART.adIconWhite, 'alliance_task_icon_video_white');
+    assert.equal(LEAGUE_TASK_ART.adIconBrown, 'alliance_task_icon_video_brown');
+    assert.equal(LEAGUE_TASK_ART.footerPill, 'alliance_task_footer_notice_pill_bg');
+    assert.equal(LEAGUE_TASK_ART.chestTiers.length, 3);
+    assert.deepEqual(LEAGUE_TASK_ART.chestTiers[0], {
+        closed: 'alliance_task_chest_tier1_closed', open: 'alliance_task_chest_tier1_open',
+    });
+    assert.deepEqual(LEAGUE_TASK_ART.chestTiers[2], {
+        closed: 'alliance_task_chest_tier3_closed', open: 'alliance_task_chest_tier3_open',
+    });
 });
 
-test('B2 色调 / 描边色：逐条对 FGUI 的 `color` / `strokeColor`', () => {
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.headTint], [0x65, 0x7d, 0x54]); // n29 color="#657d54"
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.rewardBgTint], [0x33, 0x33, 0x33]); // n37 color="#333333"
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.progressTextColor], [0xfc, 0xf0, 0xd6]); // lab_title
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.progressTextStroke], [0x16, 0x0e, 0x08]);
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.countColor], [0xff, 0xd6, 0x73]); // lab_count
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.countStroke], [0x00, 0x00, 0x00]);
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.adTextColor], [0xff, 0xff, 0xff]); // lab_jump
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.adTextStroke], [0x00, 0x00, 0x00]);
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.boxValueColor], [0xed, 0xe5, 0xae]); // lab_value
-    assert.deepEqual([...LEAGUE_POPUP_ART.task.boxValueStroke], [0x00, 0x00, 0x00]);
-});
-
-test('B3 ⚠️ 宝箱三态图：`gearIcon pages="2,1,0" values="zb0|zb1|zb2"` ⇒ 图名数字 ≠ 状态名', () => {
-    // 不可领取 → zb0 / 可领取 → zb1 / 已领取 → zb2
-    assert.equal(leagueTaskBoxArt('locked'), 'zb0');
-    assert.equal(leagueTaskBoxArt('canReward'), 'zb1');
-    assert.equal(leagueTaskBoxArt('rewarded'), 'zb2');
-    assert.equal(LEAGUE_POPUP_ART.task.boxLocked, 'zb0');
-    assert.equal(LEAGUE_POPUP_ART.task.boxCanReward, 'zb1');
-    assert.equal(LEAGUE_POPUP_ART.task.boxRewarded, 'zb2');
-    // 未知状态兜底走「不可领取」（与 `leagueTaskStateOf` 的兜底同口径）
-    assert.equal(leagueTaskBoxArt('nope' as never), 'zb0');
-    // 「已领取」的对勾只在已领取页
-    assert.equal(LEAGUE_POPUP_ART.task.boxCheck, 'tag_gou');
-    // 行内「已领取」整幅标
-    assert.equal(LEAGUE_POPUP_ART.task.doneTag, 'common/act_taken_stamp');
-});
-
-test('B4 ⚠️ 九宫格集合：`bar_bg_01` / 两颗按钮进；`bar_bg_01_hong` / `BB_img03` / zb* / tag_gou **不进**', () => {
-    // 进集合 ⇒ prefab 必须 `_type = 1`（横向拉宽才不变形）
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.headBg), 'frame_Zhikuang01 必须九宫格');
-    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.task.headBg), COMMON_SPRITE_TYPE.SLICED);
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.progressBg), 'bar_bg_01 必须九宫格');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.getBtn), 'TY_btn06 必须九宫格');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.goBtn), 'TY_btn07 必须九宫格');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.task.rewardBg), 'white_jiao8 必须九宫格');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), 'panel_window_01_9gong 必须九宫格');
-
-    // 不进集合 ⇒ `_type = 0`
-    for (const art of [
-        LEAGUE_POPUP_ART.task.progressFill, // bar_bg_01_hong：包里没标 scale9grid，靠改宽度
-        LEAGUE_POPUP_ART.task.rowTitleBar, // BB_img03：488 vs 原生 233 —— 直接拉伸（原稿就是拉伸）
-        LEAGUE_POPUP_ART.task.circle, // frame_yuan_pic02
-        LEAGUE_POPUP_ART.task.doneTag, // common/act_taken_stamp
-        LEAGUE_POPUP_ART.task.boxLocked,
-        LEAGUE_POPUP_ART.task.boxCanReward,
-        LEAGUE_POPUP_ART.task.boxRewarded,
-        LEAGUE_POPUP_ART.task.boxCheck,
-        LEAGUE_POPUP_ART.task.adBadge,
-    ]) {
-        assert.ok(!LEAGUE_HALL_ART.sliced.has(art), `${art} 不该在九宫格集合里`);
-        assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应按 SIMPLE 用`);
+test('B2 奖励品质框覆写：1 浅紫蓝 / 3 蓝 / 4 紫 / 5 金，其余回退公共品质框', () => {
+    assert.equal(leagueTaskSlotFramePath(1), 'image/league/alliance_shop_slot_frame_lavender');
+    assert.equal(leagueTaskSlotFramePath(3), 'image/league/alliance_shop_slot_frame_blue');
+    assert.equal(leagueTaskSlotFramePath(4), 'image/league/alliance_shop_slot_frame_purple');
+    assert.equal(leagueTaskSlotFramePath(5), 'image/league/alliance_shop_slot_frame_gold');
+    // 品质档先归一到 1..N（0/NaN 落 1 档）；2 / 6 没有增量框 ⇒ undefined（RewardItemView 回退公共 common_img_pzk_*）
+    assert.equal(leagueTaskSlotFramePath(0), 'image/league/alliance_shop_slot_frame_lavender');
+    for (const q of [2, 6]) {
+        assert.equal(leagueTaskSlotFramePath(q), undefined, `品质 ${q} 应回退公共品质框`);
     }
-    // 弹窗骨架的三张（P2 起就在集合里的只有底板）
-    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupTitleBg));
-    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupTitleDeco));
-    assert.ok(!LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupClose));
+});
+
+test('B3 分级宝箱：tier 0/1/2 对应里程碑 3/5/8；未领（含可领）用 closed、已领取用 open', () => {
+    for (let tier = 0; tier < 3; tier += 1) {
+        assert.equal(leagueTaskBoxArt(LeagueTaskBoxState.Locked, tier), `alliance_task_chest_tier${tier + 1}_closed`);
+        assert.equal(leagueTaskBoxArt(LeagueTaskBoxState.CanReward, tier), `alliance_task_chest_tier${tier + 1}_closed`);
+        assert.equal(leagueTaskBoxArt(LeagueTaskBoxState.Rewarded, tier), `alliance_task_chest_tier${tier + 1}_open`);
+    }
+    // 缺省 tier=0、越界钳制、未知状态按未领取
+    assert.equal(leagueTaskBoxArt(LeagueTaskBoxState.Locked), 'alliance_task_chest_tier1_closed');
+    assert.equal(leagueTaskBoxArt(LeagueTaskBoxState.Rewarded, 99), 'alliance_task_chest_tier3_open');
+    assert.equal(leagueTaskBoxArt(LeagueTaskBoxState.Rewarded, -5), 'alliance_task_chest_tier1_open');
+    assert.equal(leagueTaskBoxArt('nope' as never, 1), 'alliance_task_chest_tier2_closed');
+});
+
+test('B4 九宫格集合：LEAGUE_TASK_ART.sliced 与 prefab 的 Sprite._type 一一对应', () => {
+    // 进集合 ⇒ 横向拉伸的底板 / 轨道 / 按钮 / 滚动条必须是 SLICED(1)
+    for (const art of [
+        LEAGUE_TASK_ART.popupFrame, LEAGUE_TASK_ART.innerRecessed, LEAGUE_TASK_ART.itemCard,
+        LEAGUE_TASK_ART.scrollTrack, LEAGUE_TASK_ART.scrollThumb, LEAGUE_TASK_ART.milestonePanel,
+        LEAGUE_TASK_ART.milestoneTrack, LEAGUE_TASK_ART.milestoneFill, LEAGUE_TASK_ART.milestonePill,
+        LEAGUE_TASK_ART.progressTrack, LEAGUE_TASK_ART.progressFill, LEAGUE_TASK_ART.adButton,
+        LEAGUE_TASK_ART.footerPill, LEAGUE_TASK_ART.actionButton,
+    ]) {
+        assert.ok(LEAGUE_TASK_ART.sliced.has(art), `${art} 应在 LEAGUE_TASK_ART.sliced 里`);
+    }
+    // 不进集合 ⇒ SIMPLE(0)：定尺寸图标 / 宝箱 / 对勾 / 已领取标；木牌 / 红 X / 圆徽章也按原生比例
+    for (const art of [
+        LEAGUE_TASK_ART.progressBadge, LEAGUE_TASK_ART.adIconWhite, LEAGUE_TASK_ART.adIconBrown,
+        LEAGUE_TASK_ART.doneTag, LEAGUE_TASK_ART.checkMark,
+        ...LEAGUE_TASK_ART.chestTiers.flatMap((t) => [t.closed, t.open]),
+        LEAGUE_TASK_ART.titleWood, LEAGUE_TASK_ART.closeRed,
+    ]) {
+        assert.ok(!LEAGUE_TASK_ART.sliced.has(art), `${art} 不该在九宫格集合里`);
+    }
 });
 
 // ============================================================
@@ -478,26 +466,63 @@ const uuidOfPrefab = (p: string): string =>
 
 const near = (a: number, b: number, eps = 0.05): boolean => Math.abs(a - b) <= eps;
 
-/** 本 prefab 用到的图 → `spriteFrame` uuid（`<顶层uuid>@f9941`）。 */
-const U: Readonly<Record<string, string>> = {
-    panel_window_01_9gong: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',
-    title_01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941',
-    'ui/panel/title_02': 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941',
-    'ui/close/btn_close': 'ca6d0ca8-3ed8-4009-963d-d845eb296872@f9941',
-    frame_Zhikuang01: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941',
-    BB_img03: 'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941',
-    bar_bg_01: '443fa078-9ba5-42c8-a2bc-77e75125a70f@f9941',
-    bar_bg_01_hong: '3da2c83a-3976-4d13-95a0-3cef532cb52e@f9941',
-    frame_yuan_pic02: 'f45d37ee-5a7b-4084-be34-b8e56dec5540@f9941',
-    img_video: 'f0d043bc-41c1-458a-b790-dc36ae3108b0@f9941',
-    TY_btn06: '3bb46826-19e5-4722-be43-d4fd1d78c4e9@f9941',
-    TY_btn07: '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941',
-    act_taken_stamp: 'beef72dd-2333-4933-a1c1-5fef0880588c@f9941',
-    white_jiao8: 'b456d791-97f9-40ae-ada5-05ca902ef521@f9941',
-    common_img_pzk_01: '0f3d4145-0e38-4010-9a5a-b72eb2ad483b@f9941',
-    zb0: 'b006d2da-af30-4893-987a-c6c7ef1b677f@f9941',
-    tag_gou: '6b50c034-9d1a-4ce4-8ed9-a01b10a4a74a@f9941',
+const REWARD_ITEM_PREFAB = assetPath('ui/common/RewardItem.prefab');
+const REWARD_ITEM_VIEW_TS = 'assets/script/app/common/RewardItemView.ts';
+
+/**
+ * 2026-12-23 效果图改版：弹窗/行内用到的每张图 → 相对资源根的 png 路径。
+ * spriteFrame uuid 从磁盘 `.png.meta` 反查（`<uuid>@f9941`），不手抄、也不靠名字猜。
+ */
+const ART_PNG: Readonly<Record<string, string>> = {
+    popupFrame: 'image/common/ui/panel/bg.png',
+    titleWood: 'image/common/ui/panel/title.png',
+    closeRed: 'image/common/ui/close/btn_close_red.png',
+    innerRecessed: 'image/mail/bg_list_content.png',
+    milestonePanel: 'image/league/alliance_task_progress_panel_bg.png',
+    progressBadge: 'image/league/alliance_task_progress_badge_circle.png',
+    milestoneTrack: 'image/league/alliance_task_milestone_bar_track.png',
+    milestoneFill: 'image/league/alliance_task_milestone_bar_fill.png',
+    milestonePill: 'image/league/alliance_task_milestone_num_pill_bg.png',
+    itemCard: 'image/league/alliance_shop_item_card_bg.png',
+    scrollTrack: 'image/league/alliance_shop_scrollbar_track.png',
+    scrollThumb: 'image/league/alliance_shop_scrollbar_thumb.png',
+    progressTrack: 'image/league/alliance_task_progress_track.png',
+    progressFill: 'image/league/alliance_task_progress_fill.png',
+    adButton: 'image/league/alliance_task_btn_green_ad.png',
+    adIconWhite: 'image/league/alliance_task_icon_video_white.png',
+    adIconBrown: 'image/league/alliance_task_icon_video_brown.png',
+    footerPill: 'image/league/alliance_task_footer_notice_pill_bg.png',
+    actionButton: 'image/common/ui/button/btn_primary_yellow.png',
+    doneTag: 'image/common/act_taken_stamp.png',
+    checkMark: 'image/league/tag_gou.png',
+    chestTier1Closed: 'image/league/alliance_task_chest_tier1_closed.png',
+    chestTier2Closed: 'image/league/alliance_task_chest_tier2_closed.png',
+    chestTier3Closed: 'image/league/alliance_task_chest_tier3_closed.png',
+    chestTier1Open: 'image/league/alliance_task_chest_tier1_open.png',
+    chestTier2Open: 'image/league/alliance_task_chest_tier2_open.png',
+    chestTier3Open: 'image/league/alliance_task_chest_tier3_open.png',
+    rewardPopupBg: 'image/league/white_jiao8.png',
 };
+
+const frameCache = new Map<string, string>();
+function frameOf(alias: string): string {
+    const cached = frameCache.get(alias);
+    if (cached) return cached;
+    const rel = ART_PNG[alias];
+    assert.ok(rel, `ART_PNG 里没有别名 ${alias}`);
+    const file = assetPath(rel!);
+    const uuid = (JSON.parse(readFileSync(`${file}.meta`, 'utf8')) as { uuid: string }).uuid;
+    const frame = `${uuid}@f9941`;
+    frameCache.set(alias, frame);
+    return frame;
+}
+
+/** 必须按 SLICED(1) 渲染的别名（与 B4 / LEAGUE_TASK_ART.sliced 同口径）。 */
+const SLICED_ALIASES: ReadonlySet<string> = new Set([
+    'popupFrame', 'innerRecessed', 'milestonePanel', 'milestoneTrack', 'milestoneFill', 'milestonePill',
+    'itemCard', 'scrollTrack', 'scrollThumb', 'progressTrack', 'progressFill', 'adButton', 'footerPill',
+    'actionButton', 'rewardPopupBg',
+]);
 
 interface Box {
     path: string;
@@ -510,22 +535,27 @@ interface Box {
     ay: number;
     sx: number;
     sy: number;
-    /** 有效 layer（嵌套实例的真值可能在 `propertyOverrides` 里）。 */
+    /** 有效 layer（嵌套实例壳在盘上没有 `_layer`）。 */
     layer: number;
+    /** 根上挂的 `cc.PrefabInfo`（普通节点也有）。 */
     info: Entry | null;
+    /** 嵌套实例：仅本实例**根节点**上的覆写（`targetInfo.localID[0] === fileId`）。 */
     overrides: ReadonlyMap<string, unknown>;
+    /** 嵌套实例：子节点覆写（`localID → 属性 → 值`），用于核对 RewardItem 内部排版。 */
+    childOverrides: ReadonlyMap<string, ReadonlyMap<string, unknown>>;
 }
 
 interface NestInstance {
     shell: Box;
     uuid: string;
+    rootFileId: string;
     overrides: ReadonlyMap<string, unknown>;
+    childOverrides: ReadonlyMap<string, ReadonlyMap<string, unknown>>;
 }
 
 interface PrefabDoc {
     all: Entry[];
     nodes: Entry[];
-    /** 全部节点的视觉框（含嵌套实例壳，按路径序）。 */
     boxes: Box[];
     rootName: string;
     P: (p: string) => Box | undefined;
@@ -538,11 +568,12 @@ interface PrefabDoc {
 /**
  * 读一张 prefab 的盘上 JSON，反解「节点路径 → 本地几何 + 组件」。
  *
- * ⚠️ **嵌套 prefab 实例的字段在 `propertyOverrides` 里，不在壳节点上**：
- *    盘上壳节点的 `_lpos` / `_lscale` / `_name` / `_active` 全是 `undefined`，
- *    真值挂在 `cc.PrefabInfo.instance.propertyOverrides[]` 的
- *    `CCPropertyOverrideInfo{ propertyPath:['_lpos'], value }`。不叠回去会把
- *    `Box1` 读成 `pos(0,0)`。
+ * ⚠️ 嵌套实例壳节点（`_prefab.instance` 非空）在盘上：
+ *    - `_children` 为空（子节点由引擎按源 prefab 展开）；
+ *    - `_name` / `_lpos` / `_active` 全在 `instance.propertyOverrides[]` 里，
+ *      且**同一属性可能同时覆写了根与子节点**（如 `_lpos` 既有 Reward 根的 (-196,-19)，
+ *      也有 RewardItem 内部 Num 的 (44,-28)）⇒ 必须按 `targetInfo.localID[0] === fileId`
+ *      只取根覆写，否则会拿子节点的值当壳的位置。
  */
 function openPrefab(path: string): PrefabDoc {
     const all = JSON.parse(readFileSync(path, 'utf8')) as Entry[];
@@ -556,26 +587,31 @@ function openPrefab(path: string): PrefabDoc {
     const idxPath = new Map<number, string>();
     const instances: NestInstance[] = [];
 
-    const nameOf = (node: Entry): string => {
-        const info = at(node._prefab);
-        const inst = at(info?.instance);
-        for (const ref of ((inst?.propertyOverrides ?? []) as unknown[])) {
-            const ov = at(ref);
-            if ((ov?.propertyPath as unknown[] | undefined)?.[0] === '_name') return String(ov!.value);
-        }
-        return String(node._name ?? '');
-    };
-
     const walk = (node: Entry, p: string, pCx: number, pCy: number, pSx: number, pSy: number): void => {
         const info = at(node._prefab);
         const inst = at(info?.instance);
         const overrides = new Map<string, unknown>();
-        for (const ref of ((inst?.propertyOverrides ?? []) as unknown[])) {
-            const ov = at(ref);
-            const key = (ov?.propertyPath as unknown[] | undefined)?.[0];
-            if (typeof key === 'string') overrides.set(key, ov!.value);
+        const childOverrides = new Map<string, Map<string, unknown>>();
+        const rootFileId = typeof info?.fileId === 'string' ? info.fileId : '';
+        if (inst) {
+            for (const ref of ((inst.propertyOverrides ?? []) as unknown[])) {
+                const ov = at(ref);
+                const key = (ov?.propertyPath as unknown[] | undefined)?.[0];
+                if (typeof key !== 'string') continue;
+                const ti = at(ov?.targetInfo);
+                const localID = ((ti?.localID as unknown[] | undefined)?.[0] ?? '') as string;
+                if (localID === rootFileId) {
+                    overrides.set(key, ov!.value);
+                } else {
+                    let bag = childOverrides.get(localID);
+                    if (!bag) {
+                        bag = new Map<string, unknown>();
+                        childOverrides.set(localID, bag);
+                    }
+                    bag.set(key, ov!.value);
+                }
+            }
         }
-        const isInstance = overrides.size > 0 && !!(info?.asset as { __uuid__?: string } | undefined)?.__uuid__;
         const pos = (overrides.get('_lpos') ?? node._lpos ?? { x: 0, y: 0 }) as { x: number; y: number };
         const sc = (overrides.get('_lscale') ?? node._lscale ?? { x: 1, y: 1 }) as { x: number; y: number };
         const name = String(overrides.get('_name') ?? node._name ?? '');
@@ -593,16 +629,34 @@ function openPrefab(path: string): PrefabDoc {
             ax: anchor.x ?? 0.5, ay: anchor.y ?? 0.5,
             sx: sc.x ?? 1, sy: sc.y ?? 1,
             layer: Number(overrides.get('_layer') ?? node._layer),
-            info: isInstance ? info : null, overrides,
+            info: info ?? null, overrides, childOverrides,
         };
         byPath.set(p, box);
         idxPath.set(all.indexOf(node), p);
-        if (isInstance) {
-            instances.push({ shell: box, uuid: String((info!.asset as { __uuid__?: string }).__uuid__ ?? ''), overrides });
+        if (inst) {
+            instances.push({
+                shell: box,
+                uuid: String((info!.asset as { __uuid__?: string } | undefined)?.__uuid__ ?? ''),
+                rootFileId, overrides, childOverrides,
+            });
         }
         for (const child of ((node._children ?? []) as unknown[])) {
             const c = at(child);
-            if (c) walk(c, `${p}/${nameOf(c)}`, cx, cy, sx, sy);
+            if (!c) continue;
+            const ci = at(c._prefab);
+            const cinst = at(ci?.instance);
+            let cname = String(c._name ?? '');
+            if (cinst) {
+                for (const ref of ((cinst.propertyOverrides ?? []) as unknown[])) {
+                    const ov = at(ref);
+                    const ti = at(ov?.targetInfo);
+                    const lid = (ti?.localID as unknown[] | undefined)?.[0];
+                    if ((ov?.propertyPath as unknown[] | undefined)?.[0] === '_name' && lid === ci?.fileId) {
+                        cname = String(ov!.value);
+                    }
+                }
+            }
+            walk(c, `${p}/${cname}`, cx, cy, sx, sy);
         }
     };
     walk(root, rootName, 360, 640, 1, 1);
@@ -625,10 +679,7 @@ function openPrefab(path: string): PrefabDoc {
 }
 
 /**
- * 懒加载 prefab 文档。
- *
- * ⚠️ `openPrefab` 内部是 `readFileSync` —— 放在模块顶层会让**整个文件**在跑到 `D` 段之前
- *    就 ENOENT 崩掉（A/B/C/E 四段的信号全丢）。prefab 还没生成时也要能跑完那四段。
+ * 懒加载 prefab 文档（文件缺失时不至于在模块顶层炸掉，前面的 A/B/C/E 仍能给出信号）。
  */
 function lazyDoc(path: string): PrefabDoc {
     let doc: PrefabDoc | null = null;
@@ -641,20 +692,18 @@ function lazyDoc(path: string): PrefabDoc {
 const task = lazyDoc(TASK_PREFAB);
 const box = lazyDoc(BOX_PREFAB);
 
-type SpriteRow = readonly [string, string | null];
-
-function assertSprites(doc: PrefabDoc, rows: readonly SpriteRow[], tag: string): void {
-    for (const [p, art] of rows) {
+function assertSprites(doc: PrefabDoc, rows: readonly (readonly [string, string | null])[], tag: string): void {
+    for (const [p, alias] of rows) {
         const sp = doc.comp(p, 'cc.Sprite');
         assert.ok(sp, `${tag}：${p} 上没有 cc.Sprite`);
         const uuid = (sp!._spriteFrame as { __uuid__?: string } | null)?.__uuid__ ?? null;
-        if (art === null) {
+        if (alias === null) {
             assert.equal(uuid, null, `${tag}：${p} 是运行时图槽，prefab 里必须留空`);
             assert.equal(sp!._type, 0, `${tag}：${p} 空图槽 type 应为 SIMPLE`);
         } else {
-            assert.equal(uuid, U[art], `${tag}：${p} 的图应为「${art}」（${U[art]}）`);
-            assert.equal(sp!._type, leagueSpriteType(art),
-                `${tag}：${p} 的九宫格 type 必须跟随 LEAGUE_ART_SLICED（${art}）`);
+            assert.equal(uuid, frameOf(alias), `${tag}：${p} 的图应为 ${alias}（${ART_PNG[alias]}）`);
+            const wantType = SLICED_ALIASES.has(alias) ? COMMON_SPRITE_TYPE.SLICED : COMMON_SPRITE_TYPE.SIMPLE;
+            assert.equal(sp!._type, wantType, `${tag}：${p}（${alias}）的 Sprite._type 应为 ${wantType}`);
         }
     }
 }
@@ -691,6 +740,9 @@ interface LabelRow {
     align: number;
     vAlign: number;
     outline?: number;
+    outlineColor?: readonly [number, number, number];
+    lineHeight?: number;
+    bold?: boolean;
 }
 
 function assertLabels(doc: PrefabDoc, rows: readonly LabelRow[], tag: string): void {
@@ -706,6 +758,16 @@ function assertLabels(doc: PrefabDoc, rows: readonly LabelRow[], tag: string): v
             `${tag}/${r.p} 颜色应为 #${r.color.map((v) => v.toString(16).padStart(2, '0')).join('')}`);
         const outline = lb!._enableOutline ? (lb!._outlineWidth ?? 0) : 0;
         assert.equal(outline, r.outline ?? 0, `${tag}/${r.p} 描边宽度应为 ${r.outline ?? 0}（0 = 不描边）`);
+        if (r.outlineColor) {
+            const oc = lb!._outlineColor as { r: number; g: number; b: number };
+            assert.deepEqual([oc.r, oc.g, oc.b], [...r.outlineColor], `${tag}/${r.p} 描边颜色不对`);
+        }
+        if (r.lineHeight !== undefined) {
+            assert.equal(lb!._lineHeight, r.lineHeight, `${tag}/${r.p} 行高应为 ${r.lineHeight}`);
+        }
+        if (r.bold !== undefined) {
+            assert.equal(Boolean(lb!._isBold), r.bold, `${tag}/${r.p} 粗体应为 ${r.bold}`);
+        }
     }
 }
 
@@ -723,40 +785,38 @@ function assertBinds(
 
 const ROW = 'TaskListView/content/TaskRow';
 
-test('D1 两张 prefab + 四个脚本（都带 `.meta`）在磁盘上', () => {
-    for (const p of [TASK_PREFAB, BOX_PREFAB]) {
+test('D1 两张 prefab + 公共 RewardItem + 相关脚本（都带 `.meta`）在磁盘上', () => {
+    for (const p of [TASK_PREFAB, BOX_PREFAB, REWARD_ITEM_PREFAB]) {
         assert.ok(existsSync(p), `缺 prefab：${p}`);
         assert.ok(existsSync(`${p}.meta`), `缺 meta：${p}.meta`);
     }
-    for (const ts of [PAGE_TS, ROW_TS, BOX_TS, SLOT_TS]) {
+    for (const ts of [PAGE_TS, ROW_TS, BOX_TS, REWARD_ITEM_VIEW_TS]) {
         assert.ok(existsSync(ts), `缺脚本：${ts}`);
-        assert.ok(existsSync(`${ts}.meta`), `缺 .ts.meta：${ts}.meta（编辑器不会给未 refresh 的新 .ts 生成）`);
+        assert.ok(existsSync(`${ts}.meta`), `缺 .ts.meta：${ts}.meta`);
     }
     assert.ok(existsSync(RED_DOT_PREFAB), '共用红点 prefab 缺失');
 });
 
-test('D2 节点树规模 + 根上只挂本页脚本；脚本 cid 集合恰好等于预期（反查 `.ts.meta`，禁手抄）', () => {
-    // 45 = 44 + 根：根 1 + 顶层 11（PopupBg/TitleBg/TitleDeco/Title/CloseBtn/HeadBg/
-    //   TaskProgress/Circle/TaskListView/AdLabel/CountLabel）+ 进度条内 3 + 列表内 2
-    //   （content/TaskRow）+ 行内 20 + 三个宝箱实例 3 + 浮框 5
-    //   （Reward/Goods/Goods-Icon/Goods-Count/ClickClose）
-    assert.equal(task.nodes.length, 45, `LeagueTask.prefab 节点数变了 —— 对一下规格表（45 = 44 + 根）`);
+test('D2 节点树规模 + 自定义脚本 cid 集合恰好等于预期（反查 `.ts.meta`，禁手抄）', () => {
+    // 40 = 根 1 + PopupBg 1 + TitleBg/Title 2 + CloseBtn 1
+    //   + MilestonePanel/Track/Fill/Badge/CountLabel + Box×3 = 8
+    //   + ListBg 1 + TaskListView/content/TaskRow 3 + 行内 15（含嵌套 Reward×2、RedDot×1 三个壳）
+    //   + ScrollBar/Thumb 2 + AdNotice/Icon/AdLabel 3 + Reward/RewardItem/ClickClose 3
+    assert.equal(task.nodes.length, 40, 'LeagueTask.prefab 节点数变了 —— 对一下规格（40 = 39 + 根）');
     assert.equal(task.rootName, 'LeagueTask');
-    const want = [PAGE_TS, ROW_TS, SLOT_TS, VSCROLL_TS, 'assets/script/app/common/PanelHeader.ts'].map(cidOf).sort();
+    const want = [PAGE_TS, ROW_TS, VSCROLL_TS, 'assets/script/app/common/PanelHeader.ts'].map(cidOf).sort();
     assert.deepEqual([...task.customCids].sort(), want,
-        `LeagueTask.prefab 里的自定义组件应恰好是这 5 个，实得 ${task.customCids.join(', ')}`);
+        `LeagueTask.prefab 里的自定义组件应恰好是这 4 个，实得 ${task.customCids.join(', ')}`);
 
     assert.equal(box.rootName, 'LeagueTaskBox');
-    // 5 = 4 + 根：Box / Value / Check / RedDot
-    assert.equal(box.nodes.length, 5, `LeagueTaskBox.prefab = 根 + Box / Value / Check / RedDot（实得 ${box.nodes.length}）`);
+    // 6 = 根 + Box / Pill / Value / Check / RedDot
+    assert.equal(box.nodes.length, 6, `LeagueTaskBox.prefab = 根 + Box / Pill / Value / Check / RedDot（实得 ${box.nodes.length}）`);
     assert.deepEqual([...box.customCids].sort(), [cidOf(BOX_TS)].sort());
 });
 
 test('D3 全 UI_2D（`create` 会把根 layer 重置成 DEFAULT，不报错但整棵不渲染）', () => {
     for (const [doc, tag] of [[task, 'LeagueTask'], [box, 'LeagueTaskBox']] as const) {
-        // ⚠️ 嵌套实例的壳节点盘上**没有 `_layer`**（层级随源 prefab，`node_transform` 写它会被
-        //    静默丢掉、不进 `propertyOverrides`）⇒ 只查真正序列化在本文件里的节点。
-        //    同一口径见 `league-store-donate-discount.test.ts` 的 D3。
+        // 嵌套实例壳盘上没有 `_layer`（层级随源 prefab）⇒ 只查真正序列化在本文件里的节点。
         const shells = new Set(doc.instances.map((i) => i.shell.node));
         assert.ok(shells.size > 0, `${tag} 应当有嵌套实例（壳节点要排除在 layer 检查外）`);
         const bad = [...new Set(doc.nodes
@@ -767,200 +827,189 @@ test('D3 全 UI_2D（`create` 会把根 layer 重置成 DEFAULT，不报错但�
     }
 });
 
-test('D4 顶层渲染序（= FGUI `displayList` 序，`Reward` 浮框在最上层）', () => {
-    const want = [
-        'PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn',
-        'HeadBg', 'TaskProgress', 'Circle', 'TaskListView',
-        'AdLabel', 'CountLabel', 'Box1', 'Box2', 'Box3', 'Reward',
-    ];
-    const rootBox = task.P('')!;
-    const got = ((rootBox.node._children ?? []) as unknown[])
-        .map((ref) => task.refPath(ref)!.slice(task.rootName.length + 1));
-    assert.deepEqual(got, want);
-    assert.deepEqual(
-        ((box.P('')!.node._children ?? []) as unknown[])
-            .map((ref) => box.refPath(ref)!.slice(box.rootName.length + 1)),
-        ['Box', 'Value', 'Check', 'RedDot'],
-    );
+test('D4 渲染序：顶层 / 里程碑（徽章在轨道之后）/ 行内 / 宝箱 / 浮框', () => {
+    const children = (doc: PrefabDoc, p: string): string[] =>
+        ((doc.P(p)!.node._children ?? []) as unknown[])
+            .map((ref) => doc.refPath(ref)!.slice(`${doc.rootName}${p ? `/${p}` : ''}`.length + 1));
+    assert.deepEqual(children(task, ''), [
+        'PopupBg', 'TitleBg', 'CloseBtn', 'MilestonePanel', 'ListBg', 'TaskListView',
+        'ScrollBar', 'AdNotice', 'Reward',
+    ]);
+    assert.deepEqual(children(task, 'TitleBg'), ['Title']);
+    assert.deepEqual(children(task, 'MilestonePanel'), ['MilestoneTrack', 'Badge', 'Box1', 'Box2', 'Box3']);
+    assert.deepEqual(children(task, ROW), [
+        'Title', 'Progress', 'Reward', 'Reward1', 'BtnGet', 'BtnGo', 'BtnAdv', 'DoneTag',
+    ]);
+    assert.deepEqual(children(task, `${ROW}/Progress`), ['Track']);
+    assert.deepEqual(children(task, `${ROW}/Progress/Track`), ['Fill', 'Label']);
+    assert.deepEqual(children(task, `${ROW}/BtnGet`), ['Label', 'RedDot']);
+    assert.deepEqual(children(task, `${ROW}/BtnGo`), ['Label']);
+    assert.deepEqual(children(task, `${ROW}/BtnAdv`), ['Icon']);
+    assert.deepEqual(children(task, 'ScrollBar'), ['Thumb']);
+    assert.deepEqual(children(task, 'AdNotice'), ['Icon', 'AdLabel']);
+    assert.deepEqual(children(task, 'Reward'), ['RewardItem', 'ClickClose']);
+    assert.deepEqual(children(box, ''), ['Box', 'Pill', 'Check', 'RedDot']);
+    assert.deepEqual(children(box, 'Pill'), ['Value']);
 });
 
-test('D5 图 uuid + 九宫格 type：面板 / 行 / 浮框', () => {
+test('D5 图 uuid + 九宫格 type：面板 / 里程碑 / 列表 / 行 / 浮框 / 宝箱', () => {
     assertSprites(task, [
-        ['PopupBg', 'panel_window_01_9gong'],
-        ['TitleBg', 'title_01'],
-        ['TitleDeco', 'ui/panel/title_02'],
-        // 关闭按钮 2026-12-14 起统一用 `btn_close_red`（规范 §187），全局守卫见 tests/close-button-placement.test.ts
-        ['HeadBg', 'frame_Zhikuang01'],
-        ['Circle', 'frame_yuan_pic02'],
-        ['TaskProgress/ProgressBg', 'bar_bg_01'],
-        ['TaskProgress/ProgressFill', 'bar_bg_01_hong'],
-        ['Reward', 'white_jiao8'],
-        ['Reward/Goods', 'common_img_pzk_01'],
-        ['Reward/Goods/Icon', null],
-        [`${ROW}/TitleBar`, 'BB_img03'],
-        [`${ROW}/Reward`, 'common_img_pzk_01'],
-        [`${ROW}/Reward/Icon`, null],
-        [`${ROW}/Reward1`, 'common_img_pzk_01'],
-        [`${ROW}/Reward1/Icon`, null],
-        [`${ROW}/Progress/ProgressBg`, 'bar_bg_01'],
-        [`${ROW}/Progress/ProgressFill`, 'bar_bg_01_hong'],
-        [`${ROW}/BtnGet`, 'TY_btn06'],
-        [`${ROW}/BtnGo`, 'TY_btn07'],
-        [`${ROW}/BtnAdv`, 'TY_btn07'],
-        [`${ROW}/BtnAdv/Badge`, 'img_video'],
-        [`${ROW}/DoneTag`, 'act_taken_stamp'],
+        ['PopupBg', 'popupFrame'],
+        ['TitleBg', 'titleWood'],
+        ['CloseBtn', 'closeRed'],
+        ['MilestonePanel', 'milestonePanel'],
+        ['MilestonePanel/MilestoneTrack', 'milestoneTrack'],
+        ['MilestonePanel/MilestoneTrack/MilestoneFill', 'milestoneFill'],
+        ['MilestonePanel/Badge', 'progressBadge'],
+        ['ListBg', 'innerRecessed'],
+        [ROW, 'itemCard'],
+        [`${ROW}/Progress/Track`, 'progressTrack'],
+        [`${ROW}/Progress/Track/Fill`, 'progressFill'],
+        [`${ROW}/BtnGet`, 'actionButton'],
+        [`${ROW}/BtnGo`, 'actionButton'],
+        [`${ROW}/BtnAdv`, 'adButton'],
+        [`${ROW}/BtnAdv/Icon`, 'adIconWhite'],
+        [`${ROW}/DoneTag`, 'doneTag'],
+        ['ScrollBar', 'scrollTrack'],
+        ['ScrollBar/Thumb', 'scrollThumb'],
+        ['AdNotice', 'footerPill'],
+        ['AdNotice/Icon', 'adIconBrown'],
+        ['Reward', 'rewardPopupBg'],
     ], 'LeagueTask');
     assertSprites(box, [
-        ['Box', 'zb0'],
-        ['Check', 'tag_gou'],
+        ['Box', 'chestTier1Closed'],
+        ['Pill', 'milestonePill'],
+        ['Check', 'checkMark'],
     ], 'LeagueTaskBox');
 });
 
-test('D6 几何：弹窗骨架 / 顶部横幅 / 进度条 / 圆环 / 列表 / 两行文案 / 三个宝箱 / 浮框', () => {
+test('D6 几何：弹窗骨架 / 木牌 / 里程碑面板 / 列表 / 滚动条 / 页脚胶囊 / 浮框', () => {
     assertBoxes(task, [
-        // popBg (40,187) 640×895 ⇒ 中心 (360,634.5) → (0, +5.5)
-        { p: 'PopupBg', x: 0, y: 5.5, w: 640, h: 895 },
-        // 标题骨架：右缘内缩 2、标题条上边距 12.5（与 P4 三面板同一解算）
-        { p: 'TitleBg', x: 0, y: 440.5, w: 601, h: 66 },
-        { p: 'TitleDeco', x: 0, y: 440.5, w: 253, h: 44 },
-        { p: 'Title', x: 0, y: 443, w: 240, h: 42 },
-        // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
-        // 形态与落点由 `tests/close-button-placement.test.ts` 全局守，这里不再逐条核它的视觉框。
-        // n29 (85,249) 550×160 ⇒ 中心 (360,329) → (0, 311)
-        { p: 'HeadBg', x: 0, y: 311, w: 550, h: 160 },
-        // comp_progress (134,303) 452×38 ⇒ 中心 (360,322) → (0, 318)
-        { p: 'TaskProgress', x: 0, y: 318, w: 452, h: 38 },
-        { p: 'TaskProgress/ProgressBg', x: 0, y: 0, w: 452, h: 38 },
-        // 填充：满宽 637/652×452 ≈ 441；左内缩 8/652×452 ≈ 5.5，锚点 (0,0.5) ⇒ x = −226+5.5
-        { p: 'TaskProgress/ProgressFill', x: -220.5, y: 0, w: 441, h: 21, ax: 0, ay: 0.5 },
-        { p: 'TaskProgress/ProgressLabel', x: -0.5, y: 0.5, w: 367, h: 29 },
-        // n31 (106,288) 43×46 scale 1.4（无 pivot ⇒ 绕左上角）⇒ 视觉中心 (136.1,320.2)
-        { p: 'Circle', x: -223.9, y: 319.8, w: 43, h: 46, sx: 1.4 },
-        // list (85,415) 550×537，锚点 (0.5,1) ⇒ 顶边中点 (360,415) → (0, 225)
-        { p: 'TaskListView', x: 0, y: 225, w: 550, h: 537, ax: 0.5, ay: 1 },
-        { p: 'TaskListView/content', x: 0, y: 0, w: 550, h: 537, ax: 0.5, ay: 1 },
-        // lineGap 10：首行中心 = 列表顶 − 160/2
-        { p: ROW, x: 0, y: -80, w: 550, h: 160 },
-        // lab_jump (157,969) 405×34 ⇒ 中心 (359.5,986) → (−0.5, −346)
-        { p: 'AdLabel', x: -0.5, y: -346, w: 405, h: 34 },
-        // lab_count (126,299) 21×39 ⇒ 中心 (136.5,318.5) → (−223.5, 321.5)
-        // ⚠️ 宽高**不查**：FGUI 没有 `autoSize` ⇒ 落成 `overflow NONE(0)`，引擎会按文本
-        //    （单行 "5"、28px）把 contentSize 重写成文本尺寸（实测 19.57×33）
-        //    ⇒ 21×39 只是设计稿占位值，盘上早就不是它了。位置（中心）才是真值。
-        { p: 'CountLabel', x: -223.5, y: 321.5 },
-        // box_3 / box_5 / box_8：(245/358/517,277) 90×100 ⇒ 中心 y=327
-        // ⚠️ 这三个是 `LeagueTaskBox.prefab` 的**嵌套实例壳**，壳上不序列化 UITransform
-        //    ⇒ 尺寸为 0（真值在源 prefab 上，见 D8 的「根 90×100」）。位置来自
-        //    `propertyOverrides._lpos`，照查。
-        { p: 'Box1', x: -70, y: 313 },
-        { p: 'Box2', x: 43, y: 313 },
-        { p: 'Box3', x: 202, y: 313 },
-        // reward (289,178) 110×110 ⇒ 中心 (344,233) → (−16, 407)
-        { p: 'Reward', x: -16, y: 407, w: 110, h: 110 },
-        // ⚠️ 浮框里的 com_goods：`(-5,-5) pivot=0.5,0.5`（无 anchor）⇒ xy 是盒左上角，
-        //    未缩放盒 (−5,−5)-(115,115) 的中心正是浮框中心 ⇒ 相对偏移 (0, 0)
-        { p: 'Reward/Goods', x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
-        { p: 'Reward/Goods/Icon', x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
-        // clickNode (-665,-1225) 1440×2560 ⇒ 盒中心 = 浮框中心
+        { p: 'PopupBg', x: 0, y: -65, w: 656, h: 997 },
+        { p: 'TitleBg', x: 0, y: 430, w: 444, h: 124 },
+        { p: 'TitleBg/Title', x: 0, y: -6, w: 300, h: 60 },
+        // 关闭钮在木牌右上角（全局守卫 `close-button-placement.test.ts` 的 KEEP_POSITION 例外，尺寸 64×64）
+        { p: 'CloseBtn', x: 305, y: 421, w: 64, h: 64 },
+        { p: 'MilestonePanel', x: 0, y: 282, w: 568, h: 142 },
+        { p: 'MilestonePanel/MilestoneTrack', x: 16, y: 0, w: 480, h: 28 },
+        { p: 'MilestonePanel/MilestoneTrack/MilestoneFill', x: -236, y: 0, w: 1, h: 16, ax: 0, ay: 0.5 },
+        { p: 'MilestonePanel/Badge', x: -220, y: 0, w: 76, h: 76 },
+        { p: 'MilestonePanel/Badge/CountLabel', x: 0, y: 0, w: 76, h: 40 },
+        // 三个宝箱是 `LeagueTaskBox.prefab` 的嵌套实例壳（尺寸在源 prefab 上，见 D8）；位置来自根覆写 `_lpos`
+        { p: 'MilestonePanel/Box1', x: -70, y: 6 },
+        { p: 'MilestonePanel/Box2', x: 64, y: 6 },
+        { p: 'MilestonePanel/Box3', x: 204, y: 6 },
+        { p: 'ListBg', x: -5, y: -138, w: 564, h: 661 },
+        // 列表锚点 (0.5,1)：pos.y 即顶边；content 是 Widget 拉伸的滚动容器
+        { p: 'TaskListView', x: -8, y: 176, w: 564, h: 643, ax: 0.5, ay: 1 },
+        { p: 'TaskListView/content', x: 0, y: 0, w: 564, h: 643, ax: 0.5, ay: 1 },
+        { p: ROW, x: 0, y: -78, w: 524, h: 148 },
+        { p: 'ScrollBar', x: 271, y: -138, w: 10, h: 628 },
+        { p: 'ScrollBar/Thumb', x: 0, y: -150, w: 10, h: 326 },
+        { p: 'AdNotice', x: 0, y: -504, w: 360, h: 38 },
+        { p: 'AdNotice/Icon', x: -143, y: 0, w: 28, h: 20 },
+        { p: 'AdNotice/AdLabel', x: 18, y: 0, w: 300, h: 28 },
+        { p: 'Reward', x: -70, y: 393, w: 110, h: 110 },
+        // 公共 RewardItem 实例壳：位置来自根覆写 `_lpos`（改前误取到 Num 子节点的 (44,-28)）
+        { p: 'Reward/RewardItem', x: 0, y: 0 },
         { p: 'Reward/ClickClose', x: 0, y: 0, w: 1440, h: 2560 },
     ], 'LeagueTask');
 });
 
-test('D7 几何：行内 17 个节点逐条对 `组件_联盟_任务item.xml`', () => {
+test('D7 几何：行内 15 个节点（标题 / 进度 / 两个 RewardItem 壳 / 三颗按钮 / 已领取标）', () => {
     assertBoxes(task, [
-        // n28 (31,8) 488×32 ⇒ 中心 (275,24) → (0, +56)
-        { p: `${ROW}/TitleBar`, x: 0, y: 56, w: 488, h: 32 },
-        // title (131,7) 288×34 ⇒ 中心 (275,24) → (0, +56)
-        { p: `${ROW}/Title`, x: 0, y: 56, w: 288, h: 34 },
-        // com_goods (23,42) 120×120 scale 0.8（无 pivot ⇒ 绕左上角）⇒ 视觉中心 (71,90)
-        { p: `${ROW}/Reward`, x: -204, y: -10, w: 120, h: 120, sx: 0.8 },
-        // icon 与容器同尺寸、再叠一层 0.8（道具自带 `scale=0.8`）
-        { p: `${ROW}/Reward/Icon`, x: 0, y: 0, w: 120, h: 120, sx: 0.8 },
-        // text_number：relation right-left%,top-top ⇒ 右缘 99%×120=118.8、盒中心 y=83
-        { p: `${ROW}/Reward/Count`, x: 58.8, y: -23, ax: 1, ay: 0.5 },
-        // com_goods1 (122,42) ⇒ 视觉中心 (170,90)
-        { p: `${ROW}/Reward1`, x: -105, y: -10, w: 120, h: 120, sx: 0.8 },
-        { p: `${ROW}/Reward1/Count`, x: 58.8, y: -23, ax: 1, ay: 0.5 },
-        // comp_progress (358,42) 160×38 ⇒ 中心 (438,61) → (+163, +19)
-        { p: `${ROW}/Progress`, x: 163, y: 19, w: 160, h: 38 },
-        { p: `${ROW}/Progress/ProgressBg`, x: 0, y: 0, w: 160, h: 38 },
-        // 160 宽下满宽 = 637/652×160 ≈ 156；左内缩 8/652×160 ≈ 2 ⇒ x = −80+2
-        { p: `${ROW}/Progress/ProgressFill`, x: -78, y: 0, w: 156, h: 21, ax: 0, ay: 0.5 },
-        { p: `${ROW}/Progress/ProgressLabel`, x: 0, y: 0, w: 160, h: 29 },
-        // btn_get / btn_go (383,80) 117×60 ⇒ 中心 (441.5,110) → (+166.5, −30)
-        { p: `${ROW}/BtnGet`, x: 166.5, y: -30, w: 117, h: 60 },
-        { p: `${ROW}/BtnGo`, x: 166.5, y: -30, w: 117, h: 60 },
-        // title：relation width-width,center-center,top-middle ⇒ 盒 (0,−2)-(117,64)
-        { p: `${ROW}/BtnGet/Label`, x: 0, y: -1, w: 117, h: 66 },
-        { p: `${ROW}/BtnGo/Label`, x: 0, y: -1, w: 117, h: 66 },
-        // com_rd (20,0) 30×30 ⇒ 中心 (35,15) → (−23.5, +15)
-        // ⚠️ 也是嵌套实例壳（`ui/common/RedDot.prefab`）⇒ 不查尺寸，只查位置
-        { p: `${ROW}/BtnGet/RedDot`, x: -23.5, y: 15 },
-        // btn_adv (298,80) 80×60 ⇒ 中心 (338,110) → (+63, −30)
-        { p: `${ROW}/BtnAdv`, x: 63, y: -30, w: 80, h: 60 },
-        // n5 img_video (21,17) 39×28 ⇒ 盒中心 (40.5,31) → (+0.5, −1)
-        { p: `${ROW}/BtnAdv/Badge`, x: 0.5, y: -1, w: 39, h: 28 },
-        // n35 (391,47) 119×74 ⇒ 中心 (450.5,84) → (+175.5, −4)
-        { p: `${ROW}/DoneTag`, x: 175.5, y: -4, w: 119, h: 74 },
+        // Title 左对齐：anchor (0,0.5)，x=-242（行宽 524 中心在屏幕 352，标题左缘落在屏幕 110）
+        { p: `${ROW}/Title`, x: -242, y: 51, w: 300, h: 34, ax: 0, ay: 0.5 },
+        { p: `${ROW}/Progress`, x: 143, y: 48, w: 202, h: 28 },
+        { p: `${ROW}/Progress/Track`, x: 0, y: 0, w: 202, h: 28 },
+        // 填充左内缩 4、满宽 194（anchor (0,0.5) ⇒ x = −101 + 4）
+        { p: `${ROW}/Progress/Track/Fill`, x: -97, y: 0, w: 1, h: 22, ax: 0, ay: 0.5 },
+        { p: `${ROW}/Progress/Track/Label`, x: 0, y: 0, w: 202, h: 26 },
+        // 两个奖励格是公共 `RewardItem.prefab` 实例壳（不查尺寸，内部排版见 D12b）
+        { p: `${ROW}/Reward`, x: -196, y: -19 },
+        { p: `${ROW}/Reward1`, x: -91, y: -19 },
+        { p: `${ROW}/BtnGet`, x: 185, y: -27, w: 118, h: 56 },
+        { p: `${ROW}/BtnGet/Label`, x: 0, y: 0, w: 118, h: 36 },
+        { p: `${ROW}/BtnGet/RedDot`, x: 46, y: 16 },
+        { p: `${ROW}/BtnGo`, x: 185, y: -27, w: 118, h: 56 },
+        { p: `${ROW}/BtnGo/Label`, x: 0, y: 0, w: 118, h: 36 },
+        { p: `${ROW}/BtnAdv`, x: 75, y: -27, w: 80, h: 56 },
+        { p: `${ROW}/BtnAdv/Icon`, x: 0, y: 0, w: 38, h: 26 },
+        { p: `${ROW}/DoneTag`, x: 185, y: -27, w: 119, h: 74 },
     ], 'LeagueTask');
 });
 
-test('D8 几何：宝箱 90×100 + 内部四点（`anchor="true"` 的 `lab_value` 按 pivot 算）', () => {
+test('D8 几何：宝箱 86×86 + 数字胶囊 / 对勾 / 红点', () => {
     assertBoxes(box, [
-        // 按钮_章节宝箱 (-6,-20) 100×100 ⇒ 盒中心 (44,30)
-        { p: 'Box', x: -1, y: 20, w: 100, h: 100 },
-        // lab_value (44,84) 90×42 **pivot 0.5 + anchor=true** ⇒ xy 就是中点
-        { p: 'Value', x: -1, y: -34, w: 90, h: 42 },
-        // n67 tag_gou (50,34) 70×70 scale 0.5（无 pivot ⇒ 绕左上角）⇒ 视觉中心 (67.5,51.5)
-        { p: 'Check', x: 22.5, y: -1.5, w: 70, h: 70, sx: 0.5 },
-        // com_rd (60,0) 30×30 ⇒ 盒中心 (75,15)
-        // ⚠️ 嵌套实例壳（`ui/common/RedDot.prefab`）⇒ 不查尺寸，只查位置
-        { p: 'RedDot', x: 30, y: 35 },
+        { p: 'Box', x: 0, y: 0, w: 86, h: 86 },
+        { p: 'Pill', x: 0, y: -53, w: 56, h: 26 },
+        { p: 'Pill/Value', x: 0, y: 0, w: 56, h: 26 },
+        { p: 'Check', x: 24, y: 18, w: 40, h: 40 },
+        // 嵌套实例壳（`ui/common/RedDot.prefab`）⇒ 不查尺寸，只查位置
+        { p: 'RedDot', x: 26, y: 28 },
     ], 'LeagueTaskBox');
-    // 根 90×100（面板实例写 `size="90,100"`；组件原生只有 90×78）
     const root = box.P('')!;
-    assert.ok(near(root.w, 90) && near(root.h, 100), `根应为 90×100，实得 ${root.w}×${root.h}`);
+    assert.ok(near(root.w, 86) && near(root.h, 86), `根应为 86×86，实得 ${root.w}×${root.h}`);
     assert.ok(near(root.ax, 0.5) && near(root.ay, 0.5), '根锚点应为 (0.5,0.5)');
 });
 
-test('D9 Label 排版：文案 / 字号 / 颜色 / 对齐 / 描边', () => {
+test('D9 Label 排版：标题 / 徽章 / 进度 / 按钮 / 数量 / 页脚（字号 / 颜色 / 描边 / 粗体对齐效果图）', () => {
     assertLabels(task, [
-        { p: 'Title', text: '联盟任务', size: 30, color: [255, 246, 196], align: 1, vAlign: 1, outline: 3 },
-        // 顶部 `lab_title` 老端显式置空（百分比只在行内那条上）
-        { p: 'TaskProgress/ProgressLabel', text: '', size: 20, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        // FGUI 静态串带**半角冒号**（运行时被 `LEAGUE_TASK_AD_TEXT_TEMPLATE` 覆盖）
-        { p: 'AdLabel', text: '每日观看广告跳过剩余次数:1/1', size: 24, color: [255, 255, 255], align: 1, vAlign: 1, outline: 2 },
-        { p: 'CountLabel', text: '5', size: 28, color: [255, 214, 115], align: 1, vAlign: 1, outline: 2 },
-        // 行 title：FGUI 没写 color ⇒ 工程默认 #000000，且**无描边**
-        { p: `${ROW}/Title`, text: '合成一次玉石(0/1)', size: 24, color: [0, 0, 0], align: 1, vAlign: 1 },
-        { p: `${ROW}/Progress/ProgressLabel`, text: '', size: 20, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        { p: `${ROW}/BtnGet/Label`, text: '领取', size: 24, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        { p: `${ROW}/BtnGo/Label`, text: '前往', size: 24, color: [252, 240, 214], align: 1, vAlign: 1, outline: 2 },
-        { p: `${ROW}/Reward/Count`, text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
-        { p: `${ROW}/Reward1/Count`, text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
-        { p: 'Reward/Goods/Count', text: '1', size: 24, color: [255, 255, 255], align: 2, vAlign: 1 },
+        // 木牌标题：44px 白色粗体，深棕描边 (78,42,18) 宽 4
+        { p: 'TitleBg/Title', text: '联盟任务', size: 44, color: [255, 255, 255], align: 1, vAlign: 1,
+            outline: 4, outlineColor: [78, 42, 18], lineHeight: 54, bold: true },
+        // 圆形徽章数字：34px 白色粗体，描边 (100,59,22) 宽 3
+        { p: 'MilestonePanel/Badge/CountLabel', text: '0', size: 34, color: [255, 255, 255], align: 1, vAlign: 1,
+            outline: 3, outlineColor: [100, 59, 22], lineHeight: 40, bold: true },
+        // 行标题：26px 深棕粗体 #40210C，左对齐、无描边
+        { p: `${ROW}/Title`, text: '合成一次玉石(0/1)', size: 26, color: [64, 33, 12], align: 0, vAlign: 1,
+            outline: 0, lineHeight: 34, bold: true },
+        // 行内百分比：22px 白色粗体，描边 (92,60,32) 宽 2
+        { p: `${ROW}/Progress/Track/Label`, text: '0%', size: 22, color: [255, 255, 255], align: 1, vAlign: 1,
+            outline: 2, outlineColor: [92, 60, 32], lineHeight: 28, bold: true },
+        // 两颗黄钮：26px 白色粗体，描边 (122,60,13) 宽 3
+        { p: `${ROW}/BtnGet/Label`, text: '领取', size: 26, color: [255, 255, 255], align: 1, vAlign: 1,
+            outline: 3, outlineColor: [122, 60, 13], lineHeight: 34, bold: true },
+        { p: `${ROW}/BtnGo/Label`, text: '前往', size: 26, color: [255, 255, 255], align: 1, vAlign: 1,
+            outline: 3, outlineColor: [122, 60, 13], lineHeight: 34, bold: true },
+        // 页脚胶囊：22px 深棕粗体 #5A3618，静态串与运行时模板同形（数字前带空格）
+        { p: 'AdNotice/AdLabel', text: '每日观看广告跳过剩余次数 1/1', size: 22, color: [90, 54, 24], align: 1, vAlign: 1,
+            outline: 0, lineHeight: 28, bold: true },
     ], 'LeagueTask');
     assertLabels(box, [
-        { p: 'Value', text: '3', size: 28, color: [237, 229, 174], align: 1, vAlign: 1, outline: 2 },
+        // 宝箱数字胶囊：20px 白色粗体，描边 (92,54,20) 宽 2
+        { p: 'Pill/Value', text: '3', size: 20, color: [255, 255, 255], align: 1, vAlign: 1,
+            outline: 2, outlineColor: [92, 54, 20], lineHeight: 26, bold: true },
     ], 'LeagueTaskBox');
 });
 
-test('D10 色调：顶部横幅染 `#657d54`、浮框底染 `#333333`、标题衬底 alpha 128', () => {
+test('D10 色调与初始显隐：浮框底染 #333333 且默认隐藏；其余贴图保持原色；领取钮/红点/已领取标默认灭', () => {
     const tintOf = (doc: PrefabDoc, p: string): readonly number[] => {
         const sp = doc.comp(p, 'cc.Sprite');
         assert.ok(sp, `${p} 上没有 cc.Sprite`);
         const c = sp!._color as { r: number; g: number; b: number; a: number };
         return [c.r, c.g, c.b, c.a];
     };
-    assert.deepEqual(tintOf(task, 'HeadBg'), [...LEAGUE_POPUP_ART.task.headTint, 255]);
-    assert.deepEqual(tintOf(task, 'Reward'), [...LEAGUE_POPUP_ART.task.rewardBgTint, 255]);
-    // 行底框**不染**（保持原色）
-    assert.deepEqual(tintOf(task, `${ROW}`), [255, 255, 255, 255]);
-    // n28 `alpha="0.5"` ⇒ 255×0.5 ≈ 128
-    assert.deepEqual(tintOf(task, `${ROW}/TitleBar`), [255, 255, 255, LEAGUE_POPUP_ART.task.rowTitleBarAlpha]);
+    assert.deepEqual(tintOf(task, 'Reward'), [51, 51, 51, 255]);
+    for (const p of ['PopupBg', 'TitleBg', 'MilestonePanel', 'ListBg', ROW]) {
+        assert.deepEqual(tintOf(task, p), [255, 255, 255, 255], `${p} 不应染色`);
+    }
+    const activeOf = (doc: PrefabDoc, p: string): boolean => {
+        const b = doc.P(p);
+        assert.ok(b, `缺节点 ${p}`);
+        return Boolean(b!.overrides.get('_active') ?? b!.node._active);
+    };
+    assert.equal(activeOf(task, 'Reward'), false, 'Reward 浮框默认隐藏');
+    assert.equal(activeOf(task, `${ROW}/BtnGet`), false, '领取钮只在可领取页显示');
+    assert.equal(activeOf(task, `${ROW}/BtnGo`), true, '前往钮默认显示（未完成态；由 render 绝对赋值）');
+    assert.equal(activeOf(task, `${ROW}/BtnAdv`), false, '广告钮初始隐藏（showAd 由 render 决定）');
+    assert.equal(activeOf(task, `${ROW}/DoneTag`), false, '已领取标初始隐藏');
+    assert.equal(activeOf(task, `${ROW}/BtnGet/RedDot`), false, '红点初始隐藏');
+    assert.equal(activeOf(box, 'Check'), false, '对勾初始隐藏');
+    assert.equal(activeOf(box, 'RedDot'), false, '宝箱红点初始隐藏');
 });
 
-test('D11 虚拟列表装配 + 嵌套实例（3 个宝箱 / 1 颗红点）+ Button 按下态', () => {
+test('D11 虚拟列表装配 + 嵌套实例（3 宝箱 / 1 红点 / 3 个 RewardItem）+ Button 过渡', () => {
     const listCid = cidOf(VSCROLL_TS);
     const listComp = task.comp('TaskListView', listCid);
     assert.ok(listComp, 'TaskListView 上没挂 VirtualScrollView');
@@ -970,64 +1019,74 @@ test('D11 虚拟列表装配 + 嵌套实例（3 个宝箱 / 1 颗红点）+ Butt
     assert.equal(listComp!.itemCreationMode, 0, '0 = NODE');
     assert.equal(listComp!.direction, 0, '0 = 纵向');
     assert.equal(listComp!.gridCount, 1);
-    assert.equal(listComp!.spacing, 10, 'FGUI `list` 的 lineGap="10"');
+    assert.equal(listComp!.spacing, 20, '行间距 20（效果图行间留缝）');
+    assert.equal(listComp!.headerSpacing, 4, '顶部留 4');
+    assert.equal(listComp!.pixelAlign, true, '像素对齐，避免 9 宫格行卡糊边');
 
-    // 三个宝箱 = `LeagueTaskBox.prefab` 的嵌套实例；`BtnGet` 下 1 颗 = 共用红点
     const boxUuid = uuidOfPrefab(BOX_PREFAB);
     const dotUuid = uuidOfPrefab(RED_DOT_PREFAB);
+    const rewardUuid = uuidOfPrefab(REWARD_ITEM_PREFAB);
     const nested = task.instances.map((i) => [i.shell.path, i.uuid] as const);
+    const under = (p: string): string => p.slice(task.rootName.length + 1);
     assert.deepEqual(
-        nested.filter(([, u]) => u === boxUuid).map(([p]) => p.slice(task.rootName.length + 1)),
-        ['Box1', 'Box2', 'Box3'],
+        nested.filter(([, u]) => u === boxUuid).map(([p]) => under(p)),
+        ['MilestonePanel/Box1', 'MilestonePanel/Box2', 'MilestonePanel/Box3'],
     );
     assert.deepEqual(
-        nested.filter(([, u]) => u === dotUuid).map(([p]) => p.slice(task.rootName.length + 1)),
+        nested.filter(([, u]) => u === dotUuid).map(([p]) => under(p)),
         [`${ROW}/BtnGet/RedDot`],
-        '⚠️ 只建 `btn_get` 这一颗（`btn_go` / `btn_adv` 的红点老端从没驱动过）',
+        '⚠️ 只建 `BtnGet` 这一颗（`BtnGo` / `BtnAdv` 的红点老端从没驱动过）',
+    );
+    assert.deepEqual(
+        nested.filter(([, u]) => u === rewardUuid).map(([p]) => under(p)),
+        [`${ROW}/Reward`, `${ROW}/Reward1`, 'Reward/RewardItem'],
+        '物品相关统一用公共 RewardItem.prefab：行内两格 + 浮框一格',
     );
     assert.deepEqual(
         box.instances.map((i) => i.shell.path.slice(box.rootName.length + 1)),
         ['RedDot'],
     );
+    assert.ok(task.instances.every((i) => i.rootFileId !== ''), '嵌套实例根覆写必须命中源 prefab 根 fileId');
+    for (const inst of task.instances) {
+        assert.ok(inst.overrides.size > 0, `${inst.shell.path} 的根覆写为空 —— localID 可能没对上源 prefab 根`);
+        assert.ok(inst.overrides.has('_lpos'), `${inst.shell.path} 缺根 _lpos 覆写`);
+    }
 
-    // 按钮按下态：FGUI `downEffect="scale" 0.9`
     for (const p of ['CloseBtn', `${ROW}/BtnGet`, `${ROW}/BtnGo`, `${ROW}/BtnAdv`]) {
         const btn = task.comp(p, 'cc.Button');
         assert.ok(btn, `${p} 上没有 cc.Button`);
         assert.equal(btn!._transition, 3, `${p} 的过渡应为 SCALE(3)`);
         assert.ok(near(Number(btn!._zoomScale ?? 1), 0.9), `${p} 的缩放系数应为 0.9`);
     }
-    // ⚠️ 宝箱的按下态是 **COLOR**（FGUI `downEffect="dark"`）——
-    //    SCALE 过渡会和呼吸 tween 抢 `scale`
     const boxButton = box.comp('Box', 'cc.Button');
     assert.ok(boxButton, 'Box 上没有 cc.Button');
-    assert.equal(boxButton!._transition, 1, 'Box 的过渡应为 COLOR(1)');
-    assert.equal(box.refPath(boxButton!._target), `${box.rootName}/Box`);
+    assert.equal(boxButton!._transition, 3, 'Box 同样走 SCALE(3)');
+    assert.ok(near(Number(boxButton!._zoomScale ?? 1), 0.92), 'Box 缩放系数 0.92');
 });
 
-test('D12 `@property` 逐条：主脚本 12 + 行脚本 11 + 三个奖励格各 2', () => {
+test('D12 `@property` 逐条：主脚本 11 + 行脚本 11 + 宝箱 4', () => {
     assertBinds(task, PAGE_TS, '', [
         ['header', 'TitleBg'],
         ['taskList', 'TaskListView'],
-        ['progressFill', 'TaskProgress/ProgressFill'],
-        ['progressLabel', 'TaskProgress/ProgressLabel'],
-        ['countLabel', 'CountLabel'],
-        ['adLabel', 'AdLabel'],
-        ['box1', 'Box1'],
-        ['box2', 'Box2'],
-        ['box3', 'Box3'],
+        ['progressFill', 'MilestonePanel/MilestoneTrack/MilestoneFill'],
+        ['countLabel', 'MilestonePanel/Badge/CountLabel'],
+        ['adNotice', 'AdNotice'],
+        ['adLabel', 'AdNotice/AdLabel'],
+        ['box1', 'MilestonePanel/Box1'],
+        ['box2', 'MilestonePanel/Box2'],
+        ['box3', 'MilestonePanel/Box3'],
         ['rewardNode', 'Reward'],
-        ['rewardSlot', 'Reward/Goods'],
+        ['rewardItem', 'Reward/RewardItem'],
         ['rewardClose', 'Reward/ClickClose'],
     ], 'LeagueTaskPage');
 
     assertBinds(task, ROW_TS, ROW, [
         ['titleLabel', `${ROW}/Title`],
-        ['rewardSlot', `${ROW}/Reward`],
-        ['rewardSlot1', `${ROW}/Reward1`],
+        ['rewardItem', `${ROW}/Reward`],
+        ['rewardItem1', `${ROW}/Reward1`],
         ['progressNode', `${ROW}/Progress`],
-        ['progressFill', `${ROW}/Progress/ProgressFill`],
-        ['progressLabel', `${ROW}/Progress/ProgressLabel`],
+        ['progressFill', `${ROW}/Progress/Track/Fill`],
+        ['progressLabel', `${ROW}/Progress/Track/Label`],
         ['getButton', `${ROW}/BtnGet`],
         ['getRedDot', `${ROW}/BtnGet/RedDot`],
         ['goButton', `${ROW}/BtnGo`],
@@ -1035,20 +1094,58 @@ test('D12 `@property` 逐条：主脚本 12 + 行脚本 11 + 三个奖励格各 
         ['doneTag', `${ROW}/DoneTag`],
     ], 'LeagueTaskRow');
 
-    for (const [slot, icon, count] of [
-        [`${ROW}/Reward`, `${ROW}/Reward/Icon`, `${ROW}/Reward/Count`],
-        [`${ROW}/Reward1`, `${ROW}/Reward1/Icon`, `${ROW}/Reward1/Count`],
-        ['Reward/Goods', 'Reward/Goods/Icon', 'Reward/Goods/Count'],
-    ] as const) {
-        assertBinds(task, SLOT_TS, slot, [['icon', icon], ['countLabel', count]], 'LeagueRewardSlot');
-    }
-
     assertBinds(box, BOX_TS, '', [
         ['chest', 'Box'],
-        ['valueLabel', 'Value'],
+        ['valueLabel', 'Pill/Value'],
         ['checkMark', 'Check'],
         ['redDot', 'RedDot'],
     ], 'LeagueTaskBox');
+});
+
+test('D12b 三个 RewardItem 实例的覆写：名称 / 位置 / 图标 78×78 不裁剪 / 数量 Xnn 24px 描边右对齐', () => {
+    const rewardUuid = uuidOfPrefab(REWARD_ITEM_PREFAB);
+    const wanted: readonly (readonly [string, string, number, number])[] = [
+        [`${ROW}/Reward`, 'Reward', -196, -19],
+        [`${ROW}/Reward1`, 'Reward1', -91, -19],
+        ['Reward/RewardItem', 'RewardItem', 0, 0],
+    ];
+    // RewardItem.prefab 内部 fileId（icon 节点 / icon UITransform / icon Sprite / num 节点 / num UITransform / num Label / frame Sprite）
+    const ICON_UIT = 'lt8PJTmp3uuKdi5cJK3vye';
+    const ICON_SPR = 'yGAAx1xA14SHtkTCMnDgZn';
+    const NUM_NODE = '7dKp8bCVNFL54ApyL0JgWI';
+    const NUM_UIT = 'EuWUcEnwNW5jr8nO7wKTHY';
+    const NUM_LABEL = 'dg54z7T5iBpi6ryYLIGWH1';
+    const FRAME_SPR = 'eik7RFiYAz4z1422/wIpxq';
+    for (const [path, name, x, y] of wanted) {
+        const full = `${task.rootName}/${path}`;
+        const inst = task.instances.find((i) => i.shell.path === full && i.uuid === rewardUuid);
+        assert.ok(inst, `${path} 应是 RewardItem 嵌套实例`);
+        assert.equal(inst!.overrides.get('_name'), name, `${path} 实例名`);
+        const pos = inst!.overrides.get('_lpos') as { x: number; y: number };
+        assert.ok(near(pos.x, x) && near(pos.y, y), `${path} 位置应为 (${x}, ${y})，实得 (${pos.x}, ${pos.y})`);
+        // 图标：78×78、不裁剪（CUSTOM 尺寸下 `_isTrimmedMode=false` 才铺满品质框）
+        const iconSize = inst!.childOverrides.get(ICON_UIT)?.get('_contentSize') as { width: number; height: number };
+        assert.ok(iconSize && near(iconSize.width, 78) && near(iconSize.height, 78), `${path} 图标应 78×78`);
+        assert.equal(inst!.childOverrides.get(ICON_SPR)?.get('_isTrimmedMode'), false, `${path} 图标不裁剪`);
+        assert.equal(inst!.childOverrides.get(FRAME_SPR)?.get('_isTrimmedMode'), false, `${path} 品质框不裁剪`);
+        // 数量：右下角 (44,-28)，76×30、右对齐、溢出 SHRINK，24px 粗体白字 + 深棕描边 3
+        const numPos = inst!.childOverrides.get(NUM_NODE)?.get('_lpos') as { x: number; y: number };
+        assert.ok(near(numPos.x, 44) && near(numPos.y, -28), `${path} 数量位置应为 (44,-28)`);
+        const numBag = inst!.childOverrides.get(NUM_UIT);
+        const numSize = numBag?.get('_contentSize') as { width: number; height: number };
+        assert.ok(numSize && near(numSize.width, 76) && near(numSize.height, 30), `${path} 数量框应 76×30`);
+        const numAnchor = numBag?.get('_anchorPoint') as { x: number; y: number };
+        assert.ok(near(numAnchor.x, 1) && near(numAnchor.y, 0.5), `${path} 数量框锚点应 (1,0.5)`);
+        const lab = inst!.childOverrides.get(NUM_LABEL);
+        assert.equal(lab?.get('_fontSize'), 24, `${path} 数量字号 24`);
+        assert.equal(lab?.get('_lineHeight'), 30, `${path} 数量行高 30`);
+        assert.equal(lab?.get('_isBold'), true, `${path} 数量粗体`);
+        assert.equal(lab?.get('_outlineWidth'), 3, `${path} 数量描边 3`);
+        const oc = lab?.get('_outlineColor') as { r: number; g: number; b: number };
+        assert.deepEqual([oc.r, oc.g, oc.b], [44, 24, 10], `${path} 数量描边色 #2C180A`);
+        assert.equal(lab?.get('_horizontalAlign'), 2, `${path} 数量右对齐`);
+        assert.equal(lab?.get('_overflow'), 1, `${path} 数量溢出 SHRINK`);
+    }
 });
 
 // ============================================================
@@ -1109,7 +1206,7 @@ test('E4 防连点 + 写后三态收口（`ok` 重读、`offline` / 其它各给
         '广告请求回来先判页面存活再收口');
 });
 
-test('E5 宝箱点击三支 + 浮框定位（`reward.y = box.y + 105`）+ 「前往」只提示不关面板', () => {
+test('E5 宝箱点击三支 + 浮框定位（`reward.y = box.y + 105`）+ 顶部进度 472 / 页脚胶囊显隐', () => {
     const code = readFileSync(PAGE_TS, 'utf8');
     // 三支：可领取 ⇒ 发包；不可领取 ⇒ 弹浮框；已领取 ⇒ 什么都不做
     assert.ok(/view\.state === LeagueTaskBoxState\.CanReward/.test(code), '缺「可领取」分支');
@@ -1119,22 +1216,39 @@ test('E5 宝箱点击三支 + 浮框定位（`reward.y = box.y + 105`）+ 「前
     assert.ok(boxClick.includes('this.showReward(view)'), '「不可领取」点下去要弹浮框');
     assert.ok(!/state === LeagueTaskBoxState\.Rewarded[\s\S]{0,200}request/.test(boxClick), '「已领取」不该发任何包');
 
-    // 浮框：老端 `rewardCom.y = box.y - rewardCom.height` ⇒ 本端 `box.y + 宝箱半高 + 浮框半高`
-    assert.ok(/const TASK_BOX_REWARD_GAP = 105;/.test(code), '浮框间距应为 100/2 + 110/2');
+    // 浮框：`box.y + 宝箱半高 + 浮框半高`
+    assert.ok(/const TASK_BOX_REWARD_GAP = 105;/.test(code), '浮框间距应为 86/2 + 110/2 ≈ 98 取 105 对齐效果图');
     assert.ok(/setPosition\(new Vec3\(p\.x, p\.y \+ TASK_BOX_REWARD_GAP, p\.z\)\)/.test(code),
         '浮框要贴在「被点的那个宝箱」正上方（x 不变、y 加间距）');
     assert.ok(/rewardNode\.active = true/.test(code) && code.includes('hideReward()'), '浮框显隐要成套');
 
+    // 浮框里的物品格也走公共 RewardItemView：render 四件套 + 数量前缀 X
+    const showReward = code.slice(code.indexOf('private showReward('), code.indexOf('private hideReward('));
+    assert.ok(showReward.includes('getComponent(RewardItemView)'), '浮框物品格要取公共 RewardItemView');
+    assert.ok(showReward.includes('item.render({'), '浮框物品格要调 RewardItemView.render');
+    assert.ok(showReward.includes('`${LEAGUE_TASK_REWARD_COUNT_PREFIX}${amount}`'), '浮框数量也要带 X 前缀');
+    assert.ok(showReward.includes('framePath: this.slotFramePathOf(reward.resId)'), '浮框物品格要传品质框覆写路径');
+
+    // 行内奖励格品质框：与商店共用 leagueTaskSlotFramePath
+    const slotPath = code.slice(code.indexOf('private slotFramePathOf('), code.indexOf('private applyProgress('));
+    assert.ok(slotPath.includes('leagueTaskSlotFramePath(info.quality)'), '品质框覆写走 leagueTaskSlotFramePath');
+    assert.ok(slotPath.includes('snapshot.items.get(resId) ?? snapshot.resources.get(resId)'), '先查道具表再查资源表');
+
     assert.match(code, /requestMainJump\(this, \{ goto: view\.goto \}\)/);
-    const jump = code.slice(code.indexOf('private jump('), code.indexOf('private async onBoxClick('));
+    const jump = code.slice(code.indexOf('private jump('), code.indexOf('private async watchAd('));
     assert.ok(!jump.includes('this.close('), '「前往」不该顺手关掉面板');
 
-    // 顶部进度条：`lab_title` 恒置空（老端 `setText("")`），填充按 value/max 改宽度
-    assert.ok(/this\.progressLabel\.string = ''/.test(code), '顶部百分比文案应恒为空');
-    assert.ok(/const TASK_PROGRESS_FULL_WIDTH = 441;/.test(code), '顶部满宽应为 441（637/652×452）');
-    assert.ok(code.includes('progressValue') && code.includes('progressMax'), '进度应取快照的 value/max');
-    // 广告行整块隐藏
-    assert.ok(/this\.adLabel\.node\.active = available/.test(code), '广告没接入时整行隐藏（别显示假的 0/0）');
+    // 顶部里程碑进度：满宽 472（轨道 480 − 左右各 4）
+    assert.ok(/const TASK_PROGRESS_FULL_WIDTH = 472;/.test(code), '顶部满宽应为 472（480 − 4×2）');
+    assert.ok(code.includes('this.progressFill.node.getComponent(UITransform)')
+        && code.includes('TASK_PROGRESS_FULL_WIDTH * ratio'), '进度填充按 value/max 改宽度');
+    // 页脚胶囊：广告没接入隐藏整行；接入时文案用带空格的模板
+    assert.ok(/this\.adNotice\.active = available/.test(code), '广告未接入时整行隐藏（别显示假的 0/0）');
+    assert.ok(code.includes('fillLeagueText(LEAGUE_TEXTS.task.adTextTemplate, snapshot.adRest, snapshot.adLimit)'),
+        '页脚文案应走 fillLeagueText + adRest/adLimit');
+    // 宝箱贴图：按 tier 取 leagueTaskBoxArt（三档 closed/open 共 6 张）
+    assert.ok(code.includes('leagueTaskBoxArt(state, tier)') && code.includes('loadArt(art, LEAGUE_ART_ROOT)'),
+        '六级宝箱帧走 leagueTaskBoxArt + LEAGUE_ART_ROOT');
 });
 
 test('E6 LeagueRepository：`loadTask` 只读缓存、`progressValue = min(done, total)`、`showAd` 来自 `todayTaskAdvTimes`', () => {
@@ -1171,9 +1285,8 @@ test('E6 LeagueRepository：`loadTask` 只读缓存、`progressValue = min(done,
     assert.ok(repo.includes('RequestTaskUnionGetReward') && repo.includes('RequestTaskUnionGetProgressReward'));
 });
 
-test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三处「别按直觉改」', () => {
+test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 公共 RewardItemView + 满宽 194', () => {
     const row = readFileSync(ROW_TS, 'utf8');
-    // 一个 controller 摊成 5 处 bool
     for (const line of [
         'this.getButton.active = canReward;',
         'this.goButton.active = undone;',
@@ -1184,20 +1297,36 @@ test('E7 LeagueTaskRow：5 处显隐绝对赋值 + 红点走 `setRedDot` + 三�
         assert.ok(row.includes(line), `缺一句绝对赋值：${line}`);
     }
     // ① 红点与按钮可见性同源
-    assert.ok(row.includes('dot.setRedDot(canReward ? 1 : 0)'), '必须用 `setRedDot()`（`RedDot.onLoad` 会压三个子节点）');
-    assert.ok(/dot\.setRedDot\(canReward \? 1 : 0\)/.test(row));
-    // ② 只有一颗红点 @property（`btn_go` / `btn_adv` 不建）
+    assert.ok(row.includes('dot.setRedDot(canReward ? 1 : 0)'), '必须用 `setRedDot()`（`RedDot.onLoad` 会压子节点）');
+    // ② 只有一颗红点 @property（`BtnGo` / `BtnAdv` 不建）
     const redDotProps = [...row.matchAll(/@property\([^)]*\)\s*\n\s*(\w+)\s*:/g)]
         .map((m) => m[1])
         .filter((name) => /reddot/i.test(name));
     assert.deepEqual(redDotProps, ['getRedDot'],
         '只该有 `getRedDot` 一颗（老端从没驱动过 `btn_go` / `btn_adv` 的红点）');
-    // ③ `btn_adv` 恒灭（第三道门直接关死）
-    assert.ok(row.includes('leagueAdPlaybackAvailable'), '`btn_adv` 的可见性要过广告能力闸');
-    // 进度条满宽是常量、不现算（现算会越缩越小）
-    assert.ok(/export const LEAGUE_TASK_ROW_PROGRESS_FULL_WIDTH = 156;/.test(row));
+    // ③ `BtnAdv` 恒灭（第三道门直接关死）
+    assert.ok(row.includes('leagueAdPlaybackAvailable'), '`BtnAdv` 的可见性要过广告能力闸');
+    // 进度条满宽是常量、不现算（现算会越缩越小）：轨道 202 − 左右各 4
+    assert.ok(/export const LEAGUE_TASK_ROW_PROGRESS_FULL_WIDTH = 194;/.test(row));
+    assert.ok(/uit\.setContentSize\(Math\.max\(LEAGUE_TASK_ROW_PROGRESS_FULL_WIDTH \* ratio, 1\), uit\.contentSize\.height\)/.test(row),
+        '进度填充要按常量 × 比例改宽');
+    // 奖励格统一走公共 RewardItemView（行脚本只绑壳节点，组件从嵌套实例上取）
+    assert.ok(row.includes("import { RewardItemView } from '../common/RewardItemView'"), '缺 RewardItemView 导入');
+    assert.ok(row.includes('this.rewardItem.getComponent(RewardItemView)')
+        && row.includes('this.rewardItem1.getComponent(RewardItemView)'), 'onLoad 应解析两个 RewardItemView');
+    assert.ok(/render\(\s*view: ILeagueTaskRowView \| null,\s*showAd: boolean,\s*framePathOf: \(resId: number\) => string \| undefined,?\s*\)/.test(row),
+        'render 签名应为 (view, showAd, framePathOf)');
+    assert.ok(row.includes('item.render({') && row.includes('framePath,'), '奖励格 render 要传 framePath 覆写品质框');
+    assert.ok(row.includes("export const LEAGUE_TASK_REWARD_COUNT_PREFIX = 'X';"), '数量前缀应为大写 X（效果图 X10 / X50）');
+    assert.ok(row.includes('`${LEAGUE_TASK_REWARD_COUNT_PREFIX}${amount}`'), '数量文案要带 X 前缀');
+    assert.ok(row.includes('amountText: amount > 0 ?') && row.includes("''"), 'amount<=0 时数量留空');
+    // 缺位整格隐藏（不显示空格）
+    assert.ok(row.includes('if (!reward) {') && row.includes('slot.active = false;'), '没有奖励时整格 active=false');
     // 三颗按钮各绑一次；空槽点了不发
     assert.ok(/private bind\(\): void/.test(row) && row.includes('this.bound'));
+    assert.ok(row.includes('button.node.on(Button.EventType.CLICK, handler, this)'), '按钮点击要在 onLoad 绑定');
+    assert.ok(row.includes('protected onDestroy(): void') && row.includes('this.unbind(this.getButton, this.onGetClick)'),
+        'onDestroy 要解绑三颗按钮');
     assert.ok(row.includes('const view = this.current;'));
 });
 
@@ -1208,8 +1337,8 @@ test('E8 LeagueTaskBox：呼吸动效复刻 FGUI 过渡 `t0`，缩放挂 `Box`�
     assert.ok(/export function leagueTaskBreathScale\(elapsed: number\): number/.test(code), '缺纯函数呼吸曲线');
     assert.ok(/leagueTaskBreathScale\(this\.breathElapsed\)/.test(code), 'update 必须按纯函数写缩放');
     assert.equal(/\btween\s*\(/.test(code), false, '不再用 tween 驱动呼吸');
-    // ⚠️ 缩放挂 `chest.node`（FGUI 过渡的 target 是那颗按钮），不是本节点
-    assert.ok(/const node = this\.chest \? this\.chest\.node : null;/.test(code), '缩放应挂在 Box 上（挂本节点会连带 Value/Check/RedDot 一起脉动）');
+    // ⚠️ 缩放挂 `chest.node`（那颗宝箱图），不是本节点
+    assert.ok(/const node = this\.chest \? this\.chest\.node : null;/.test(code), '缩放应挂在 Box 上（挂本节点会连带 Pill/Check/RedDot 一起脉动）');
     assert.ok(/this\.breathing = false;/.test(code), 'onDestroy 必须停呼吸驱动');
     // 三态绝对赋值
     assert.ok(code.includes('this.checkMark.active = view.state === LeagueTaskBoxState.Rewarded'), '对勾只在「已领取」页');
@@ -1217,7 +1346,9 @@ test('E8 LeagueTaskBox：呼吸动效复刻 FGUI 过渡 `t0`，缩放挂 `Box`�
     assert.ok(code.includes('this.valueLabel.string = String(view.milestone)'), '里程碑数字取自表');
     assert.ok(code.includes('if (frame && this.chest) this.chest.spriteFrame = frame'),
         '帧为 null 时**保留** prefab 静态图（不清成空白）');
-    // 三条点击支路由宿主决定
+    // 点击挂在 `Box` 的 cc.Button 上，出口交给宿主
+    assert.ok(code.includes('this.chest.getComponent(Button)') && code.includes('button.node.on(Button.EventType.CLICK, this.onClick, this)'),
+        '点击要在 onLoad 绑到 Box 的 cc.Button');
     assert.ok(code.includes('onBoxClick'), '点击出口要交给宿主（发包 / 弹浮框都不属于这一层）');
 });
 

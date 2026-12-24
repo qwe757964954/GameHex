@@ -1,8 +1,8 @@
 import { NetFailureReason, NetRequestStatus } from '../../core/types/NetResult';
-import { toCount, toIdString, toPositiveInt } from '../../core/value/Coerce';
+import { isUInt32, toCount, toIdString, toPositiveInt } from '../../core/value/Coerce';
 import { WRITE_TIMEOUT_MS } from './Timeouts';
 
-export { NetFailureReason, NetRequestStatus, toCount, toIdString, toPositiveInt };
+export { isUInt32, NetFailureReason, NetRequestStatus, toCount, toIdString, toPositiveInt };
 
 export interface IGameSendPort {
     readonly isConnected: boolean;
@@ -19,6 +19,7 @@ export interface IGameRequestOptions {
 
 export interface IGameRequestResultOptions<TResponse, TResult> extends IGameRequestOptions {
     readonly event: string;
+    readonly caller?: object;
     readonly decode: (response: TResponse) => TResult | null;
     readonly onFailure?: (failure: NetFailureReason | null) => void;
 }

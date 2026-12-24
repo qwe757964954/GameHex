@@ -568,9 +568,9 @@ export async function loadTerritoryBattleArt(
         // 在 `image/territory/` 根目录 ⇒ 与锁标 / 地皮同进 `auto-atlas.pac`，同帧能合批。
         loadFrame(assets, spriteFramePath(TERRITORY_ART_ROOT, 'icon_baoxiang')),
         loadFrame(assets, spriteFramePath(TERRITORY_BUILDING_ART_ROOT, 'territory_bonus_v1')),
-        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'ui/panel/cu_title_brown')),
-        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'cu_ty_btn09')),
-        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'cu_ty_btn13')),
+        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'ui/panel/title')),
+        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'ui/button/btn_cancel_blue')),
+        loadFrame(assets, spriteFramePath(COMMON_ART_ROOT, 'ui/button/btn_primary_yellow')),
         loadBuildAssets(assets),
         // 气泡底图：已通关蓝 `frame_03` / **未通关红 `frame_02`**。
         // 两张都是 `spawn-region` 下 94×45 带小尾巴的同款异色图，槽位二选一由

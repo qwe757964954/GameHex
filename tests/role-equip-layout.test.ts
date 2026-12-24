@@ -13,7 +13,7 @@
  *
  * 另一半根因是 `cc.Sprite._sizeMode` 默认 **TRIMMED(1)**：赋值 spriteFrame 时引擎会
  * `setContentSize(帧.原始尺寸)`，把 prefab 里声明的 100×100 改写成贴图的原始尺寸
- * （品质框 `cu_quality_05` 实测 122×125、装备图标 79×80 ~ 94×98 各不相同）
+ * （品质框 `frame/common_img_pzk_01` 实测 122×125、装备图标 79×80 ~ 94×98 各不相同）
  * ⇒ 框捅出格子、图标大小参差不齐。**必须 `sizeMode = CUSTOM(0)`**。
  *
  * ## 本文件锁什么
@@ -23,10 +23,9 @@
  * 3. 框 / 图标的 `cc.Sprite.sizeMode === 0`（CUSTOM），否则运行时会被贴图尺寸顶开；
  * 4. 层级序：图标在等级文字之前（文字压在图标上，反了会被盖住）；
  * 5. `RoleBagItem/QualityFrame` 同样不能是 TRIMMED（背包列表共用同一套品质框）；
- * 6. 等级文字贴**右下**：`anchor(1,0)` + `lpos(95,-100)`，对齐老端
- *    `组件_公用_装备.text_level`（盒 `[41,95]×[66,100]` ⇒ **距框右 5 / 贴框底 0**）。
- *    ⚠️ 2026-09-28 山猫：「物品框的文字在右下角」—— 此前一轮曾把 `LevelLabel` 放到**左下**
- *    （`anchor(0,0)` + `lpos(18,-79)`），与老端反了个方向。
+ * 6. 等级文字贴**右下**（`anchor(1,0)` + `lpos(87,-87)`，距 96 品质框右/底各 9px）；
+ *    2026-12-23 蓝湖「角色界面」效果稿改版：装备格整体 100→96、品质框/图标同步 96，
+ *    左上角新增阶数牌 `RankTag`（46×27，`label.png`），槽底新增宝石托板 `GemPlate`（96×41，`frame_02.png`）。
  */
 
 import assert from 'node:assert/strict';
@@ -122,6 +121,12 @@ test('★ 装备栏 6 格的框/图标/等级文字都在 com_goods 盒内（父
         assert.equal(res(arr, script.iconSprite), sprite(arr, icon));
         assert.equal(res(arr, script.levelLabel), compOf(arr, level, 'cc.Label'));
 
+        const rankTag = findNode(arr, goods, 'RankTag');
+        assert.ok(rankTag, `Equip${i} 缺少 RankTag 阶数牌`);
+        assert.equal(res(arr, script.rankTag), rankTag, `Equip${i} 的 rankTag 必须绑定到 com_goods/RankTag`);
+        assert.equal(res(arr, script.rankLabel), compOf(arr, findNode(arr, rankTag!, 'RankLabel')!, 'cc.Label'),
+            `Equip${i} 的 rankLabel 必须绑定到 RankTag/RankLabel 的 Label`);
+
         const gemGroup = findNode(arr, slot, '组件_宝石')!;
         assert.equal(res(arr, script.gemGroup), gemGroup);
         assert.equal(script.gemButtons.length, ROLE_GEM_SOCKET_COUNT);
@@ -144,10 +149,22 @@ test('★ 装备栏 6 格的框/图标/等级文字都在 com_goods 盒内（父
             [0, 1],
             `Equip${i}/com_goods 锚点应为 (0,1)`,
         );
-        for (const [label, node] of [['品质框', frame], ['图标', icon], ['等级文字', level]] as const) {
+        // 旧 prefab 是 100 画布 × 0.96 = 96 视觉；缩成 96 节点后缩放必须归 1，
+        // 否则视觉只剩 92.16：比 96 宽的宝石托板窄、阶数牌/等级/图标整体缩小错位（看起来重叠）。
+        const goodsScale = goods._lscale as { x: number; y: number };
+        assert.deepEqual([goodsScale.x, goodsScale.y], [1, 1], `Equip${i}/com_goods 缩放必须为 1（不能保留旧的 0.96）`);
+        for (const [label, node] of [['品质框', frame], ['图标', icon], ['等级文字', level], ['阶数牌', findNode(arr, goods, 'RankTag')!]] as const) {
             const b = box(arr, node);
             assert.ok(inside(b, g), `Equip${i} ${label} 溢出格子：${JSON.stringify(b)} 不在 ${JSON.stringify(g)} 内`);
         }
+
+        // 槽底宝石托板：96×41、anchor(0,1)、lpos(0,-81)，且是首子节点（画在 SlotBg 之下）。
+        const gemPlate = findNode(arr, slot, 'GemPlate');
+        assert.ok(gemPlate, `Equip${i} 缺少 GemPlate 宝石托板`);
+        const plateTf = ui(arr, gemPlate!)!;
+        assert.deepEqual([plateTf._contentSize.width, plateTf._contentSize.height], [96, 41], `Equip${i} 宝石托板尺寸`);
+        assert.deepEqual([gemPlate!._lpos.x, gemPlate!._lpos.y], [0, -81], `Equip${i} 宝石托板位置`);
+        assert.equal((slot._children as any[])[0].__id__, arr.indexOf(gemPlate!), `Equip${i} GemPlate 必须是首子节点`);
     }
 });
 
@@ -159,20 +176,20 @@ test('★ 品质框锚点与父同口径 (0,1) + lpos (0,0)：写成 (0.5,0.5) �
         const t = ui(arr, frame)!;
         assert.deepEqual([t._anchorPoint.x, t._anchorPoint.y], [0, 1], `Equip${i} 品质框锚点`);
         assert.deepEqual([frame._lpos.x, frame._lpos.y], [0, 0], `Equip${i} 品质框 lpos`);
-        assert.deepEqual([t._contentSize.width, t._contentSize.height], [100, 100], `Equip${i} 品质框尺寸`);
+        assert.deepEqual([t._contentSize.width, t._contentSize.height], [96, 96], `Equip${i} 品质框尺寸`);
     }
 });
 
-test('★ 图标锚点必须居中 (0.5,0.5) + lpos (50,-50)：缩放在锚点上做，写 (0,1) 会往左上缩', () => {
+test('★ 图标锚点必须居中 (0.5,0.5) + lpos (48,-48)：缩放在锚点上做，写 (0,1) 会往左上缩', () => {
     const arr = load(ROLE);
     const root = res(arr, arr[0].data)!;
     for (const i of SLOTS) {
         const { goods, icon } = slotParts(arr, root, i);
         const t = ui(arr, icon)!;
         assert.deepEqual([t._anchorPoint.x, t._anchorPoint.y], [0.5, 0.5], `Equip${i} 图标锚点必须居中`);
-        // 100×100 的图标以 (50,-50) 落在 100×100、anchor(0,1) 的 com_goods 中心 ⇒ 视觉与旧的 (0,0) 完全等价。
-        assert.deepEqual([icon._lpos.x, icon._lpos.y], [50, -50], `Equip${i} 图标 lpos`);
-        assert.deepEqual([t._contentSize.width, t._contentSize.height], [100, 100], `Equip${i} 图标尺寸`);
+        // 96×96 的图标以 (48,-48) 落在 96×96、anchor(0,1) 的 com_goods 中心 ⇒ 视觉与旧的 (0,0) 完全等价。
+        assert.deepEqual([icon._lpos.x, icon._lpos.y], [48, -48], `Equip${i} 图标 lpos`);
+        assert.deepEqual([t._contentSize.width, t._contentSize.height], [96, 96], `Equip${i} 图标尺寸`);
 
         // 容器仍保持 (0,1)：只有图标的锚点变了，别顺手把 com_goods 也改成居中。
         assert.deepEqual([ui(arr, goods)!._anchorPoint.x, ui(arr, goods)!._anchorPoint.y], [0, 1], `Equip${i}/com_goods 锚点`);
@@ -192,26 +209,38 @@ test('★ 框/图标的 Sprite.sizeMode 必须是 CUSTOM(0) —— TRIMMED 会�
     }
 });
 
-test('★ 等级文字贴右下 —— 对齐老端 组件_公用_装备.text_level（盒 [41,95]×[66,100] ⇒ 距右 5 / 贴底 0）', () => {
+test('★ 等级文字贴右下（蓝湖 96 品质框：anchor(1,0) + lpos(87,-87)，距右/底各 9px）', () => {
     const arr = load(ROLE);
     const root = res(arr, arr[0].data)!;
     for (const i of SLOTS) {
         const { goods, level } = slotParts(arr, root, i);
         const t = ui(arr, level)!;
-        // 老端 FGUI（`zarts/.../共用组件/组件/物品框/组件_公用_装备.xml`）：
-        //   <text name="text_level" xy="41,66" size="54,34">
-        //     <relation target="" sidePair="right-right,bottom-bottom"/>
-        // 盒 = [41,95]×[66,100]（100×100 的 com_goods 里）⇒ 右边缘距框右 5、底边贴框底。
-        // 2026-09-28 山猫指出「物品框的文字在右下角」，此前一度被放在左下角。
+        // 蓝湖效果稿：等级「Lv.1」bbox (86,296,32,15)，装备格左上 (31,224) ⇒ 相对格子贴右下角留出 9px。
         assert.deepEqual([t._anchorPoint.x, t._anchorPoint.y], [1, 0], `Equip${i} 等级文字锚点应为右下 (1,0)`);
-        assert.deepEqual([level._lpos.x, level._lpos.y], [95, -100], `Equip${i} 等级文字 lpos`);
+        assert.deepEqual([level._lpos.x, level._lpos.y], [87, -87], `Equip${i} 等级文字 lpos`);
 
-        // 用「渲染盒」再钉一遍 —— anchor 在右下 ⇒ `cc.Label.overflow=NONE` 按文本回写
-        // contentSize 时，右/底两条边不受影响（这正是选 (1,0) 而不是 (0.5,0.5) 的原因）。
+        // 用「渲染盒」再钉一遍 —— anchor 在右下 ⇒ 右/底两条边由锚点定住。
         const b = box(arr, level);
         const g = box(arr, goods, true);
-        assert.ok(Math.abs(b.r - (g.r - 5)) <= 0.01, `Equip${i} 等级文字右边缘应距框右 5，实际 ${(g.r - b.r).toFixed(2)}`);
-        assert.ok(Math.abs(b.b - g.b) <= 0.01, `Equip${i} 等级文字底边应贴框底，实际差 ${(b.b - g.b).toFixed(2)}`);
+        assert.ok(Math.abs(b.r - (g.r - 9)) <= 0.01, `Equip${i} 等级文字右边缘应距框右 9，实际 ${(g.r - b.r).toFixed(2)}`);
+        assert.ok(Math.abs(b.b - (g.b + 9)) <= 0.01, `Equip${i} 等级文字底边应距框底 9，实际 ${(b.b - g.b).toFixed(2)}`);
+    }
+});
+
+test('★ 阶数牌 RankTag：46×27 贴 com_goods 左上，文字“1阶”深棕 #732c00', () => {
+    const arr = load(ROLE);
+    const root = res(arr, arr[0].data)!;
+    for (const i of SLOTS) {
+        const { goods } = slotParts(arr, root, i);
+        const rankTag = findNode(arr, goods, 'RankTag')!;
+        const tf = ui(arr, rankTag)!;
+        assert.deepEqual([tf._contentSize.width, tf._contentSize.height], [46, 27], `Equip${i} 阶数牌尺寸`);
+        assert.deepEqual([tf._anchorPoint.x, tf._anchorPoint.y], [0, 1], `Equip${i} 阶数牌锚点`);
+        assert.deepEqual([rankTag._lpos.x, rankTag._lpos.y], [1, 0], `Equip${i} 阶数牌位置`);
+        const label = findNode(arr, rankTag, 'RankLabel')!;
+        const comp = compOf(arr, label, 'cc.Label')!;
+        assert.equal(comp._string, '1阶');
+        assert.deepEqual([comp._color.r, comp._color.g, comp._color.b], [115, 44, 0], `Equip${i} 阶数牌文字色应为 #732c00`);
     }
 });
 
@@ -240,7 +269,7 @@ test('★ 装备图标缩放统一 0.9：6 格 Icon._lscale 一致（§199；单
             `Equip${i} 图标缩放应为 ${ROLE_EQUIP_ICON_SCALE}`,
         );
 
-        // 渲染后的可见边长（100 画布 × 缩放）必须落在品质框的黑边以内（96 框 − 每边 4 描边）。
+        // 渲染后的可见边长（96 画布 × 缩放 = 86.4）必须落在角色框内可用区 92 以内。
         const t = ui(arr, icon)!;
         const visible = Math.max(t._contentSize.width, t._contentSize.height)
             * Math.max(icon._lscale.x, icon._lscale.y);

@@ -1178,17 +1178,20 @@ test('任务/商品按钮文案与状态枚举一一对应（四态 / 三态都�
     }
 });
 
-test('美术口径：品质框按「框档」枚举 4 张（按品质档枚举会漏掉 04）', () => {
+test('美术口径：品质框全量枚举 7 张切图（按颜色编号 01..07）', () => {
     assert.deepEqual([...QUALITY_FRAME_NAMES], [
         'common_img_pzk_01',
         'common_img_pzk_02',
         'common_img_pzk_03',
         'common_img_pzk_04',
+        'common_img_pzk_05',
+        'common_img_pzk_06',
+        'common_img_pzk_07',
     ]);
-    assert.equal(qualityFrameName(1), 'common_img_pzk_01');
-    assert.equal(qualityFrameName(2), 'common_img_pzk_01', '品质 2 → 第 1 档（老端就是 4 张框盖 5+ 种品质）');
-    assert.equal(qualityFrameName(3), 'common_img_pzk_02');
-    assert.equal(qualityFrameName(99), 'common_img_pzk_04', '高品级封顶第 4 档');
+    assert.equal(qualityFrameName(1), 'common_img_pzk_05');
+    assert.equal(qualityFrameName(2), 'common_img_pzk_03');
+    assert.equal(qualityFrameName(3), 'common_img_pzk_04');
+    assert.equal(qualityFrameName(99), 'common_img_pzk_07', '高品级封顶第 7 档（彩框）');
     assert.equal(qualityFrameLevel(0), 1);
     assert.equal(qualityFrameLevel(1.9), 1, '小数向下取整');
     assert.equal(SEVEN_DAY_ART_ROOT, 'image/sevenDay');
@@ -1276,16 +1279,16 @@ test('真表 + 磁盘：七日狂欢的奖励图标能解析出来，且解析�
 test('七日美术资源都在 image/sevenDay 或复用目录下，且九宫图的 border 已按 FGUI scale9grid 写入', () => {
     // ⚠️ `SEVEN_DAY_ART_ROOT` 是**运行时**路径（相对 `resources`）；落盘时还要带 `assets/resources/`。
     const artDir = assetPath(`${SEVEN_DAY_ART_ROOT}`);
-    /** 与公共件逐字节相同、已删除七日副本的图。 */
+    /** 复用公共目录（旧七日副本或旧按钮样式已清理）的图。 */
     const shared: Readonly<Record<string, readonly [string, string]>> = {
         sd_deco: ['image/battletoken', 'bt_qrdl_hero'],
         sd_title: ['image/battletoken', 'bt_qrdl_title'],
-        sd_tab_off: ['image/common/ui/button', 'cu_ty_btn22'],
-        sd_row_bg: ['image/common/ui/panel', 'cu_frame_zhikuang01'],
-        sd_chip_bg: ['image/common', 'cu_ty_btn29'],
-        sd_btn_green: ['image/common', 'cu_ty_btn28'],
-        sd_btn_blue: ['image/common/ui/button', 'cu_zb_btn02'],
-        sd_btn_red: ['image/common/ui/button', 'cu_ty_btn27'],
+        sd_tab_off: ['image/common/ui/button', 'btn_secondary_green'],
+        sd_row_bg: ['image/common/ui/panel', 'frame_tan'],
+        sd_chip_bg: ['image/common/ui/panel', 'chip_cream'],
+        sd_btn_green: ['image/common/ui/button', 'btn_secondary_green'],
+        sd_btn_blue: ['image/common/ui/button', 'btn_cancel_blue'],
+        sd_btn_red: ['image/common/ui/button', 'btn_primary_yellow'],
         sd_taken: ['image/common', 'act_taken_stamp'],
     };
     const required = [
@@ -1317,13 +1320,15 @@ test('七日美术资源都在 image/sevenDay 或复用目录下，且九宫图�
     // 只有 Sprite.type = SLICED(1) 的图才需要 border；缺了不会报错，只是拉伸时四角被拉扁。
     const slided: ReadonlyArray<readonly [string, readonly [number, number, number, number]]> = [
         ['sd_panel', [85, 117, 50, 84]],
-        ['sd_row_bg', [38, 28, 41, 29]],
+        ['sd_row_bg', [18, 16, 18, 18]],
         ['sd_time_bg', [154, 17, 154, 20]],
-        ['sd_chip_bg', [54, 17, 56, 18]],
+        ['sd_chip_bg', [22, 10, 22, 10]],
         ['sd_bar_bg', [26, 8, 16, 15]],
         ['sd_bar', [7, 4, 9, 4]],
-        ['sd_btn_blue', [51, 23, 55, 26]],
-        ['sd_btn_red', [54, 17, 56, 18]],
+        ['sd_tab_off', [40, 24, 44, 20]],
+        ['sd_btn_green', [40, 24, 44, 20]],
+        ['sd_btn_blue', [40, 24, 44, 20]],
+        ['sd_btn_red', [40, 24, 44, 20]],
     ];
     for (const [name, [left, top, right, bottom]] of slided) {
         const userData = borderOf(name);
@@ -1333,12 +1338,6 @@ test('七日美术资源都在 image/sevenDay 或复用目录下，且九宫图�
             `${name} 的九宫 border 与 FGUI scale9grid 不符（拉伸会错位）`,
         );
     }
-    // `sd_btn_green` 在 FGUI 里没有 scale9grid，保持 0（别顺手补一个）
-    const green = borderOf('sd_btn_green');
-    assert.deepEqual(
-        [green.borderLeft, green.borderTop, green.borderRight, green.borderBottom],
-        [0, 0, 0, 0],
-    );
 });
 
 test('EMPTY_SEVEN_DAY_STATE 是共享常量，测试不能就地改它（后跑到的用例会连带失败）', () => {
@@ -1966,7 +1965,7 @@ test('ViewState：行/宝箱/页签展示投影与选天钳制（纯函数，不
         taskMaxDay: 1,
     });
     const frame = { fake: true } as never;
-    const qualityFrames = new Map([['common_img_pzk_04', frame]]);
+    const qualityFrames = new Map([['common_img_pzk_01', frame]]);
     const rows = listRowsOfDay(snapshot.tasks, 1, snapshot.state);
     const row = buildSevenDayRowView(snapshot, rows[0]!, qualityFrames, new Map());
     assert.equal(row.action.text, SEVEN_DAY_TEXTS.taskClaim);

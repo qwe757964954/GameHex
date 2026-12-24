@@ -385,7 +385,8 @@ test('★接线：登录绑定账号 → 章节变化同步格子 → 功能锁 
 
     const page = readSource('assets/script/app/main/MainPage.ts');
     assert.match(page, /EventMgr\.instance\.on\(TerritoryCellEvent\.StateChanged, this\.onChapterCellStateChanged, this\)/);
-    assert.match(page, /private readonly onChapterCellStateChanged = \(\): void => \{ this\.refreshOpenGates\(\); \}/);
+    assert.match(page, /private readonly onChapterCellStateChanged = \(\): void => \{\s*this\.refreshOpenGates\(\);[\s\S]*?this\.syncChapterPanel\(panel\)/);
+    assert.match(page, /panel\.updatePassedCells\(chapterId, cells\.passed\)/);
     assert.match(page, /isChapterCellUnlocked: \(chapter: number, cellId: number\) =>/);
     assert.match(page, /isChapterCellPassed: \(chapter: number, cellId: number\) =>/);
 

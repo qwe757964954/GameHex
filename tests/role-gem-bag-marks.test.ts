@@ -69,7 +69,7 @@ test('同类属性灰罩：只认同属性类型 + 同品质；空孔 / 无属�
 type Obj = Record<string, any>;
 
 const PREFAB = assetPath('ui/Role/RoleBagItem.prefab');
-const MASK_META = assetPath('image/common/cu_frame_white_zhijiao.png.meta');
+const MASK_META = assetPath('image/common/prim_round_rect.png.meta');
 const load = (): Obj[] => JSON.parse(readFileSync(PREFAB, 'utf8')) as Obj[];
 const res = (arr: Obj[], value: any): Obj | null =>
     value && typeof value === 'object' && '__id__' in value ? arr[value.__id__] ?? null : (value ?? null);
@@ -84,7 +84,7 @@ function findByName(arr: Obj[], root: Obj, name: string): Obj | null {
     return null;
 }
 
-test('★ RoleBagItem 的 Mask 节点挂在 ItemFrame 下、用九宫白框图、黑色 50% 且脚本已绑定', () => {
+test('★ RoleBagItem 的 Mask 节点挂在 ItemFrame 下、用公共圆角矩形图、黑色 50% 且脚本已绑定', () => {
     const arr = load();
     const root = res(arr, arr[0].data);
     assert.ok(root, 'RoleBagItem.prefab 根节点缺失');
@@ -106,7 +106,7 @@ test('★ RoleBagItem 的 Mask 节点挂在 ItemFrame 下、用九宫白框图�
     assert.equal(sprite!._color.a, 128, 'Mask 应为黑色 50%');
 
     const maskUuid = JSON.parse(readFileSync(MASK_META, 'utf8')).subMetas.f9941.uuid as string;
-    assert.equal(sprite!._spriteFrame.__uuid__, maskUuid, 'Mask 应使用 frame_white_zhijiao 的 SpriteFrame');
+    assert.equal(sprite!._spriteFrame.__uuid__, maskUuid, 'Mask 应使用公共 prim_round_rect 的 SpriteFrame');
 
     const script = (root!._components ?? [])
         .map((entry: any) => res(arr, entry))

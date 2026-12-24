@@ -70,7 +70,7 @@ test('account login typography and password frame match the Lanhu 720x1610 rende
         assert.equal(placeholder._actualFontSize, 26);
         assert.equal(placeholder._isBold, true);
     }
-    // 设计稿密码框图层 332×50，切图 trim 后 338×56 按节点缩放，可见边框与设计稿一致
+    // 设计稿密码框图层 332×50；login_input_password 已缩为 23×23 九宫母图，SLICED 拉伸到节点尺寸，边框与设计稿一致
     const frame = component('PasswordAccountFrame', 'cc.UITransform')._contentSize;
     assert.deepEqual([frame.width, frame.height], [332, 50]);
 });

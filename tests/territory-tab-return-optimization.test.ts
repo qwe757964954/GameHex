@@ -10,7 +10,7 @@ import { ControllerBase } from '../assets/script/framework/controller/Controller
 import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { PopupEvent } from '../assets/script/framework/ui/PopupDef';
 import { GuideEvent, GuideOutput, GuideUpdateResult } from '../assets/script/app/guide/application/GuideEvents';
-import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../assets/script/app/guide/model/GuideStepConfig';
+import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep, resolveGuideMainStepIds } from '../assets/script/app/guide/model/GuideStepConfig';
 import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../assets/script/app/guide/model/GuidePresentation';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../assets/script/app/territory/application/TerritoryEvents';
 import { CHEST_EVENTS } from '../assets/script/app/main/ChestEvents';
@@ -254,11 +254,12 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
         PopupDef: { PopupEvent },
         ShowRewardPage: { ShowRewardPage: class {} },
         ShowRewardLauncher: { showRewardQueued: () => {} },
-        GuideStepConfig: { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep },
+        GuideStepConfig: { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep, resolveGuideMainStepIds },
         GuidePresentation: { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT },
         DevLog: { devLog: () => {} },
         GuideIntroVideoCoordinator: { GuideIntroPreparation },
-        GuideIntroVideoConfig: { shouldPlayGuideIntroVideo, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
+        GuideIntroVideo: { shouldPlayGuideIntroVideo, GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS: 4500 },
+        GuideIntroVideoConfig: { GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS: 1200 },
         GuideIntroVideoLauncher: {
             GuideIntroVideoLauncher: class {
                 launch() { return Promise.resolve('error'); }
@@ -266,6 +267,24 @@ test('GuideComposition：本地已完成引导时跳过加载 GuideDialog 与立
             },
         },
     };
+
+    const loadBootstrapHelper = (file: string): Record<string, any> => {
+        const helperExports: Record<string, any> = {};
+        runInNewContext(ts.transpileModule(readFileSync(file, 'utf8'), {
+            compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+        }).outputText, {
+            exports: helperExports,
+            console,
+            require: (path: string) => {
+                const value = imports[path.split('/').pop()!];
+                assert.ok(value, `unbound import: ${path}`);
+                return value;
+            },
+        });
+        return helperExports;
+    };
+    imports.GuideFocusResolver = loadBootstrapHelper('assets/script/app/bootstrap/guide/GuideFocusResolver.ts');
+    imports.GuideHudGate = loadBootstrapHelper('assets/script/app/bootstrap/guide/GuideHudGate.ts');
 
     const exports: Record<string, any> = {};
     runInNewContext(ts.transpileModule(readFileSync('assets/script/app/bootstrap/guide/GuideComposition.ts', 'utf8'), {

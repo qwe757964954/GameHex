@@ -25,7 +25,9 @@
 > **入口**：主界面底栏第 7 格「世界」（`MainTab.World`）—— 2026-10-21 起大地图不再有单独的悬浮按钮，
 > 点格子直接 `BigMapEntry.open`。打开后是一层覆盖页，切 tab 不会销毁。
 
-世界入口首屏：地图预制体、目标弹窗与美术并行准备，各类贴图也并行加载；完整美术就绪后再搭建页面，搭建地图前注入贴图，避免先为全图绘制备用 Graphics 地形再清空。SLG 数据同步与页面准备并行，缺少回包时不阻塞世界显示；基地操作仍等服务端快照就绪，关页或换号后迟到回包按原生命周期守卫失效。
+世界入口首屏：页面、世界地图预制体与美术并行准备，首次绘制前同时注入贴图和头像；战斗冷返回直接聚焦目标格，基地地块等切入基地模式再创建。世界覆盖页完成初始化后上报主流程首屏就绪。SLG 数据同步与页面准备并行，缺少回包时不阻塞世界显示；基地操作仍等服务端快照就绪，关页或换号后迟到回包按原生命周期守卫失效。
+
+战斗切入成功后，`ProcedureMain` 可保留同账号的 SLG 覆盖页与地图资源域，停用画面、网络订阅和轮询，释放下层主城页与集结展示会话。返回时复用地图节点和世界模型，恢复订阅、刷新 SLG / 可见据点快照并定位战斗目标；账号改变或改走其他流程立即销毁保留页。
 
 ---
 
@@ -896,21 +898,22 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 **隐藏格与三档地块色**
 
 - 平时整片 `terrainByHex[*].node.active = false`；只有 `pendingBuildingId / pendingMoveInstanceId ≠ 0` 才点亮。
-- 建造/移建态点亮**整片建造区（5×5 共 25 格，2026-12-22 用户口径）**，未解锁格也可见但暗色：
-  `plotArea`（白 255,255,255,α80）= 已开放空地；`plotFootprint`（150,233,150,α140）= ghost 足迹；
-  `plotLocked`（96,96,96,α48）= 整片范围内尚未解锁的空格。
-  描边同步分三档：`placeOk` / `placeBad` / `placeLocked`（灰）。
+- 建造/移建态点亮**整片建造区（5×5 共 25 格，2026-12-23 用户口径：25 格全开放）**，全部空地同为绿色：
+  `plotArea`（148,240,76,α150）= 可放空地；`plotFootprint`（148,240,76,α205）= ghost 足迹；
+  `plotLocked`（96,96,96,α48）仅作主题色保留，正式玩法不再出现黑灰未解锁格。
+  描边同步分档：`placeOk`（绿 + 内外淡绿发光）/ `placeBad`（足迹越界红边），`placeLocked` 灰边不再触发。
   旧 `BIGMAP_BASE_TILE_FILL_ALPHA`（`BigMapBasePresentation` / `BigMapArtCatalog` 那两处注释）已删除。
-- 🔴 显示范围 ≠ 合法性：`unlockedPlotHexIds` / `placeableHexIds` / `moveableHexIds` 与 `PlotLocked` 判定完全不动。
+- 🔴 显示范围 = 合法性：`unlockedPlotHexIds` 覆盖全部 25 格；`placeableHexIds` / `moveableHexIds`
+  仍按建筑足迹是否越界 / 占位判定（不可放格红边，合法格全绿发光）。
 - 🔴 `syncPlotArea` 拿不到 `plotRows / plotCols` 时按 `cell.row / cell.column` **反推**：
   退成 1×1 会让任何 3 格足迹判越界，ghost 一格都不染（表现为「主城没有体积」），夹具 / 旧存档就吃这条。
 
-**解锁格数**
+**开放格数（2026-12-23 改为全量开放）**
 
-`bigMapUnlockedPlotHexIds`：以中心格 BFS，开放 `9 + 2 × (已建建筑数 − 1)` 格，上限 25（整片 5×5）。
-规划落点不在集合里 ⇒ `bigMapCanPlace / bigMapCanMove` 返回 `BigMapRejectCode.PlotLocked`
-（文案「这块地还没解锁」）。
-显示层不按这个集合裁剪：建造态铺满整片 25 格，未解锁格只作暗色提示，仍不可放。
+`BIGMAP_BASE_INIT_UNLOCKED_CELLS = 25`、`BIGMAP_BASE_UNLOCK_PER_BUILDING = 0`；
+`bigMapUnlockedPlotHexIds` 以中心格 BFS 返回整片 5×5 共 25 格，与显示范围一致，不再出现黑灰未解锁格。
+`BigMapRejectCode.PlotLocked` 与文案「这块地还没解锁」保留作防御分支，正式玩法中不再触发；
+落点越界或占位仍由 `bigMapCanPlace / bigMapCanMove` 按足迹拒绝（`PlotSpaceShort` / `PlotOutOfRange` / `PlotOccupied`）。
 
 **放置 UE：松手只吸附，✓ 才落位**
 
@@ -918,15 +921,16 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
   成功后清 `pending*` 与 `aimPlotHexId`。
 - 落点单独用 `ui.aimPlotHexId`，**不能复用 `selectedPlotHexId`**：移建态「点原格 = 取消」靠
   `selectedPlotHexId` 仍是原格，一旦被落点覆盖就取消不掉。
-- 页面那颗唯一按钮 `PlaceConfirm`（prefab append-only 追加、96×98、默认隐藏）：
+- 页面那颗唯一按钮 `PlaceConfirm`（prefab append-only 追加、96×98、节点 `_lscale = 0.9` 整体缩到 90%、默认隐藏）：
   `active = (摆放 || 移建) && !enteringBattle`，
   `interactable = active && inputEnabled && 落点在 placeableHexIds / moveableHexIds 里`；
-  视觉复用战斗自选基地的 `btn_gou.png` 绿勾。🔴 图片复制到
-  `assets/bundles/bigmap/image/design/btn_gou.png`（新 UUID `93a1f0a9-4e2f-4362-8e46-4a0e31f2543e@f9941`），
-  不直接引用 battle bundle 的 UUID：battle 是按需加载，基地页先开就会白图。旧 `CheckIcon` 子节点已隐藏。
+  视觉共用公共绿勾按钮 `assets/resources/image/common/ui/button/btn_gou.png`（UUID `5f18794c-236e-4cba-94b4-13c297595dbc@f9941`）：
+  2026-12-24 从 `battle/image/gameui/btn_gou.png` 迁入 resources（battle 是按需加载，基地页先开直接引 battle 会白图）；
+  原 bigmap 分包副本 `design/btn_gou.png` 已删，battle 自选 HUD 与大地图落位确认共引同一 UUID。旧 `CheckIcon` 子节点已隐藏。
   合法全亮、非法半透明白（`placeConfirmDisabled`）。
 - 🔴 按钮跟随落点（与战斗「基地正下方确认按钮」一致）：`BigMapBaseView.confirmPointInParent()`
-  按落点格心（含多格足迹中心）换算到父节点坐标并下沉 0.9 行；`BigMapPageLayout` 在 `render` 与 `update`
+  按落点格心（含多格足迹中心）换算到父节点坐标并下沉 0.9 行，再叠 `PLACE_CONFIRM_DROP_Y = -15` 下移 15px；
+  `BigMapPageLayout` 在 `render` 与 `update`
   里逐帧写位置，镜头平移/缩放与 ghost 拖动时按钮跟手。不再钉在 `dockTop + 108`。
 
 **建造倒计时 = 建筑下方 2px 横条**
@@ -947,7 +951,8 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 - 配表三写：`DM-建筑配置.xlsx` P 列 + `doc/塔防数据配置/json/{client,sever}` + `assets/remoteRef`
   （`{k,v,c:1}`，v 数组追加第 15 列）。脚本 `tools/config/patches/patch_base_visual_scale.py`（幂等，
   xlsx 被 WPS 占用时跳过 xlsx 仍写 json）。**主城 1.5、其余 1**。
-- 🔴 若 xlsx 当时被占用未写盘，关 WPS 后重跑脚本即可续写（json 幂等不会重复追加）。
+- 🔴 2026-12-23 已关闭表格并续写 xlsx P 列：23 行数据，主城 1.5、其余 1，P5=`baseBuildVisualScale`、
+  P6=`float`；zip integrity OK，xlsx / client / sever / remoteRef 第 15 列三写零差异，已入暂存单。
 
 **首次手动放置**
 
@@ -958,9 +963,242 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 
 判据：
 
-- `tests/bigmap-base-plot-area.test.ts`：`9 + 2×已建`、上限 25、BFS 无飞地、`PlotLocked`、移建受开放区约束、足迹 BFS、主城 3 格锚点。
+- `tests/bigmap-base-plot-area.test.ts`：25 格全开放、BFS 无飞地、无 `PlotLocked`、移建覆盖全 25 格、足迹 BFS、主城 3 格锚点。
 - `tests/bigmap-base-view.test.ts`「平时整片格子隐藏」「可放置区与 ghost 足迹分成两档颜色」
   「建造态铺满整片建造区：未解锁格暗色可见，确认按钮跟随落点」。
 - `tests/bigmap-base-render.test.ts`「建造倒计时画成建筑下方的横条」。
 - `tests/bigmap-page-bindings.test.ts`「放置确认按钮只在摆放/移建态出现」「放置确认按钮复用战斗绿勾切图」。
 - `tests/bigmap-controller.test.ts`「摆放态点格只吸附落点」「联机空基地进基地即进入「放主城」态」。
+
+**世界模式浮层：空白格迁城 + 其他玩家基地三图标（2026-12-22）**
+
+- 用户口径两处拍板：空白格迁城「复用据点迁城流程」；其他玩家基地三图标「接现有能力」。
+- 迁城态沿用 `pendingCampMoveId` / `selectedBaseHexId` / `requestMoveCamp`，只把确认 UI 升级为
+  「建筑虚影 + 橙色取消 + 绿色迁城」：`BigMapWorldView.prefab` 在 `Viewport` 下追加 `WorldActionRoot`
+  （🔴 不挂在 `Controls` 下，避免受 Widget 尺寸约束），内含 `MoveTarget`（`MoveGhost` / `MoveCancel` /
+  `MoveConfirm`）与 `OtherBaseActions`（`BaseDefense` / `BaseEnter` / `BaseAttack`）。
+  `MoveCancel` → `BigMapIntent.Clear`，`MoveConfirm` → `BigMapIntent.Primary`；虚影取 `art.home`，
+  宽度按 `BIGMAP_MARKER_BASE_WIDTH * zoom` clamp 到 `[60,160]`。
+- 迁城浮层出现时 `BigMapPage.refreshInfoContent()` 让位（关城市/野怪/信息弹窗），避免双确认 UI 冲突。
+- 点击非玩家基地不再 Toast「暂未开放」，改为置 `ui.selectedOtherBaseHexId`，三图标跟随目标格：
+  - 盾牌 `ViewBaseDefense` → `otherBaseDefenseVisible = true`，`buildBigMapOtherBaseDefenseContent` 出
+    `名称 · 防御信息 / 战力 / 所在格`；关弹窗发 `Clear` 清选中回到干净态。
+  - 房子 `EnterOtherBase` → 切回基地视图并提示（🔴 当前无「查看他人主城」协议，属近似接入）。
+  - 剑 `AttackOtherBase` → `attackOtherBase()`：优先命中该 hex 的非本人驻守角色发
+    `requestAttackPlayer`，否则取距该格最近的可攻城池发 `requestAttackCity`；都不可攻才提示暂未开放。
+- `syncWorldActions()` 在 `refresh()` 与 `applyCamera()` 末尾调用，相机平移/缩放时浮层跟手；
+  `enteringBattle` 或 `otherBaseDefenseVisible` 为真时收起浮层。
+- 圆底 `assets/bundles/bigmap/image/rally/btn_circle.png`（UUID `54f0c21b-548a-4308-9907-204d5336373f@f9941`）
+  通过 `_color` 染橙 `(255,155,62)` / 蓝 `(74,174,232)`；图标复用 `icon_rally_shield.png` /
+  `nav_base.png` / `icon_sword_cross.png`，按钮复用公共 `btn_primary_yellow`（取消）/ `btn_secondary_green`（迁城）。
+- 判据：`tests/bigmap-world-actions.test.ts`（prefab 绑定/资源、5 按钮意图、三态显隐定位、防御内容）、
+  `tests/bigmap-controller.test.ts`（迁城取消、其他基地三意图、攻打优先级）、`tests/bigmap-world-prefab.test.ts`。
+
+**基地建造选择态：绿色六边形 + 内外淡绿发光（2026-12-23）**
+
+- 用户口径：「大地图的基地建设选择，六边形地块应该是绿色的，内外两侧边缘有 1~2px 的淡绿色发光」。
+- 旧视觉问题：`plotArea` 是白色低透明 `(255,255,255,80)`，叠在橙色沙地上几乎看不出绿；`placeOk` 是深绿
+  `(24,92,40,235)`，细边看上去像黑线，且没有内外发光。
+- 改法（仅改视图主题与选区绘制，不动 9 格解锁 / 25 格范围 / 占格合法性）：
+  - `BIGMAP_SKIN_COLORS.plotArea` / `plotFootprint` 改统一绿 `[148,240,76]`，alpha 分别 150 / 205
+    （可放区与足迹两档绿）；`plotLocked` 保持暗灰。
+  - `placeOk` 改统一绿 `[148,240,76,240]`；新增 `placeGlowOuter` `(198,255,160,180)`、
+    `placeGlowInner` `(224,255,198,220)`。
+  - `BigMapBaseView.renderSelectionLayer()` 对 `placeOk` 格画三层：外扩 3px 的 2px 淡绿发光 →
+    原尺寸 2px 统一绿主边 → 内缩 4px 的 1.5px 淡绿发光（纵向按 `tileHeight/tileWidth` 等比缩放，
+    保证内外等距）；`placeBad` / `placeLocked` 仍单条红/灰边（选中态已统一走同一套三层绿边，见下节）。
+- 判据：`tests/bigmap-build-visual.test.ts`「建造选择态六边形地块为统一绿填充 + 内外两侧淡绿发光」、
+  `tests/bigmap-base-view.test.ts`「建造态可放六边形为绿色填充，内外两侧 1~2px 淡绿发光」。
+- 附带补桩：`tests/bigmap-art-loading.test.ts` 补 `../../common/RewardItemArt` 沙箱桩
+  （外部进程为 `BigMapArtLoader` 新增 `loadBigMapRewardArt` 所依赖）。
+
+**迁城选点升级：空地描绿 / 按钮置灰 / 通用确认弹窗 / 生成动效（2026-12-23）**
+
+- 用户口径三步：① 点击空地块弹出迁城按钮提示，地块描绿，不可迁城按钮置灰；
+  ② 点击迁城弹通用确认弹窗（提示 / 是否把基地搬到这个【据点名】所在的范围 / 灰取消 + 绿确定）；
+  ③ 确认迁城后建筑虚影变实，播建筑生成动效和光效。
+- 状态/意图/命令：
+  - `IBigMapUiState` 新增 `campMoveTargetValid`；`selectWorld()` 在 `pendingCampMoveId > 0` 下
+    不再对非法格直接 Toast 拒绝，而是仍置 `selectedBaseHexId` 并计算 `canMoveToCampPos`，
+    由视图表达「描绿 / 置灰」。
+  - `BigMapIntent.ConfirmCampMove`：「迁城」按钮先发此意图；`BigMapPage.onIntent` 消费并弹
+    `CommonTips`（文案按目标格所在城池/基地名回填，确定发 `Primary`、取消发 `Clear`），
+    `BigMapController.handleIntent` 对该意图 no-op。
+  - `BigMapViewCommand.CampMoveBuilt`：`requestMoveCamp` 成功后由控制器发出，
+    `BigMapPage.onCommand` 转 `worldView.playCampMoveBuildFx(hexId)`。
+- 视图：
+  - `BigMapWorldView.refresh()` 选中描边在迁城态按 `campMoveTargetValid` 走统一绿
+    `placeOk` + 内外淡绿发光 / 灰 `placeLocked`；其他态仍描金。`syncWorldActions()` 按
+    `campMoveTargetValid` 设 `moveConfirmButton.interactable` 与 `Sprite.color`（灰 `disabledSkin`）。
+  - `BigMapWorldView.prefab` 在 `WorldActionRoot` 下追加 `BuiltFxRoot`
+    （`BuiltGlow` + `BuiltBuilding`，默认隐藏），`update(dt)` 按 `startedAt` 累加 elapsed 纯函数算进度：
+    0~0.5s 建筑由透明虚影弹跳变实（scale 0.35→1+回弹、alpha 0→255），
+    0~0.85s 绿色放射光环扩散淡出（scale 0.6→2.2、alpha 220→0），结束收起。
+  - 光效图 `assets/bundles/bigmap/image/rally/fx_build_glow.png`
+    （UUID `a6e6c89d-20d8-48a5-9886-5cc934abbb31@f9941`），bigmap 包内自足不跨包。
+- 判据：`tests/bigmap-world-actions.test.ts`（prefab 绑定/按钮意图/置灰/生成动效/弹窗守卫）、
+  `tests/bigmap-controller.test.ts`（迁城选格描绿置灰与提交）、`tests/bigmap-*.test.ts` 666/666。
+
+**普通点击选中态修正：绿色六边形 + 内外淡绿发光（2026-12-23）**
+
+- 问题：玩家点击基地空地块（尚未进入摆放建筑态，`selectedPlotHexId >= 0` 且 `pendingBuildingId === 0`）时，
+  仍是旧的黑色双环 `selectOuter (20,18,14)` + 金色 `selectInner`，且 `paintTerrain()` 在非编辑态
+  隐藏全部绿色六边形地皮，因此画面上看到的是黑色细六边形。
+- 改动：
+  - `BigMapTheme.BIGMAP_SKIN_COLORS` 移除 `selectOuter` / `selectInner`；`glowFill` 改绿色 `(148,240,76,76)`。
+  - `BigMapBaseView.renderSelectionLayer()` 抽出 `strokePlaceableHex()`，`'selected'` 与 `'placeOk'`
+    共用外 2px 淡绿发光 → 2px 绿主边 → 内 1.5px 淡绿发光三层描边。
+  - `BigMapBaseView.paintTerrain()` 在非编辑态按 `selectedFootprintSet()` 点亮选中格（多格建筑为整个足迹）
+    的绿色六边形地皮，取消选中后收回；无选中态时仍整片隐藏。
+- 判据：`tests/bigmap-base-view.test.ts`「普通点击选中空地：绿色六边形填充 + 内外 1~2px 淡绿发光，不再画黑边」、
+  `tests/bigmap-build-visual.test.ts` 主题色断言、`tests/bigmap-*.test.ts` + `config-boundaries` 667/667。
+
+**大地图空白格直接弹出迁城浮层 + 六边形挖孔绿边（2026-12-23）**
+
+- 问题：此前必须先从驻守名单进 `pendingCampMoveId` 才显示迁城浮层；大地图直接点空白格
+  要么 `clearSelection()` 后什么都不显示，要么被 `cityByHex` 判成 `City` 选中城池，
+  因此既没有建筑虚影/迁城按钮，也没有选中六边形亮起。
+- 改动：
+  - `BigMapController.selectWorld()`：城池分支只在 `hexId === city.anchorHexId` 时选中城池；
+    `Empty` 与城池占地内非 anchor 格都按「空白格」处理，直接置 `pendingCampMoveId` /
+    `selectedBaseHexId` 并算 `campMoveTargetValid`。据点优先取点击格所属 `territoryRegions()` 的
+    `id`，否则回退 `playerCampId` / 首个可迁城据点；范围外格仍选中但按钮置灰。
+  - `BigMapWorldView.refresh()`：迁城合法格修正内外发光方向（此前外发光写成 `expand=-3` 内缩、
+    内发光写成 `expand=4` 外扩），与基地建造统一为外扩 3px 的 2px 淡绿发光 → 2px 绿主边 →
+    内缩 4px 的 1.5px 淡绿发光；`markerLayer` 只描边不填充，中间挖孔露出原地形。
+    不可迁城格仍单条灰边，其他态仍金边。
+- 判据：`tests/bigmap-controller.test.ts`「直接点击大地图空白格即进入迁城选点态」、
+  `tests/bigmap-world-actions.test.ts`（外扩/内缩方向、无 `markerLayer.fill`），`bigmap-*` + `config-boundaries` 668/668。
+
+**确认按钮下移缩放 + 建造区 25 格全开放（2026-12-23）**
+
+- 用户口径：① 基地建造确认按钮下移 15px、整体缩小成 90%；② 所有可放置地块都应为绿色带淡绿发光，不应出现黑灰地块。
+- `BigMapPageLayout.syncPlaceConfirmPosition()` 在 `confirmPointInParent()` 基础上叠加 `PLACE_CONFIRM_DROP_Y = -15`；
+  `BigMapPage.prefab` 的 `PlaceConfirm` 节点 `_lscale = (0.9, 0.9, 1)`（视觉 86.4×88.2，UITransform 仍 96×98）。
+- 黑灰格根因：`BIGMAP_BASE_INIT_UNLOCKED_CELLS = 9`、`BIGMAP_BASE_UNLOCK_PER_BUILDING = 2`，主城 1 级时
+  仅中心 3×3 共 9 格开放，外圈 16 格走 `plotLocked` 暗灰 + `placeLocked` 灰边（用户选「全部 25 格可放置」）。
+  改为 `INIT = 25`、`PER_BUILDING = 0`，`bigMapUnlockedPlotHexIds` 直接返回整片 5×5；
+  `plotLocked` / `placeLocked` 主题色保留但正式玩法不再触发，合法格统一绿 + 内外淡绿发光、
+  足迹越界格红边。`BigMapRejectCode.PlotLocked` 仍作防御分支保留。
+- 判据：`tests/bigmap-page-bindings.test.ts`（下移 15px 与 0.9 缩放）、
+  `tests/bigmap-base-plot-area.test.ts`（25 格全开放、无 `PlotLocked`）、`bigmap-*` + `config-boundaries` 668/668。
+
+**城池界面收起主底栏与大地图顶栏（2026-12-23）**
+
+- 用户口径：打开城池（大地图）界面时隐藏底部菜单栏与顶部玩家信息和资源栏，只保留城池图像和城池相关弹窗/按钮（对齐占城大师参考图）。
+- `BigMapPageLayout.syncChrome(mode, dockActive)` 由 `syncDock()` 统一驱动：`mode === BigMapMode.World` 或基地建造面板展开时，
+  `TopHud`（玩家卡 + 资源栏）`active = false`，且经既有 `setDockVisibilityListener` 通知 `BigMapEntry.onDockVisibility`
+  收起 `MainTabHost.navBar`；切回基地且面板收起时一并恢复。`applyMode()` 不再无条件打开 `TopHud`。
+- 城池相关按钮（`ExploreButton`、`BaseWorldToggle`、集结抽屉、世界浮层与城池弹窗）不受影响；页面视口 insets 保持不变，避免布局抖动。
+- 判据：`tests/bigmap-page-bindings.test.ts`「城池界面收起玩家卡资源栏与主底栏…」，`bigmap-*` + `config-boundaries` 669/669。
+
+**迁城选点浮层精简：只留绿按钮 + move_base 图标（2026-12-23）**
+
+- 用户口径：点地块时只需要地块描边和绿色「迁城」按钮（用 `move_base` 图标），不要橙色取消按钮和建筑虚影。
+- `BigMapWorldView.prefab`：`MoveGhost` / `MoveCancel` 默认 `_active=false`；`MoveConfirm` 居中（`x=0`），
+  追加 `MoveBaseIcon` 子节点绑定 `move_base.png@f9941`（44×44 @ x−42），`Caption` 缩到 96 宽并右移 22。
+- `BigMapWorldView.syncWorldActions()` 显式保持 `moveGhost.node.active=false`、`moveCancelButton.node.active=false`；
+  构建成功后的生成动效 `playCampMoveBuildFx()` 不变。
+- `BigMapController.selectWorld()`：选点态下再点同一格即 `clearSelection()` 退出（替代橙色取消按钮）。
+- 判据：`tests/bigmap-world-actions.test.ts`、`tests/bigmap-controller.test.ts`；`bigmap-*` + `config-boundaries` 669/669。
+
+**未解锁建筑在建造列表里就拦截：按钮置灰、点击无反馈（2026-12-23）**
+
+- 用户口径：建筑未解锁应该在建造列表里就拦截，按钮置灰，点击无反馈。
+- `BigMapPageLayout.refreshDock()`（建造页签）：未解锁条目进卡位时按钮不再隐藏，改为保留显示但置灰
+  （`interactable = inputEnabled && card.enabled`，`color = BIGMAP_DOCK_COLORS.lockedArt`），按钮文案显示
+  `card.lockedReason`（如「通关冒险第 7 章解锁」）；图标/卡片同步走 `lockedCard / lockedArt` 灰化。
+- `BigMapPageLayout.onDesignCardClick()`：`!card || !card.enabled || card.lockedReason` 直接 return —— 不关面板、不派发
+  `BigMapIntent.Build`、不弹任何提示。
+- `BigMapController.chooseBuilding()`：未解锁分支由 `feedback(reason)` 改为静默 return（列表已置灰拦截，这里只做防御）。
+- `BigMapPage.prefab` 的 `Card0`（未解锁展示锁卡）追加 `BtnLock` 置灰按钮底图（复用 `BtnBuild` 图 `ebd790b6…@f9941`，
+  底色 `lockedArt (112,116,126)`，180×60 @ y−122），`Reason` 解锁条件文案叠到按钮上（字号 16 / 行高 22 / 170→180 宽）；
+  `BtnLock` 排在 `Reason` 之前（下层），点击无 Button 组件自然无反馈。
+- 判据：`tests/bigmap-page-bindings.test.ts`（未解锁按钮置灰 + 点击不派发）、`tests/bigmap-page-prefab.test.ts`
+  （Card0/BtnLock 结构）、`tests/bigmap-controller.test.ts`（未解锁 build 意图静默、已解锁仍可进入摆放态）。
+
+**删除大地图一键收取按钮（2026-12-23）**
+
+- 用户口径：大地图（城池）界面不显示右上角「一键收取」按钮。
+- `BigMapPageLayout.applyMode()`：`harvestButton.node.active` 恒为 `false`（原为 `!base`，世界模式显示）；
+  `onLoad()` 解绑其点击监听并删除 `onHarvestClick`。Prefab 节点保留但默认 `_active=false`，不再在任何模式出现。
+- 判据：`tests/bigmap-page-bindings.test.ts`、`tests/bigmap-page-prefab.test.ts`、`tests/bigmap-hud-skin.test.ts`；
+  `bigmap-*`（663）+ `config-boundaries` 合计 670/670 通过。
+
+**基地 / 大地图顶栏玩家卡与资源栏对齐冒险页（2026-12-23）**
+
+- 用户口径：基地与大地图模式里的名字信息要和冒险界面名字信息位置一致；大地图资源栏与名字信息框同步对齐上移。
+- 抽公共纯 TS `assets/script/app/common/HudTopLayout.ts`：`MAIN_HUD_TOP_LAYOUT`（16 / 131 / 1280÷720）与 `resolveMainHudTop()`，
+  `MainHudLayout` 与 `BigMapPageLayout` 共用同一安全区 / 长屏留白口径（避免两份公式漂移）。
+- `BigMapPageLayout.alignTopHud()`：按页面宽高、`view.getVisibleSize()` 与 `sys.getSafeAreaRect` 算出与冒险页一致的 `topInset`，
+  再以 HudTopBar 在 TopHud 内的基准 y / 高度反推 TopHud 容器 y，使 HudTopBar 上沿距屏顶 = 冒险页 TopHud Widget top；
+  HudTopBar 内的 PlayerCard 与 ResBar 整体同步上移。删除原 `BASE_REFERENCE_HEIGHT=1610` 固定留白 156px 的公式。
+- 判据：`tests/bigmap-page-bindings.test.ts`「基地与大地图顶栏的玩家卡和资源栏与冒险页同一顶部留白（普通屏 / 长屏）」，
+  `bigmap-*` + `main-hud-layout` + `config-boundaries` 677/677。
+
+**迁城选点浮层置顶 / 补回按钮文案 / 成功提示据点名（2026-12-23）**
+
+- 用户口径：迁城的格子提示框应在最上层、更清晰；迁城按钮文案「迁城」丢失；迁城成功提示「你已经迁到【据点名】」。
+- `BigMapWorldView.prefab`：`WorldActionRoot` 从 `Viewport` 移到根节点 `BigMapWorldView` 最末子节点
+  （排在 `Viewport` / `Controls` 之后，高于地图图层与选中描边，且不再受视口 `Mask` 裁剪）；
+  `MoveConfirm` 的 `_children` 补回 `Caption`（此前只剩 `MoveBaseIcon`，导致「迁城」文案不渲染）。
+- `BigMapCampMove.formatBigMapCampMoveMessage(status, campName?)`：`Ok` 且传入据点名时返回
+  `你已经迁到【${campName}】`，未传则回退「迁城成功」。
+- `BigMapController.primary()`：发起迁城前捕获 `model.cityView(campId)?.name`，成功反馈带目标据点名。
+- 判据：`tests/bigmap-world-actions.test.ts`（WorldActionRoot 根节点最末 + MoveConfirm/Caption 文案）、
+  `tests/bigmap-world-prefab.test.ts`（根节点子节点顺序）、`tests/bigmap-camp-move.test.ts`（成功 Toast 带据点名）。
+
+**大地图选中格描边独立顶层并在势力颜色之上（2026-12-23）**
+
+- 用户口径：点击空地色块格子的六边形描边要显示在势力颜色上层，现在描边被缩放压细后完全看不清。
+- `BigMapWorldView.prefab`：`Viewport` 末尾新增 `SelectionLayer`（`cc.UITransform` + `cc.Graphics`，最后子节点），
+  绑定到 `BigMapWorldView.selectionLayer`，位于地图内容（含 `Ownership` 势力填色与 `Buildings` 标记）之上。
+- `BigMapWorldView.drawSelection()`：选中格描边改画在独立 `selectionLayer` 上，使用视口像素坐标
+  （`hexCenter*zoom + content.position`），主绿边 3px、外扩 3px 的 2px 淡绿外层发光、内缩 4px 的 1.5px 内层发光，
+  中间挖孔不填充；线宽不随 `zoom` 缩小，缩放后仍清晰。`applyCamera()` 同步重绘跟随平移/缩放。
+- 判据：`tests/bigmap-world-prefab.test.ts`（Viewport 子节点顺序 + selectionLayer 绑定）、
+  `tests/bigmap-world-actions.test.ts`（选中描边画在独立层、zoom 0.5/0.15 下线宽仍为 2/3/1.5 像素）。
+
+**不可迁城格：迁城按钮整颗灰度置灰（2026-12-23）**
+
+- 用户口径：不可以迁城的地方，地块上的绿色「迁城」按钮要明显置灰。
+- 原实现只把按钮 Sprite 颜色乘 `disabledSkin(140,140,140)`，绿色贴图乘灰后只是变暗的暗绿仍像可点。
+- `BigMapWorldView.prefab`：新增绑定 `moveConfirmIcon`（`MoveBaseIcon` 的 Sprite）与 `moveConfirmCaption`（`Caption` 的 Label）。
+- `BigMapWorldView.syncWorldActions()`：`valid=false` 时按钮底图与图标 `grayscale=true` 并压暗 `disabledSkin`、
+  文案改 `disabledText`，`interactable=false`；回到可迁城格恢复 `grayscale=false` 与白色。
+- 判据：`tests/bigmap-world-actions.test.ts`（可迁/不可迁/恢复三态与 prefab 绑定）。
+
+**大地图恢复顶部玩家卡与资源栏（2026-12-23）**
+
+- 用户口径：大地图顶部的玩家名片信息与资源栏要展示，不能隐藏（仅保留城池图像与相关弹窗的旧口径作废）。
+- `BigMapPageLayout.syncChrome(mode, dockActive)`：`topHud.node.active = !dockActive`，城池（World）模式不再隐藏顶栏；
+  主界面底栏仍按 `mode === World || dockActive` 收起；基地建造面板展开时顶栏仍收起，切回基地恢复。
+- 判据：`tests/bigmap-page-bindings.test.ts`「城池界面保留玩家卡资源栏并收起主底栏…」；bigmap-* + config-boundaries + main-hud-layout 679/680（唯一失败为既有缺失 remoteRef/rallyBattleConfig.json）。
+
+**未解锁建筑在建造列表内不显示建造按钮，改显示解锁条件（2026-12-23 晚）**
+
+- 用户反馈：未解锁建筑仍可点击进入摆放，服务端回「建筑未解锁」后流程卡住；列表内应直接不显示建造按钮、改显示解锁条件。
+- 根因（装饰雕像）：`BigMapBasePresenter.buildMenu()` 合并同类建筑时跳过了被锁的成员继续找后面的已解锁 id ——
+  kind 8 的配置顺序是 71021~71023（sort 3，`unlockType=3` 积分购买恒锁）在 71018~71020（sort 4）之前，
+  原逻辑跳到 71018 当成「可建」，列表出「建造」按钮，提交却被服务端拒「建筑未解锁」。
+  改为先取同类中「下一座未满上限」的建筑（按配置顺序）再判解锁：被锁即整行锁定并给出该建筑的解锁条件。
+- `BigMapPageLayout.refreshDock()`：未解锁卡的建造按钮节点整体隐藏（`active=false`、`interactable=false`），
+  显示新增 `LockPlate` 灰底（`BigMapPage.prefab` 的 Card1/Card2 各加一个 `LockPlate` 精灵节点，默认隐藏），
+  解锁条件文案复用 `BtnText`（字号 16 / 行高 22），已解锁时恢复 24/26 并隐藏底板。
+- `BigMapController.confirmPlacement()` / `runAction()`：摆放提交失败（含服务端拒绝）也清空 `pendingBuildingId` 与落点，
+  退出摆放态，不再卡在落点确认。
+- 判据：`tests/bigmap-presenter.test.ts`（装饰雕像锁定 + 条件文案）、`tests/bigmap-page-bindings.test.ts`
+  （未解锁卡隐藏按钮/显示 LockPlate/文案字号/点击不派发）、`tests/bigmap-controller.test.ts`（提交失败退出摆放态）。
+
+**大地图集结弹窗按钮复用公共按钮与未使用切图清理（2026-12-24）**
+
+- 用户口径：检查 `bigmap/image/rally` 未使用资源并清理；按钮能用 common 复用尽可能复用。
+- 清理零引用图 2 张：`icon_refresh.png`（`FriendArt.refreshIcon` 走 `main-pages/image/friend/icon_refresh`，与 rally 图不同字节）、`tag_status_red.png`。
+- 按钮映射：`btn_yellow_primary` / `rally_btn_join_9slice` → `common/ui/button/btn_primary_yellow`；`btn_green_primary` → `btn_secondary_green`；`btn_blue_primary` → `btn_cancel_blue`。覆盖 `AutoJoinPopup`（StartBtn）、`BigMapMonsterPopup`（RallyBtn）、`BigMapPage`（RallyEntryBar/ExpandedContent/JoinButton）、`RallyInviteAnswerPopup`（AcceptBtn）、`RallyInvitePopup`（InviteBtn×15 / RecruitBtn / InviteAllBtn / 组件 `inviteFrame`）、`RallyListPopup`（JoinBtn×15 / RefreshBtn / LoadMoreBtn）、`RallyTeamPopup`（AutoJoinBtn / StartBtn）共 41 处引用；Sprite 保持 `_type=1 + _sizeMode=0 + _isTrimmedMode=false`，节点尺寸/位置/颜色不变。
+- 保留件：`btn_red_primary`（停止·红）、`btn_tan_secondary`（次要/退出/拒绝·米白）、`btn_disband_red`（解散·珊瑚红，与 `main-pages/image/friend/btn_reject_coral.png` 同字节）、`btn_circle`（浮层圆底染色基）、`btn_info`、`btn_stepper_minus/plus`、`checkbox_checked/unchecked`、`tab_normal/tab_selected`——common 三色钮无对应色或属状态/图标/圆底素材。
+- 旧 4 张按钮与 2 张零引用图共 6 组 `.png`/`.meta` 已 `svn delete`；`common-ui-panel-unify` 增 `BIGMAP_RALLY_RETIRED_ART` / `BIGMAP_RALLY_RETIRED_UUIDS` 防回流，`tests/rally-ui-prefab.test.ts` 等集结弹窗绑定用例保持通过。
+
+**城池弹窗战斗按钮复用公共金钮（2026-12-24）**
+
+- `BigMapCityPopup.prefab` 的 `BtnFight` 与 `BtnPlayerActions` 原共用 `concept/popup/btn_fight.png`（277×108，SIMPLE/TRIMMED），已改引 `common/ui/button/btn_primary_yellow.png`（`02870320-caf5-4d54-986c-fc8248fb9d3d@f9941`），Sprite 统一 `_type=1 + _sizeMode=0 + _isTrimmedMode=false`，节点尺寸 277×108、位置与 Widget 未动。
+- 旧图 `concept/popup/btn_fight.png` + `.meta` 已 `svn delete`；`tests/bigmap-city-popup.test.ts` 的 277×108 几何断言保持通过；`common-ui-panel-unify` 增 `BIGMAP_CONCEPT_RETIRED_ART` / `BIGMAP_CONCEPT_RETIRED_UUID` 防回流。

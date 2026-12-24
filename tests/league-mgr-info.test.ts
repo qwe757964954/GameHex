@@ -49,7 +49,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
-import { LEAGUE_HALL_ART, LEAGUE_POPUP_ART, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
+import { LEAGUE_HALL_ART, LEAGUE_INFO_ART, LEAGUE_POPUP_ART, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
 import {
     buildLeagueInfoView,
     buildLeagueInfoViewFromUnionView,
@@ -120,39 +120,34 @@ test('A5 ⚠️ 两个页面类里不出现文案字面量（一律从 LeagueTex
 // B. 美术口径
 // ============================================================
 
-test('B1 第五刀新纳的两张图 + 弹窗骨架三件套的名字', () => {
-    assert.equal(LEAGUE_POPUP_ART.btnJoin, 'TY_btn06');
+test('B1 勾选框图 + 弹窗骨架三件套的名字', () => {
+    // 旧 `TY_btn06`（btnJoin）已随旧加入页清退
+    assert.equal('btnJoin' in LEAGUE_POPUP_ART, false);
     assert.equal(LEAGUE_POPUP_ART.checkBg, 'shaixuan_dikuang');
     // 骨架三件套（第五刀两张面板继续沿用第四刀换上的公共图）
-    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'ui/panel/title_02');
-    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close');
+    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'bg');
+    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/common/ui/panel');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'ui/panel/title');
+    assert.equal('popupTitleDeco' in LEAGUE_POPUP_ART, false, '旧标题装饰 title_02 已清退');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close_red');
 });
 
-test('B2 ⚠️ 两张新图都是**真**九宫格 ⇒ 必须进 `LEAGUE_ART_SLICED`（集合 10 → 18）', () => {
-    // P3 之后又多了一张 `TY_btn21`（创建页消耗按钮）⇒ 12 → 13（见 `league-join-create.test.ts` B3）
-    // P4 又多了 `frame_Dikuang01`（砍价大底板 581×533）⇒ 13 → 14（见 `league-store-donate-discount.test.ts` B5）
-    // P6 又多了 4 张（主板 `panel_window_02_9gong` / 内框 `frame_01_9gong` /
-    //   `frame_Zhikuang05` / `frame_Zhikuang04`）⇒ 14 → 18（见 `league-north.test.ts` B4）
-    assert.equal(LEAGUE_HALL_ART.sliced.size, 18, 'P6 后九宫格集合应为 18 张');
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.btnJoin), 'TY_btn06 必须 SLICED（169×70 会把圆角拉平）');
+test('B2 `shaixuan_dikuang` 仍是**真**九宫格 ⇒ 仍在 `LEAGUE_ART_SLICED`（旧图清退后 8 张）', () => {
+    assert.equal(LEAGUE_HALL_ART.sliced.size, 8, '旧图清理后九宫格集合应为 8 张');
     assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.checkBg), 'shaixuan_dikuang 必须 SLICED');
-    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.btnJoin), COMMON_SPRITE_TYPE.SLICED);
     assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.checkBg), COMMON_SPRITE_TYPE.SLICED);
-    assert.equal(leagueSpriteType('TY_btn09'), COMMON_SPRITE_TYPE.SIMPLE);
+    assert.equal(leagueSpriteType('common/ui/button/btn_cancel_blue'), COMMON_SPRITE_TYPE.SLICED);
 });
 
-test('B3 ⚠️ 通用按钮底图 `TY_btn09` / `TY_btn10` 仍**故意**不进 SLICED（退化九宫格）', () => {
-    // FGUI `package.xml` 给它们标了 scale9grid，但垂直方向退化（top + bottom = 图高、中缝为 0）
-    // ⇒ 拉高会把顶边描边拉成一条暗带。这是**已知且已收口**的口径，第五刀不要顺手加进去。
+test('B3 公共黄/蓝按钮底图进入 SLICED（旧 TY_btn09/TY_btn10 已清退）', () => {
+    assert.ok(LEAGUE_HALL_ART.sliced.has('common/ui/button/btn_primary_yellow'));
+    assert.ok(LEAGUE_HALL_ART.sliced.has('common/ui/button/btn_cancel_blue'));
     assert.ok(!LEAGUE_HALL_ART.sliced.has('TY_btn09'));
     assert.ok(!LEAGUE_HALL_ART.sliced.has('TY_btn10'));
 });
 
 test('B4 `.png.meta` 里的九宫格四边 = FGUI `scale9grid` 真值', () => {
-    // FGUI：TY_btn06 `14,11,4,12`；shaixuan_dikuang `10,13,17,14`
-    assert.deepEqual(borderOf(`${BOARD_DIR}/TY_btn06.png.meta`), { left: 14, top: 11, right: 4, bottom: 12 });
+    // FGUI：shaixuan_dikuang `10,13,17,14`（旧 TY_btn06 已清退）
     assert.deepEqual(borderOf(`${BOARD_DIR}/shaixuan_dikuang.png.meta`), { left: 10, top: 13, right: 17, bottom: 14 });
 });
 
@@ -177,8 +172,60 @@ test('B6 联盟信息的茶色晕影 `BannerBg` 复用等级行底纹的图 / �
     assert.deepEqual(LEAGUE_POPUP_ART.infoBannerBgTint, [0xcb, 0xaa, 0x85]);
     assert.equal(LEAGUE_POPUP_ART.infoBannerBgAlpha, 102, '0.4 × 255 = 102');
     // 告示块三件套 = 等级行的底框 / 标题条（同一个 `组件_联盟_告示`）
-    assert.equal(LEAGUE_POPUP_ART.noticeBoxBg, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_POPUP_ART.noticeBoxTitleBar, 'BB_img03');
+    assert.equal(LEAGUE_POPUP_ART.noticeBoxBg, 'frame_tan');
+    assert.equal(LEAGUE_POPUP_ART.noticeBoxTitleBar, 'chip_cream');
+});
+
+test('B7 联盟信息改版切图（2026-12-23 效果图）：面板与木牌复用公共模块 + 其余切图口径', () => {
+    assert.equal(LEAGUE_INFO_ART.popupFrame, 'bg');
+    assert.equal(LEAGUE_INFO_ART.titleWood, 'title');
+    assert.equal(LEAGUE_INFO_ART.itemCard, 'bg_item_card');
+    assert.equal(LEAGUE_INFO_ART.bannerBase, 'alliance_banner_base');
+    assert.equal(LEAGUE_INFO_ART.emblem, 'alliance_emblem_star');
+    assert.equal(LEAGUE_INFO_ART.levelBadge, 'badge_alliance_level');
+    assert.equal(LEAGUE_INFO_ART.crown, 'icon_crown_leader');
+    assert.equal(LEAGUE_INFO_ART.listContent, 'bg_list_content');
+    assert.equal(LEAGUE_INFO_ART.divider, 'divider_section_dot');
+    assert.equal(LEAGUE_INFO_ART.manifestoBox, 'bg_manifesto_box');
+    assert.equal(LEAGUE_INFO_ART.summaryBar, 'bg_summary_bar');
+    assert.equal(LEAGUE_INFO_ART.friendsGroup, 'icon_friends_group');
+    assert.equal(LEAGUE_INFO_ART.greenPrimary, 'btn_green_primary');
+
+    // 新切图落在 image/league；皇冠随包副本也在此（bigmap/image/rally 的原图由资源复用白名单登记）
+    const sizes: ReadonlyArray<readonly [string, number, number]> = [
+        [LEAGUE_INFO_ART.bannerBase, 136, 151],
+        [LEAGUE_INFO_ART.emblem, 68, 68],
+        [LEAGUE_INFO_ART.levelBadge, 120, 35],
+        [LEAGUE_INFO_ART.divider, 160, 16],
+        [LEAGUE_INFO_ART.manifestoBox, 200, 77],
+        [LEAGUE_INFO_ART.crown, 32, 26],
+    ];
+    for (const [name, w, h] of sizes) {
+        const png = `${BOARD_DIR}/${name}.png`;
+        assert.ok(existsSync(png), `缺切图：${png}`);
+        const meta = JSON.parse(readFileSync(`${png}.meta`, 'utf8')) as {
+            subMetas: Record<string, { userData?: { width?: number; height?: number } }>;
+        };
+        const sf = Object.values(meta.subMetas).find((v) => v.userData && 'width' in v.userData)!.userData!;
+        assert.equal(sf.width, w, `${name} 宽`);
+        assert.equal(sf.height, h, `${name} 高`);
+    }
+    assert.deepEqual(borderOf(`${BOARD_DIR}/badge_alliance_level.png.meta`), { left: 28, top: 12, right: 22, bottom: 12 });
+    assert.deepEqual(borderOf(`${BOARD_DIR}/bg_manifesto_box.png.meta`), { left: 26, top: 26, right: 26, bottom: 26 });
+    // 声明的 SLICED 集合与 meta 四边一致（有 border 才九宫格）；复用件按各自所在目录查
+    const dirOf = (name: string): string => {
+        if (name === 'bg') return 'common/ui/panel';
+        if (name === 'bg_item_card' || name === 'bg_list_content' || name === 'btn_green_primary') return 'mail';
+        if (name === 'bg_summary_bar') return 'friend';
+        return 'league';
+    };
+    for (const name of LEAGUE_INFO_ART.sliced) {
+        const b = borderOf(`${assetPath(`image/${dirOf(name)}`)}/${name}.png.meta`);
+        assert.ok(b.left + b.right + b.top + b.bottom > 0, `${name} 声称 SLICED 但 meta 没有九宫格边`);
+    }
+    assert.ok(LEAGUE_INFO_ART.sliced.has('bg') && LEAGUE_INFO_ART.sliced.has('bg_item_card')
+        && LEAGUE_INFO_ART.sliced.has('bg_list_content') && LEAGUE_INFO_ART.sliced.has('bg_summary_bar')
+        && LEAGUE_INFO_ART.sliced.has('btn_green_primary'), '复用的公共九宫格件也要在集合里');
 });
 
 // ============================================================
@@ -406,22 +453,33 @@ const info = openPrefab(INFO_PREFAB);
 
 // 图 uuid（与 `LeagueArt` / FGUI `package.xml` 一一对应；写死在这里，防止改名后测试跟着自动通过）
 const U = {
-    board: 'a295d231-ef9a-4bea-9818-0e0d85794ef0@f9941',   // panel_window_01_9gong
-    title01: 'de242388-9444-451f-adff-78fe5a73e20d@f9941', // title_01
-    title02: 'a957fd35-0792-4a27-9de3-85a44274a5d0@f9941', // title_02
+    board: 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941',   // common/ui/panel/bg
     close: '25830478-5b3e-489c-81ca-848e1d152794@f9941',   // btn_close_red（2026-12-14 统一，规范 §187）
     qizhi02: '82cd6fc7-5e51-4973-b8e2-48ec083d6d8f@f9941',
     lm07: 'c3707aad-313e-4a6a-a69e-366ba45fda45@f9941',
     qizhi06: '5753c0e9-3d98-4052-bf3f-abca2dda9683@f9941',
     copyid: '3d1d9aa8-c5b6-4795-acbc-20bfd05b6795@f9941',  // lm_btn01
-    zhikuang: 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941', // frame_Zhikuang01
-    bbp03: 'e7dd22cc-dc8b-4cb8-92b1-b1c6ac085db3@f9941',   // BB_img03
-    btn10: 'c482418e-efac-46f8-9753-eebf8be436af@f9941',   // TY_btn10
-    btn09: 'fd868d70-2397-4927-bc77-7ea533aee982@f9941',   // TY_btn09
+    zhikuang: '7c02e8a5-d329-46a7-a830-27cce84b9a70@f9941', // common/ui/panel/frame_tan
+    bbp03: '7f531c21-863d-46a3-bd26-0df430536574@f9941',   // common/ui/panel/chip_cream
+    btn10: '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941',   // common/ui/button/btn_primary_yellow
+    btn09: 'bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941',   // common/ui/button/btn_cancel_blue
     jiao8: 'b456d791-97f9-40ae-ada5-05ca902ef521@f9941',   // white_jiao8
-    btn06: '3bb46826-19e5-4722-be43-d4fd1d78c4e9@f9941',   // TY_btn06（第五刀新）
-    checkbg: 'ee8f8335-770c-4447-b91a-9c3e2f08679a@f9941', // shaixuan_dikuang（第五刀新）
+    checkbg: 'ee8f8335-770c-4447-b91a-9c3e2f08679a@f9941', // shaixuan_dikuang
     check: 'e10e3712-56a2-4747-a612-1fc84fdea360@f9941',   // sevenDay/sd_check
+    // —— 联盟信息改版（统一公共面板底框与标题木牌）——
+    popupFrame: 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941', // common/ui/panel/bg
+    titleWood: '39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941',  // common/ui/panel/title
+    itemCard: 'd17dff89-866e-4859-ab42-e0be84cc975a@f9941',   // mail/bg_item_card
+    bannerBase: 'f797f5e7-4fae-4479-bb14-dea49ab5aa6f@f9941', // league/alliance_banner_base
+    emblem: '9cdaf332-da4b-4923-919b-cfd1d0a9af2d@f9941',     // league/alliance_emblem_star
+    levelBadge: 'c8464ba3-3551-42ea-96ec-7c429ea4e0c8@f9941', // league/badge_alliance_level
+    crown: '0f6f172c-1cdf-4124-9fdf-4115a3cce654@f9941',      // league/icon_crown_leader（bigmap rally 随包副本）
+    listContent: '4e2526ac-938d-4645-9331-1b42d22468cc@f9941', // mail/bg_list_content
+    divider: '45b18fa6-cdaf-4c2c-a5bc-183b4c68a2e4@f9941',    // league/divider_section_dot
+    manifestoBox: '645c6434-c9c6-4a7f-acb8-478ab67df558@f9941', // league/bg_manifesto_box
+    summaryBar: '57a7e7db-d85b-4493-8ffe-12fb71a52321@f9941', // friend/bg_summary_bar
+    friendsGroup: '3080bcae-2c07-489a-8a37-09e27e0bf9a7@f9941', // friend/icon_friends_group
+    greenPrimary: 'c573a33b-6fb1-4c96-bc31-d6e614ac71bc@f9941', // mail/btn_green_primary
 };
 
 test('D1 两张 prefab（连 `.meta`）+ 两个新脚本（连 `.ts.meta`）都在磁盘上', () => {
@@ -435,11 +493,11 @@ test('D1 两张 prefab（连 `.meta`）+ 两个新脚本（连 `.ts.meta`）都�
     }
 });
 
-test('D2 节点数：管理 35 + 根、联盟信息 23 + 根（重跑生成器若忘了先清空，这里会翻倍）', () => {
+test('D2 节点数：管理 35 + 根、联盟信息 25 + 根（重跑生成器若忘了先清空，这里会翻倍）', () => {
     assert.equal(mgr.rootName, 'LeagueMgr');
     assert.equal(info.rootName, 'LeagueInfo');
     assert.equal(mgr.nodes.length, 36, `管理应为 36（35 + 根），实得 ${mgr.nodes.length}`);
-    assert.equal(info.nodes.length, 24, `联盟信息应为 24（23 + 根），实得 ${info.nodes.length}`);
+    assert.equal(info.nodes.length, 26, `联盟信息应为 26（25 + 根），实得 ${info.nodes.length}`);
 });
 
 test('D3 ⚠️ 所有节点 `_layer` 都是 UI_2D（落 DEFAULT 会让整棵子树不渲染且不报错）', () => {
@@ -455,19 +513,17 @@ test('D4 顶层渲染序：底板最底 → 标题骨架 → 旗帜 → 信息 �
     assert.deepEqual(names(mgr), ['PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn', 'Banner',
         'LeagueName', 'LeagueId', 'LeagueWx', 'CopyId', 'NameHot', 'WxHot',
         'DecBox', 'NoticeBox', 'BtnMgr', 'BtnQuit', 'BtnQuitOnly', 'QuickJoinBox', 'QuickJoinLabel']);
-    assert.deepEqual(names(info), ['PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn', 'Banner',
-        'BannerBg', 'LeagueName', 'LeagueLeader', 'LeagueLv', 'LeagueId', 'LeagueWx',
-        'DecBox', 'LabUser', 'BtnJoin']);
+    assert.deepEqual(names(info), ['PopupBg', 'TitleBg', 'Title', 'CloseBtn', 'InfoCard', 'DecBox', 'LabUser', 'BtnJoin']);
 });
 
-test('D5 ⚠️ 联盟信息的茶色晕影 `BannerBg` 必须排在 `Banner`（旗帜）**之后**', () => {
-    // FGUI displayList 序是 league_banner → n27 ⇒ 那层半透明暖调是**盖在旗面上**的，
-    // 不是旗子的底。按「背景该在下面」的直觉调换 ⇒ 旗面会被压暗，且不报任何错。
-    const kids = ((info.root._children ?? []) as unknown[]).map((c) => String(info.at(c)!._name));
-    assert.ok(kids.indexOf('Banner') < kids.indexOf('BannerBg'), 'Banner 必须排在 BannerBg 之前');
-    assert.equal(kids.indexOf('BannerBg'), kids.indexOf('Banner') + 1, '两者相邻');
-    // 管理那张没有晕影
+test('D5 ⚠️ 联盟信息改版后不再有 `BannerBg` 茶色晕影；旗徽是 `InfoCard/Banner/Emblem`', () => {
+    // 旧 FGUI 的 `n27` 半透明暖调层在新效果图里已经拿掉（卡片底图 `bg_item_card` 直接托住旗徽与文字）
+    assert.ok(!info.byPath.has('LeagueInfo/BannerBg'), '新效果图没有 BannerBg');
     assert.ok(!mgr.byPath.has('LeagueMgr/BannerBg'), '管理面板不该有 BannerBg');
+    // 旗在卡片内部、且排在 InfoCard 子序列首位（比文字先画）；徽章叠在旗面之上
+    const cardKids = ((info.P('InfoCard')!.node._children ?? []) as unknown[]).map((c) => String(info.at(c)!._name));
+    assert.equal(cardKids[0], 'Banner', 'Banner 是 InfoCard 的第一个子节点');
+    assert.ok(info.byPath.has('LeagueInfo/InfoCard/Banner/Emblem'), 'Emblem 应挂在 Banner 之下');
 });
 
 test('D6 ⚠️ 两个脚本的 cid 都能从 `.ts.meta` 反解，且挂在根节点上', () => {
@@ -479,7 +535,7 @@ test('D6 ⚠️ 两个脚本的 cid 都能从 `.ts.meta` 反解，且挂在根�
     }
 });
 
-test('D7 @property 绑定：管理 18 / 联盟信息 10（逐条对节点）', () => {
+test('D7 @property 绑定：管理 18 / 联盟信息 9（逐条对节点）', () => {
     const mgrComp = mgr.comp('', cidOf(MGR_PAGE_TS))!;
     for (const [prop, want] of [
         ['header', 'LeagueMgr/TitleBg'],
@@ -506,18 +562,19 @@ test('D7 @property 绑定：管理 18 / 联盟信息 10（逐条对节点）', (
     const infoComp = info.comp('', cidOf(INFO_PAGE_TS))!;
     for (const [prop, want] of [
         ['header', 'LeagueInfo/TitleBg'],
-        ['bannerColor', 'LeagueInfo/Banner/ColorIcon'],
-        ['nameLabel', 'LeagueInfo/LeagueName'],
-        ['levelLabel', 'LeagueInfo/LeagueLv'],
-        ['leaderLabel', 'LeagueInfo/LeagueLeader'],
-        ['idLabel', 'LeagueInfo/LeagueId'],
-        ['wxLabel', 'LeagueInfo/LeagueWx'],
-        ['memberLabel', 'LeagueInfo/LabUser'],
-        ['declarationLabel', 'LeagueInfo/DecBox/Content'],
+        ['nameLabel', 'LeagueInfo/InfoCard/LeagueName'],
+        ['levelLabel', 'LeagueInfo/InfoCard/LevelBadge/Level'],
+        ['leaderLabel', 'LeagueInfo/InfoCard/LeaderLabel'],
+        ['idLabel', 'LeagueInfo/InfoCard/IdLabel'],
+        ['wxLabel', 'LeagueInfo/InfoCard/WxLabel'],
+        ['memberLabel', 'LeagueInfo/LabUser/MemberLabel'],
+        ['declarationLabel', 'LeagueInfo/DecBox/Box/Content'],
         ['joinButton', 'LeagueInfo/BtnJoin'],
     ] as const) {
         assert.equal(info.refPath(infoComp[prop]), want, `${prop} 应绑到 ${want}`);
     }
+    // 新效果图旗徽固定（蓝旗 + 薄荷星），不再按 icon 动态换旗面 ⇒ 旧 `bannerColor` 属性已移除
+    assert.ok(!('bannerColor' in infoComp), 'LeagueInfoPage 不应再有 bannerColor 属性');
 });
 
 test('D8 ⚠️「管理」controller 页 0 的落地默认态：4 个节点必须 `active:false`', () => {
@@ -607,14 +664,17 @@ test('D10b ⚠️ 勾选框是**三层**：热区挂 Button、底框 39×39、�
         `底框右缘 ${(box.left + box.vw).toFixed(1)} 必须 ≤ 文案左缘 ${lab.left.toFixed(1)}`);
 });
 
-test('D11 ⚠️ 全部视觉框逐条对 FGUI 原 XML（管理 28 条 + 联盟信息 18 条）', () => {
+test('D11 ⚠️ 全部视觉框逐条对设计稿（管理 28 条 = FGUI 原 XML；联盟信息 25 条 = 2026-12-23 效果图 720×1280 实测）', () => {
     const rects = (ctx: ReturnType<typeof openPrefab>, table: Record<string, [number, number, number, number]>, tag: string): void => {
         for (const [p, [left, top, w, h]] of Object.entries(table)) {
             const r = ctx.P(p);
             assert.ok(r, `${tag} 缺节点：${p}`);
-            assert.ok(near(r!.left, left), `${tag} ${p} left=${r!.left.toFixed(2)} 期望 ${left}`);
+            // scaleX=-1 的镜像节点（如 DividerR）宽为负 ⇒ 先归一到左上角 + 正宽高
+            const l = r!.vw < 0 ? r!.left + r!.vw : r!.left;
+            const vw = Math.abs(r!.vw);
+            assert.ok(near(l, left), `${tag} ${p} left=${l.toFixed(2)} 期望 ${left}`);
             assert.ok(near(r!.top, top), `${tag} ${p} top=${r!.top.toFixed(2)} 期望 ${top}`);
-            assert.ok(near(r!.vw, w), `${tag} ${p} 宽=${r!.vw.toFixed(2)} 期望 ${w}`);
+            assert.ok(near(vw, w), `${tag} ${p} 宽=${vw.toFixed(2)} 期望 ${w}`);
             assert.ok(near(r!.vh, h), `${tag} ${p} 高=${r!.vh.toFixed(2)} 期望 ${h}`);
         }
     };
@@ -649,27 +709,39 @@ test('D11 ⚠️ 全部视觉框逐条对 FGUI 原 XML（管理 28 条 + 联盟�
         'QuickJoinBox/Check': [103, 929.5, 32, 33],         // 对勾 32×33（同工程 13 处 sd_check 先例）
         QuickJoinLabel: [139, 929, 172, 34],                // n23
     }, '管理');
-    // FGUI `组件_联盟_大厅_联盟信息.xml`（popBg (40,254) 640×771 ⇒ 板根 y = +0.5）
+    // 联盟信息：2026-12-23 效果图（720×1280 画布左上原点；二轮实测微调：内亮面 56..663 × 249..1117）
     rects(info, {
-        PopupBg: [40, 254, 640, 771],
-        Banner: [113, 336, 136.04, 148.96],
-        'Banner/Frame': [103.88, 323.08, 154.28, 174.8],
-        'Banner/Base': [117.56, 340.56, 126.92, 139.84],
-        'Banner/ColorIcon': [150.24, 371.72, 62.32, 57],
-        BannerBg: [246, 325, 386, 184],                     // n27
-        LeagueName: [252, 336, 58, 36],
-        LeagueLeader: [252, 379, 129, 36],                  // league_leader
-        LeagueLv: [568, 336, 47, 36],                       // league_lv
-        LeagueId: [252, 429, 155, 34],
-        LeagueWx: [252, 462, 155, 34],
-        DecBox: [80, 524, 560, 240],
-        'DecBox/Bg': [80, 524, 560, 240],
-        'DecBox/TitleBar': [110, 544, 500, 40],
-        'DecBox/Title': [263, 544, 187, 36],
-        'DecBox/Content': [111, 602, 498, 136],
-        LabUser: [280, 834, 154, 42],                       // lab_user
-        BtnJoin: [275, 883, 169, 70],                       // btn_join
+        PopupBg: [35.5, 206.5, 649, 953],
+        TitleBg: [150, 150, 420, 122],                      // 公共标题木牌（420×122）
+        Title: [210, 186, 300, 54],                         // 「联盟信息」统一巡逻宝箱标题字样式
+        CloseBtn: [633, 185, 64, 64],                       // 全工程统一 64×64 红圆 X（close-button-placement 守卫），在木牌右上角（KEEP_POSITION）
+        InfoCard: [80, 301, 560, 258],
+        'InfoCard/Banner': [104.5, 341.5, 161, 179],        // 蓝底金杆旗 136×151 放大 ~1.07（实测蓝布 117×164）
+        'InfoCard/Banner/Emblem': [148, 381, 74, 74],       // 薄荷星徽章放大 ~1.09，相对旗中心 (0, 13)
+        'InfoCard/LeagueName': [286, 335, 220, 50],         // 左锚点：left=286、中心 y=360
+        'InfoCard/LevelBadge': [534, 333, 116, 56],         // 金色燕尾绶带（实测金身 111×49），右缘溢出卡片
+        'InfoCard/LevelBadge/Level': [552, 344, 80, 34],    // 「1级」28px 居中
+        'InfoCard/Crown': [286, 398, 36, 29],               // 皇冠 32×26 放大到 36×29（实测 33×25）
+        'InfoCard/LeaderLabel': [330, 394, 280, 36],        // 左锚点：left=330、中心 y=412
+        'InfoCard/IdLabel': [286, 438, 220, 36],            // 左锚点：left=286、中心 y=456
+        'InfoCard/WxLabel': [286, 481, 220, 36],            // 左锚点：left=286、中心 y=499
+        DecBox: [80, 583, 560, 310],
+        'DecBox/Title': [260, 605, 200, 42],                // 「联盟宣言」30px
+        'DecBox/DividerL': [91, 617, 160, 16],              // 圆点分割线 160×16 原尺寸
+        'DecBox/DividerR': [469, 617, 160, 16],             // 右侧节点 scaleX=-1 镜像
+        'DecBox/Box': [96, 664, 528, 214],                  // 内凹宣言框（九宫格 26）
+        'DecBox/Box/Content': [124, 690, 480, 188],         // 顶锚点：贴内框上部、左右各留 24；实测行首墨迹 (124, 691)
+        LabUser: [217, 921, 286, 48],
+        'LabUser/Icon': [273, 931.5, 32, 27],               // 双人图标放大 + 深棕染色（实测深棕剪影 31×26）
+        'LabUser/MemberLabel': [316, 927, 190, 36],         // 左锚点：left=316、中心 y=945
+        BtnJoin: [216, 989, 288, 92],
+        'BtnJoin/Label': [270, 1002, 180, 60],              // 「加入」40px，中心 y=1032
     }, '联盟信息');
+    // 两个分割线 y 相同、以标题中心镜像对称（x 关于 360 对称）
+    const dl = info.P('DecBox/DividerL')!;
+    const dr = info.P('DecBox/DividerR')!;
+    assert.ok(near(dl.cy, dr.cy) && near(dl.cx + dr.cx, 720, 0.5), '左右分割线应等高并关于标题镜像');
+    assert.ok(near(dr.sx, -1), 'DividerR 的 scaleX 应为 -1');
 });
 
 test('D11b ⚠️ 弹窗骨架「中心距 popBg 顶边」= 12.5 / 12.5 / 10', () => {
@@ -678,13 +750,24 @@ test('D11b ⚠️ 弹窗骨架「中心距 popBg 顶边」= 12.5 / 12.5 / 10', (
     //    「居中」是恒等变换 ⇒ FGUI 里那对 xy 就是最终画布坐标（管理 y=185 / 联盟信息 y=254）。
     // ⚠️ 关闭按钮 2026-12-14 起不再贴右上角（旧口径「中心距顶 10 / 中心 x = 648」已废）：
     //    统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），由 `tests/close-button-placement.test.ts` 全局守。
-    for (const [ctx, tag] of [[mgr, '管理'], [info, '联盟信息']] as const) {
-        const popTop = ctx.P('PopupBg')!.top;
+    {
+        const popTop = mgr.P('PopupBg')!.top;
         for (const [p, want] of [['TitleBg', 12.5], ['TitleDeco', 12.5], ['Title', 10]] as const) {
-            const got = ctx.P(p)!.cy - popTop;
-            assert.ok(near(got, want), `${tag} ${p} 中心距顶 ${got.toFixed(2)} 期望 ${want}`);
+            const got = mgr.P(p)!.cy - popTop;
+            assert.ok(near(got, want), `管理 ${p} 中心距顶 ${got.toFixed(2)} 期望 ${want}`);
         }
-        assert.ok(near(ctx.P('PopupBg')!.cx, 360), `${tag} popBg 水平居中`);
+        assert.ok(near(mgr.P('PopupBg')!.cx, 360), '管理 popBg 水平居中');
+    }
+    // 联盟信息改版：木牌中心距外框顶 4.5、标题中心距顶 6.5（木牌下移 2px）、关闭钮在木牌右上角
+    {
+        const popTop = info.P('PopupBg')!.top;
+        assert.ok(near(info.P('TitleBg')!.cy - popTop, 4.5), '联盟信息 TitleBg 中心距顶 4.5');
+        assert.ok(near(info.P('Title')!.cy - popTop, 6.5), '联盟信息 Title 中心距顶 6.5');
+        const close = info.P('CloseBtn')!;
+        const plate = info.P('TitleBg')!;
+        assert.ok(close.cx > plate.left + plate.vw - 20 && close.cy < plate.top + plate.vh,
+            '关闭钮应压在木牌右上角');
+        assert.ok(near(info.P('PopupBg')!.cx, 360), '联盟信息 popBg 水平居中');
     }
 });
 
@@ -693,51 +776,70 @@ test('D12 ⚠️ 板根 y 是奇数高的产物：管理 −34.5、联盟信息 
     // 771 是奇数 ⇒ 板中心在 639.5，比画布中心高 0.5 ⇒ 根内 y = +0.5
     // 骨架随之：条 = 根y + 板半高 − 12.5、字/闭钮 = 根y + 板半高 − 10
     assert.ok(near(lpos(mgr.P('PopupBg')!.node).y, -34.5), '管理的板根 y 应为 −34.5');
-    assert.ok(near(lpos(info.P('PopupBg')!.node).y, 0.5), '联盟信息的板根 y 应为 +0.5');
-    for (const [ctx, tag, bar, title] of [[mgr, '管理', 442.5, 445], [info, '联盟信息', 373.5, 376]] as const) {
-        assert.ok(near(lpos(ctx.P('TitleBg')!.node).y, bar), `${tag} 标题条 y 应为 ${bar}`);
-        assert.ok(near(lpos(ctx.P('TitleDeco')!.node).y, bar), `${tag} 标题装饰 y 应为 ${bar}`);
-        assert.ok(near(lpos(ctx.P('Title')!.node).y, title), `${tag} 标题 y 应为 ${title}`);
-        // 闭钮 2026-12-14 起贴面板底边下方居中（规范 §187），不再跟标题 y / x=288
-    }
+    // 联盟信息改版后外框 649×953、中心在画布 y=683（比画布中心低 43）⇒ 板根 y = −43
+    assert.ok(near(lpos(info.P('PopupBg')!.node).y, -43), '联盟信息的板根 y 应为 −43');
+    assert.ok(near(lpos(mgr.P('TitleBg')!.node).y, 442.5), '管理 标题条 y 应为 442.5');
+    assert.ok(near(lpos(mgr.P('TitleDeco')!.node).y, 442.5), '管理 标题装饰 y 应为 442.5');
+    assert.ok(near(lpos(mgr.P('Title')!.node).y, 445), '管理 标题 y 应为 445');
+    assert.ok(near(lpos(info.P('TitleBg')!.node).y, 429), '联盟信息 木牌 y 应为 429');
+    assert.ok(near(lpos(info.P('Title')!.node).y, 427), '联盟信息 标题 y 应为 427');
+    // 关闭钮 2026-12-14 起默认贴面板底边下方居中（规范 §187）；本页效果图在木牌右上角 ⇒ KEEP_POSITION 例外
+    assert.ok(near(lpos(info.P('CloseBtn')!.node).x, 305) && near(lpos(info.P('CloseBtn')!.node).y, 423),
+        '联盟信息 关闭钮应在木牌右上角 (305, 423)');
 });
 
 test('D13 Sprite 口径：`_sizeMode` 全 CUSTOM、`_type` 与九宫格集合一致', () => {
-    const sliced = new Set([U.board, U.zhikuang, U.btn06, U.checkbg, U.jiao8]);
+    const sliced: Readonly<Record<'管理' | '联盟信息', Set<string>>> = {
+        管理: new Set([U.board, U.zhikuang, U.bbp03, U.btn10, U.btn09, U.checkbg, U.jiao8]),
+        联盟信息: new Set([U.popupFrame, U.itemCard, U.listContent, U.manifestoBox, U.levelBadge,
+            U.summaryBar, U.greenPrimary]),
+    };
     for (const [tag, ctx] of [['管理', mgr], ['联盟信息', info]] as const) {
         for (const [path, r] of ctx.byPath) {
             const sp = ((r.node._components ?? []) as unknown[]).map(ctx.at).find((c) => c?.__type__ === 'cc.Sprite');
             if (!sp || sp._spriteFrame == null) continue;
             assert.equal(sp._sizeMode, 0, `${tag} ${path} 的 sizeMode 应为 CUSTOM(0)`);
             const uuid = uuidOf(sp)!;
-            assert.equal(sp._type === 1, sliced.has(uuid), `${tag} ${path} 的九宫格口径与图不符（uuid=${uuid}）`);
+            assert.equal(sp._type === 1, sliced[tag].has(uuid), `${tag} ${path} 的九宫格口径与图不符（uuid=${uuid}）`);
         }
     }
-    // 两张真九宫格新图确实落了 SLICED（不是靠「集合里有」蒙过去的）
+    // 真九宫格新图确实落了 SLICED（不是靠「集合里有」蒙过去的）
     assert.equal(mgr.comp('QuickJoinBox/Box', 'cc.Sprite')!._type, 1, 'shaixuan_dikuang 要 SLICED');
-    assert.equal(info.comp('BtnJoin', 'cc.Sprite')!._type, 1, 'TY_btn06 要 SLICED');
+    // 联盟信息：外框 / 卡片 / 宣言外容器 / 宣言内框 / 等级绶带 / 成员条 / 加入按钮 全部 SLICED
+    for (const p of ['PopupBg', 'InfoCard', 'DecBox', 'DecBox/Box', 'InfoCard/LevelBadge', 'LabUser', 'BtnJoin']) {
+        assert.equal(info.comp(p, 'cc.Sprite')!._type, 1, `联盟信息 ${p} 要 SLICED`);
+    }
+    // 非九宫格图（木牌 / 关闭钮 / 旗 / 徽章 / 皇冠 / 分割线 / 双人图标）是 SIMPLE
+    for (const p of ['TitleBg', 'CloseBtn', 'InfoCard/Banner', 'InfoCard/Banner/Emblem', 'InfoCard/Crown',
+        'DecBox/DividerL', 'DecBox/DividerR', 'LabUser/Icon']) {
+        assert.equal(info.comp(p, 'cc.Sprite')!._type, 0, `联盟信息 ${p} 应 SIMPLE`);
+    }
     // 热区自己无 sprite；勾（对勾）是独立子节点、SIMPLE
     assert.equal(mgr.comp('QuickJoinBox', 'cc.Sprite'), null, '勾选框热区自己不该有 sprite');
     assert.equal(mgr.comp('QuickJoinBox/Check', 'cc.Sprite')!._type, 0, '对勾是独立 sprite，SIMPLE');
-    // 通用按钮底一律 SIMPLE（退化九宫格）
+    // 公共黄/蓝按钮底一律 SLICED 九宫格
     for (const [path, uuid] of [['BtnMgr', U.btn10], ['BtnQuit', U.btn09], ['BtnQuitOnly', U.btn09]] as const) {
         const sp = mgr.comp(path, 'cc.Sprite')!;
         assert.equal(uuidOf(sp), uuid, `${path} 的底图`);
-        assert.equal(sp._type, 0, `${path} 的 TY_btn09/10 必须 SIMPLE`);
+        assert.equal(sp._type, 1, `${path} 的公共按钮必须 SLICED`);
     }
 });
 
-test('D14 ⚠️ 茶色晕影必须写 `rgba(203,170,133,102)`（只写 alpha 会渲染成白条）', () => {
-    const c = info.comp('BannerBg', 'cc.Sprite')!._color as { r: number; g: number; b: number; a: number };
-    assert.deepEqual([c.r, c.g, c.b, c.a], [203, 170, 133, 102], 'white_jiao8 是「白图 + tint」');
+test('D14 ⚠️ 管理告示块标题条 alpha 128；联盟信息改版后无 BannerBg / TitleBar，仅成员图标按效果图深棕染色', () => {
     // 告示块的标题条是半透明（FGUI alpha="0.5"）
-    for (const [ctx, tag, paths] of [
-        [mgr, '管理', ['DecBox/TitleBar', 'NoticeBox/TitleBar']],
-        [info, '联盟信息', ['DecBox/TitleBar']],
-    ] as const) {
-        for (const p of paths) {
-            assert.equal((ctx.comp(p, 'cc.Sprite')!._color as { a: number }).a, 128, `${tag} ${p} 的 alpha 应为 128`);
-        }
+    for (const p of ['DecBox/TitleBar', 'NoticeBox/TitleBar']) {
+        assert.equal((mgr.comp(p, 'cc.Sprite')!._color as { a: number }).a, 128, `管理 ${p} 的 alpha 应为 128`);
+    }
+    // 联盟信息改版：没有 BannerBg，也没有 TitleBar（标题直接压在 bg_list_content 上）
+    assert.equal(info.comp('BannerBg', 'cc.Sprite'), null, '联盟信息不该有 BannerBg');
+    assert.equal(info.comp('DecBox/TitleBar', 'cc.Sprite'), null, '联盟信息不该有 DecBox/TitleBar');
+    // 除成员图标按效果图染成深棕剪影（100,66,38）外，其余 Sprite 都应是纯白（颜色语义只来自贴图本身）
+    for (const [path, r] of info.byPath) {
+        const sp = ((r.node._components ?? []) as unknown[]).map(info.at).find((x) => x?.__type__ === 'cc.Sprite');
+        if (!sp) continue;
+        const col = sp._color as { r: number; g: number; b: number; a: number };
+        const want = path === 'LeagueInfo/LabUser/Icon' ? [100, 66, 38, 255] : [255, 255, 255, 255];
+        assert.deepEqual([col.r, col.g, col.b, col.a], want, `联盟信息 ${path} 颜色不符`);
     }
 });
 
@@ -797,73 +899,95 @@ test('D16 Label 口径：数量 + 文案 / 字号 / 颜色 / 描边 / 对齐逐�
         QuickJoinLabel: ['允许快速加入', 24, [252, 240, 214], true, 0, 1],
     });
     check(info, '联盟信息', {
-        Title: ['联盟信息', 30, [255, 246, 196], true, 1, 1],
-        LeagueName: ['传奇', 26, [255, 255, 255], true, 0, 0],
-        LeagueLeader: ['盟主:aaaa', 26, [255, 255, 255], true, 0, 0],
-        LeagueLv: ['6级', 26, [53, 42, 35], false, 0, 0],
-        LeagueId: ['ID:2115228', 24, [115, 76, 63], false, 0, 0],
-        LeagueWx: ['微信号：lianmeng_888', 24, [115, 76, 63], false, 0, 0],
-        'DecBox/Title': ['联盟宣言', 26, [0, 0, 0], false, 1, 1],
-        'DecBox/Content': ['暂无内容', 26, [0, 0, 0], false, 0, 0],
-        LabUser: ['成员:46/51', 30, [255, 255, 255], true, 0, 0],
-        'BtnJoin/Label': ['加入', 50, [252, 240, 214], true, 1, 1],
+        Title: ['联盟信息', 40, [255, 250, 235], true, 1, 1],
+        'InfoCard/LeagueName': ['2222', 36, [74, 43, 22], false, 0, 1],
+        'InfoCard/LevelBadge/Level': ['1级', 28, [255, 255, 255], true, 1, 1],
+        'InfoCard/LeaderLabel': ['盟主：冬泽赤影', 26, [74, 43, 22], false, 0, 1],
+        'InfoCard/IdLabel': ['ID：10000', 26, [122, 99, 78], false, 0, 1],
+        'InfoCard/WxLabel': ['微信号：暂无', 26, [122, 99, 78], false, 0, 1],
+        'DecBox/Title': ['联盟宣言', 30, [74, 43, 22], false, 1, 1],
+        'DecBox/Box/Content': ['欢迎各位活跃指挥官加入，每日齐心集结打野怪，一起壮大联盟！', 26, [64, 34, 12], false, 0, 0],
+        'LabUser/MemberLabel': ['成员:2/40', 26, [74, 43, 22], false, 0, 1],
+        'BtnJoin/Label': ['加入', 40, [255, 255, 255], true, 1, 1],
     });
+    // 三处描边色（效果图）：标题深棕 #3A2112 / 等级深金棕 #6E3F08 / 加入深绿 #1E5412
+    const outlineOf = (path: string): [number, number, number, number] => {
+        const lb = info.comp(path, 'cc.Label')!;
+        const c = lb._outlineColor as { r: number; g: number; b: number; a: number };
+        return [c.r, c.g, c.b, lb._outlineWidth as number];
+    };
+    assert.deepEqual(outlineOf('Title'), [92, 45, 12, 2], '标题描边');
+    assert.deepEqual(outlineOf('InfoCard/LevelBadge/Level'), [110, 63, 8, 2], '等级描边');
+    assert.deepEqual(outlineOf('BtnJoin/Label'), [30, 84, 18, 3], '加入描边');
+    // 未描边的正文不挂描边
+    for (const p of ['InfoCard/LeagueName', 'InfoCard/LeaderLabel', 'InfoCard/IdLabel', 'InfoCard/WxLabel',
+        'DecBox/Title', 'DecBox/Box/Content', 'LabUser/MemberLabel']) {
+        assert.equal(info.comp(p, 'cc.Label')!._enableOutline, false, `联盟信息 ${p} 不该有描边`);
+    }
 });
 
-test('D16b ⚠️ 通用按钮内文案的字号一律 **50**（FGUI 实例没写 `titleFontSize`）', () => {
+test('D16b ⚠️ 按钮内文案字号：管理沿用通用按钮 50，联盟信息改版按效果图「加入」40', () => {
     // `按钮_公共_通用` 的 title 自身 `fontSize="50"`；FGUI 加载分支
     // `iv = buffer.readInt(); if (iv != 0) this.titleFontSize = iv;` ⇒ 实例**没写**就保留 50，
     // 再由 `autoSize="shrink"`（盒 218×66）压到刚好。写 30 的（申请列表批量 / 编辑信息）才是 30。
-    for (const [ctx, tag, paths] of [
-        [mgr, '管理', ['BtnMgr/Label', 'BtnQuit/Label', 'BtnQuitOnly/Label']],
-        [info, '联盟信息', ['BtnJoin/Label']],
-    ] as const) {
-        for (const p of paths) {
-            assert.equal(ctx.comp(p, 'cc.Label')!._fontSize, 50, `${tag} ${p} 的字号应为 50`);
-        }
+    for (const p of ['BtnMgr/Label', 'BtnQuit/Label', 'BtnQuitOnly/Label']) {
+        assert.equal(mgr.comp(p, 'cc.Label')!._fontSize, 50, `管理 ${p} 的字号应为 50`);
     }
+    // 联盟信息 2026-12-23 效果图「加入」白字墨迹实测 79×38 ⇒ 40px
+    assert.equal(info.comp('BtnJoin/Label', 'cc.Label')!._fontSize, 40, '联盟信息 BtnJoin/Label 的字号应为 40');
 });
 
-test('D16c ⚠️ 按钮内文案的 y 一律 = −1（`Top_Middle` 解算，与按钮高度无关）', () => {
-    for (const [ctx, tag, paths] of [
-        [mgr, '管理', ['BtnMgr/Label', 'BtnQuit/Label', 'BtnQuitOnly/Label']],
-        [info, '联盟信息', ['BtnJoin/Label']],
-    ] as const) {
-        for (const p of paths) {
-            assert.ok(near(lpos(ctx.P(p)!.node).y, -1), `${tag} ${p} 的 y 应为 −1`);
-        }
+test('D16c ⚠️ 按钮内文案 y：管理 −1（`Top_Middle` 解算）；联盟信息「加入」按效果图 +3', () => {
+    for (const p of ['BtnMgr/Label', 'BtnQuit/Label', 'BtnQuitOnly/Label']) {
+        assert.ok(near(lpos(mgr.P(p)!.node).y, -1), `管理 ${p} 的 y 应为 −1`);
     }
+    // 效果图「加入」墨迹中心 y=1032.5，按钮中心 y=1035 ⇒ 文案相对按钮 +3
+    assert.ok(near(lpos(info.P('BtnJoin/Label')!.node).y, 3), '联盟信息 BtnJoin/Label 的 y 应为 3');
 });
 
-test('D17 ⚠️ 告示正文开换行、其余单行（498 宽的长宣言不能横向溢出底框）', () => {
-    for (const [ctx, tag, paths] of [
-        [mgr, '管理', ['DecBox/Content', 'NoticeBox/Content']],
-        [info, '联盟信息', ['DecBox/Content']],
-    ] as const) {
-        for (const p of paths) {
-            assert.equal(ctx.comp(p, 'cc.Label')!._enableWrapText, true, `${tag} ${p} 必须开换行`);
-        }
+test('D17 ⚠️ 告示正文开换行、其余单行（宣言正文在 480 宽内框里自动折行）', () => {
+    for (const p of ['DecBox/Content', 'NoticeBox/Content']) {
+        assert.equal(mgr.comp(p, 'cc.Label')!._enableWrapText, true, `管理 ${p} 必须开换行`);
     }
-    assert.equal(info.comp('LabUser', 'cc.Label')!._enableWrapText, false, '成员数是单行');
+    assert.equal(info.comp('DecBox/Box/Content', 'cc.Label')!._enableWrapText, true, '联盟信息 宣言正文必须开换行');
+    assert.equal(info.comp('LabUser/MemberLabel', 'cc.Label')!._enableWrapText, false, '成员数是单行');
     assert.equal(mgr.comp('QuickJoinLabel', 'cc.Label')!._enableWrapText, false, '勾选框说明是单行');
+    // 除宣言正文外，联盟信息的 Label 都保持单行
+    for (const p of ['Title', 'InfoCard/LeagueName', 'InfoCard/LevelBadge/Level', 'InfoCard/LeaderLabel',
+        'InfoCard/IdLabel', 'InfoCard/WxLabel', 'DecBox/Title', 'LabUser/MemberLabel', 'BtnJoin/Label']) {
+        assert.equal(info.comp(p, 'cc.Label')!._enableWrapText, false, `联盟信息 ${p} 应单行`);
+    }
 });
 
-test('D18 ⚠️ 旗帜子组件（`Banner`）口径与母面板一致：scale 0.76 + 三个子节点', () => {
-    for (const [ctx, tag] of [[mgr, '管理'], [info, '联盟信息']] as const) {
-        const banner = ctx.P('Banner')!;
-        assert.ok(near(banner.sx, 0.76) && near(banner.sy, 0.76), `${tag} 旗帜要 scale 0.76`);
-        assert.equal(uuidOf(ctx.comp('Banner/Frame', 'cc.Sprite')), U.qizhi02, `${tag} Frame = img_Qizhi_02`);
-        assert.equal(uuidOf(ctx.comp('Banner/Base', 'cc.Sprite')), U.lm07, `${tag} Base = icon_lm07`);
-        const color = ctx.comp('Banner/ColorIcon', 'cc.Sprite')!;
-        assert.equal(uuidOf(color), U.qizhi06, `${tag} ColorIcon = img_Qizhi_06`);
-        assert.ok(color._spriteFrame != null, `${tag} 旗面要有初帧（运行时按 icon 换图）`);
-        // 旗面是 `lpos(0.5,13.5)` 的 82×75，锚点 (0.5,0.5)
-        assert.ok(near(lpos(ctx.P('Banner/ColorIcon')!.node).x, 0.5)
-            && near(lpos(ctx.P('Banner/ColorIcon')!.node).y, 13.5), `${tag} 旗面位置 (0.5,13.5)`);
-        const uit = ctx.comp('Banner/ColorIcon', 'cc.UITransform')!;
-        assert.equal((uit._anchorPoint as { x: number }).x, 0.5);
-        assert.equal((uit._anchorPoint as { y: number }).y, 0.5);
-    }
+test('D18 ⚠️ 旗帜口径：管理仍是旧 `Banner`（scale 0.76 + Frame/Base/ColorIcon）；联盟信息换蓝旗 + 星徽', () => {
+    const banner = mgr.P('Banner')!;
+    assert.ok(near(banner.sx, 0.76) && near(banner.sy, 0.76), '管理 旗帜要 scale 0.76');
+    assert.equal(uuidOf(mgr.comp('Banner/Frame', 'cc.Sprite')), U.qizhi02, '管理 Frame = img_Qizhi_02');
+    assert.equal(uuidOf(mgr.comp('Banner/Base', 'cc.Sprite')), U.lm07, '管理 Base = icon_lm07');
+    const color = mgr.comp('Banner/ColorIcon', 'cc.Sprite')!;
+    assert.equal(uuidOf(color), U.qizhi06, '管理 ColorIcon = img_Qizhi_06');
+    assert.ok(color._spriteFrame != null, '管理 旗面要有初帧（运行时按 icon 换图）');
+    // 旗面是 `lpos(0.5,13.5)` 的 82×75，锚点 (0.5,0.5)
+    assert.ok(near(lpos(mgr.P('Banner/ColorIcon')!.node).x, 0.5)
+        && near(lpos(mgr.P('Banner/ColorIcon')!.node).y, 13.5), '管理 旗面位置 (0.5,13.5)');
+    const uit = mgr.comp('Banner/ColorIcon', 'cc.UITransform')!;
+    assert.equal((uit._anchorPoint as { x: number }).x, 0.5);
+    assert.equal((uit._anchorPoint as { y: number }).y, 0.5);
+
+    // 联盟信息改版：Banner 只保留旗底座，Emblem 叠在旗面正中偏上；不再有旧 Frame/Base/ColorIcon
+    const ib = info.P('InfoCard/Banner')!;
+    assert.ok(near(ib.sx, 1) && near(ib.sy, 1), '联盟信息 旗底座不缩放（尺寸走 UITransform）');
+    assert.equal(uuidOf(info.comp('InfoCard/Banner', 'cc.Sprite')), U.bannerBase, '联盟信息 旗底座 = alliance_banner_base');
+    assert.equal(info.comp('InfoCard/Banner/Frame', 'cc.Sprite'), null, '联盟信息 不该再有旧 Frame');
+    assert.equal(info.comp('InfoCard/Banner/Base', 'cc.Sprite'), null, '联盟信息 不该再有旧 Base');
+    assert.equal(info.comp('InfoCard/Banner/ColorIcon', 'cc.Sprite'), null, '联盟信息 不该再有 ColorIcon');
+    const em = info.P('InfoCard/Banner/Emblem')!;
+    assert.equal(uuidOf(info.comp('InfoCard/Banner/Emblem', 'cc.Sprite')), U.emblem, '徽章 = alliance_emblem_star');
+    assert.ok(near(em.vw, 74) && near(em.vh, 74), '徽章放大到 74×74（实测星纹 69×65）');
+    assert.ok(near(lpos(em.node).x, 0) && near(lpos(em.node).y, 13), '徽章相对旗中心 (0, 13)');
+    const euit = info.comp('InfoCard/Banner/Emblem', 'cc.UITransform')!;
+    assert.equal((euit._anchorPoint as { x: number }).x, 0.5);
+    assert.equal((euit._anchorPoint as { y: number }).y, 0.5);
 });
 
 test('D19 ⚠️ prefab 里每个 spriteFrame 引用都能解析到「sprite-frame」子资源（悬空 ⇒ 运行时品红块）', () => {
@@ -877,18 +1001,37 @@ test('D19 ⚠️ prefab 里每个 spriteFrame 引用都能解析到「sprite-fra
             seen.add(uuid);
         }
     }
-    // 第五刀新增的三张（TY_btn06 / shaixuan_dikuang / sd_check）确实被用上了
-    assert.ok(seen.has(U.btn06) && seen.has(U.checkbg) && seen.has(U.check));
-    assert.ok(seen.has(U.board) && seen.has(U.jiao8) && seen.has(U.copyid));
-    // 底板 / 标题骨架必须用公共三件套 + 真底板
+    // 管理侧仍用到的真九宫格（shaixuan_dikuang / sd_check）确实在 seen 里
+    assert.ok(seen.has(U.checkbg) && seen.has(U.check));
+    assert.ok(seen.has(U.board) && seen.has(U.copyid));
+    // 底板 / 标题骨架：管理底板仍用联盟真底板，标题统一公共木牌，旧装饰已停用并清空
     assert.equal(uuidOf(mgr.comp('PopupBg', 'cc.Sprite')), U.board);
-    assert.equal(uuidOf(info.comp('PopupBg', 'cc.Sprite')), U.board);
-    assert.equal(uuidOf(mgr.comp('TitleBg', 'cc.Sprite')), U.title01);
-    assert.equal(uuidOf(mgr.comp('TitleDeco', 'cc.Sprite')), U.title02);
-    // 2026-12-14 起关闭按钮统一成 `btn_close_red`（规范 §187）
+    assert.equal(uuidOf(mgr.comp('TitleBg', 'cc.Sprite')), U.titleWood);
+    assert.equal(uuidOf(mgr.comp('TitleDeco', 'cc.Sprite')), null, '旧标题装饰已停用并清空贴图');
     assert.equal(uuidOf(mgr.comp('CloseBtn', 'cc.Sprite')), U.close);
     assert.equal(uuidOf(mgr.comp('CopyId', 'cc.Sprite')), U.copyid);
-    assert.equal(uuidOf(info.comp('BannerBg', 'cc.Sprite')), U.jiao8);
+    // 联盟信息改版：13 张图逐一点名（6 张新图 + 7 张复用件）
+    const infoWant: ReadonlyArray<readonly [string, string]> = [
+        ['PopupBg', U.popupFrame],
+        ['TitleBg', U.titleWood],
+        ['CloseBtn', U.close],
+        ['InfoCard', U.itemCard],
+        ['InfoCard/Banner', U.bannerBase],
+        ['InfoCard/Banner/Emblem', U.emblem],
+        ['InfoCard/LevelBadge', U.levelBadge],
+        ['InfoCard/Crown', U.crown],
+        ['DecBox', U.listContent],
+        ['DecBox/DividerL', U.divider],
+        ['DecBox/DividerR', U.divider],
+        ['DecBox/Box', U.manifestoBox],
+        ['LabUser', U.summaryBar],
+        ['LabUser/Icon', U.friendsGroup],
+        ['BtnJoin', U.greenPrimary],
+    ];
+    for (const [p, uuid] of infoWant) {
+        assert.equal(uuidOf(info.comp(p, 'cc.Sprite')), uuid, `联盟信息 ${p} 的底图`);
+        assert.ok(seen.has(uuid), `联盟信息 ${p} 的图没进 seen（悬空 uuid）`);
+    }
 });
 
 // ============================================================
@@ -1060,14 +1203,17 @@ test('F1 ⚠️ 大厅两个入口都已从「未开放提示」换成真弹窗'
         '⚠️ onUnionClick 不该再是「未开放」提示');
 });
 
-test('F2 复制 ID / 复制微信号 已接通（走 copyLeagueText 安全通道）', () => {
+test('F2 复制 ID 已接通（copyLeagueText）；「设置」按钮打开编辑微信号（LeagueEditPage）', () => {
     const raw = readFileSync(HALL_PAGE_TS, 'utf8');
     const src = stripComments(raw);
-    // 老端这两个按钮压根没接线；本端现已接通：复制联盟 ID / 微信号
     assert.ok(/this\.onClick\(this\.copyIdButton, \(\) => this\.onCopyId\(\)\)/.test(src), 'copyIdButton 要调 onCopyId');
-    assert.ok(/this\.onClick\(this\.copyWxButton, \(\) => this\.onCopyWx\(\)\)/.test(src), 'copyWxButton 要调 onCopyWx');
     assert.ok(/copyLeagueText/.test(src), '复制要经 copyLeagueText 安全通道');
     assert.ok(/import \{ copyLeagueText \} from '\.\/LeagueClipboard'/.test(raw), '要静态 import copyLeagueText');
+    // 2026-12-23 改版：原「复制微信号」按钮换为「设置」齿轮 → 打开编辑信息（WX）
+    assert.ok(/this\.onClick\(this\.setButton, \(\) => this\.onEditWx\(\)\)/.test(src), 'setButton 要调 onEditWx');
+    assert.ok(/import \{ LeagueEditPage \} from '\.\/LeagueEditPage'/.test(raw), '要静态 import LeagueEditPage');
+    assert.ok(/LeagueEditPage\.open\(\{ userData: \{ type: LeagueEditType\.WX, content \} \}\)/.test(src),
+        '设置按钮要按 WX 类型打开 LeagueEditPage');
 });
 
 test('F3 ⚠️ 接线不能引成环：只有 LeaguePage 反过来依赖 LeagueHallPage', () => {

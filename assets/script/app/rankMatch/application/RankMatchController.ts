@@ -123,6 +123,8 @@ export class RankMatchController {
     private headArt: HeadArtResolver = EMPTY_HEAD_ART;
     private challengeRequest: IBattleStartRequest | null = null;
     private stopBattleSwitch: (() => void) | null = null;
+    /** 本地阵容战力（顶部拳头胶囊），null 表示尚未取到。 */
+    private selfPower: number | null = null;
 
     constructor(
         private readonly source: object,
@@ -131,6 +133,7 @@ export class RankMatchController {
         private readonly previewLabel = '',
         pushPort: IRankMatchPushPort | null = null,
         private readonly battle: IRankMatchBattlePort | null = null,
+        private readonly powerLoader: (() => Promise<number>) | null = null,
     ) {
         this.repository = repository;
         this.pushPort = pushPort;
@@ -150,8 +153,28 @@ export class RankMatchController {
             return;
         }
         this.configsReady = true;
+        void this.loadSelfPower();
         void this.loadInfo();
         void this.loadSection();
+    }
+
+    private async loadSelfPower(): Promise<void> {
+        if (!this.powerLoader) {
+            return;
+        }
+        try {
+            const power = await this.powerLoader();
+            if (this.disposed) {
+                return;
+            }
+            const safe = Number.isFinite(power) ? Math.max(0, Math.floor(power)) : 0;
+            if (safe > 0 && safe !== this.selfPower) {
+                this.selfPower = safe;
+                this.render();
+            }
+        } catch (error) {
+            console.warn('[RankMatchController] 读取本地阵容战力失败', error);
+        }
     }
 
     dispose(): void {
@@ -729,7 +752,7 @@ export class RankMatchController {
                 slot: target.slot,
                 name: target.name,
                 powerText: `战力 ${rankMatchFormatPower(target.power)}`,
-                expectScoreText: `+${target.expectScore}`,
+                expectScoreText: `+${target.expectScore}分`,
                 avatarArt: this.resolveAvatarArt(target.avatar, idx),
                 canChallenge: this.battle !== null && guard.allowed,
                 challengeButtonText: this.battle && guard.allowed === false && guard.buttonText
@@ -781,6 +804,12 @@ export class RankMatchController {
         const seasonEndSec = toRankMatchNumber(this.seasonInfo?.seasonEndTime ?? info?.seasonEndTime);
         const tasksSummary = rankMatchSeasonTasks(info);
         const activeTab = this.mainTabOfSection();
+        const leaderboardTotalPages = this.leaderboardAll
+            ? Math.max(1, Math.ceil(this.leaderboardAll.length / PAGE_SIZE))
+            : this.page;
+        const totalMatches = info ? Math.max(0, info.winCount ?? 0) + Math.max(0, info.loseCount ?? 0) : 0;
+        const winRate = totalMatches > 0 ? Math.round((Math.max(0, info?.winCount ?? 0) / totalMatches) * 100) : 0;
+        const seasonCountdown = rankMatchSeasonCountdown(seasonEndSec, nowSec);
 
         let emptyText = '';
         if (!displayStatus) {
@@ -789,13 +818,14 @@ export class RankMatchController {
             } else if (activeTab === RankMatchMainTab.Leaderboard && leaderboardRows.length === 0) {
                 emptyText = RANK_MATCH_TEXT.empty;
             } else if (activeTab === RankMatchMainTab.Reports && reportRows.length === 0) {
-                emptyText = RANK_MATCH_TEXT.empty;
+                emptyText = RANK_MATCH_TEXT.reportsEmpty;
             }
         }
 
         const state: IRankMatchViewState = {
             header: {
                 gradeName: gradeProgress.currentName,
+                powerText: this.selfPower !== null && this.selfPower > 0 ? rankMatchFormatPower(this.selfPower) : '--',
                 pointText: info ? String(point) : '--',
                 rankText: info && rank > 0 ? `第${rank}名` : '--',
                 previewLabel: this.previewLabel,
@@ -815,24 +845,39 @@ export class RankMatchController {
                 myRank: myRankState,
                 canGoBack: !this.busy && this.page > 1,
                 canGoNext: !this.busy && this.hasNext,
+                pageText: `${this.page} / ${Math.max(this.page, leaderboardTotalPages)}`,
             },
             reports: {
                 isAttack: this.lastReportSection === RankMatchSection.AttackReports,
                 rows: reportRows,
                 canGoBack: !this.busy && this.page > 1,
                 canGoNext: !this.busy && this.hasNext,
+                pageText: this.hasNext ? `${this.page} / ${this.page + 1}+` : `${this.page} / ${this.page}`,
+                totalText: info ? `总场次 ${totalMatches}` : '总场次 --',
+                winRateText: info ? `胜率 ${winRate}%` : '胜率 --',
+                // 协议暂未下发连胜字段，按 0 展示占位，接入字段后直接替换。
+                streakText: info ? '当前连胜 0' : '当前连胜 --',
             },
             season: {
                 seasonTitle: `第${seasonId}赛季：${RANK_MATCH_TEXT.seasonThemeName}`,
-                countdownText: `赛季倒计时：${rankMatchSeasonCountdown(seasonEndSec, nowSec)}`,
+                shortTitleText: `S${seasonId} ${RANK_MATCH_TEXT.seasonThemeName}·剩${seasonCountdown}`,
+                countdownText: `赛季倒计时：${seasonCountdown}`,
                 currentGradeText: `当前段位：${gradeProgress.currentName}`,
+                currentGradeShort: gradeProgress.currentName,
                 nextGradeText: gradeProgress.isMaxGrade
                     ? '已达最高段位'
                     : `下级段位：${gradeProgress.nextName} (${gradeProgress.nextMinPoint}积分)`,
+                nextGradeShort: gradeProgress.isMaxGrade ? '最高段位' : gradeProgress.nextName,
                 progressRatio: gradeProgress.progress,
                 progressText: gradeProgress.progressText,
                 rewards: this.buildRewardCards(gradeProgress.currentName, rank),
                 taskLines: tasksSummary.tasks.map(task => task.label),
+                tasks: tasksSummary.tasks.map(task => ({
+                    title: task.title,
+                    progressText: task.achieved ? '已完成' : `${task.current}/${task.goal}`,
+                    ratio: task.goal > 0 ? Math.min(1, task.current / task.goal) : 0,
+                    achieved: task.achieved,
+                })),
                 showAchievedStamp: tasksSummary.allAchieved,
             },
             overlay: this.overlay,

@@ -3,6 +3,7 @@ import { AdType } from '../generated/refGen/RefEnum';
 import { CacheMgr } from '../cache/CacheMgr';
 
 export const LEAGUE_AD_TYPE_UNION_TASK = AdType.unionTask;
+export const LEAGUE_AD_TYPE_UNION_DONATE = AdType.unionDonate;
 
 const MOCK_AD_PLAY_MS = 800;
 export const LEAGUE_AD_MOCK_ENABLED = DEBUG === true;

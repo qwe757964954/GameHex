@@ -1,9 +1,11 @@
 /**
- * 关卡首通奖励在领地空格上的展示规则（`levelFirstPassReward.firstPassRewardShow`）。
+ * 关卡空格的首通奖励展示与展示建筑规则（`levelFirstPassReward.firstPassRewardShow` /
+ * `firstPassBuildingShow`）。
  *
- * 策划表（`PVP-关卡.xlsx`「章节关卡首通奖励表」C 列）为每个关卡写入图标名 JSON 数组，
- * 长度 = 该关在领地地图上的空格子数（没有 `buildingId` 的关卡站点）。一张地图按格号升序
- * 依次落位，每格只放 1 个奖励。图标名对应 `image/territory-stage-reward/` 下同名的图标帧
+ * 策划表（`PVP-关卡.xlsx`「章节关卡首通奖励表」C 列 / E 列）为每个关卡写入图标名 / 建筑 id
+ * 的 JSON 数组。一张地图按格号升序依次落位：**有建筑 id 的格子优先占前 N 格（一格一个建筑，
+ * 不再放奖励图标，通过后仍保留建筑）**；剩余空格再按格号升序依次拿 `firstPassRewardShow`
+ * 的奖励图标（位置不够时后面的图标忽略）。图标名对应 `image/territory-stage-reward/` 下同名的图标帧
  * （`奖励_钻石_x档` 由美术原稿 `奖励_幻灵玉_x档` 按游戏内道具名改名）；配置里的
  * `公用_图标_紫宝箱01`（随机装备宝箱）在领地展示时改用新美术 `image/art/公用_图标_随机装备宝箱`
  * （原 `公用_图标_紫宝箱01.png` 仍被礼包 / 商店预制体按 uuid 共用，不覆盖）。
@@ -40,6 +42,20 @@ export interface ITerritoryStageRewardCell {
     readonly icon: string;
     /** 道具品质（决定光圈颜色，见 {@link territoryStageRewardColorOfQuality}）。 */
     readonly quality: number;
+}
+
+/** 关卡空格上的一个装饰建筑展示位（无奖励光圈，通过后保留）。 */
+export interface ITerritoryStageBuildingCell {
+    readonly cellId: number;
+    readonly levelId: number;
+    /** 建筑 id（`build.json` 的 `buildId`；美术/摆放规则在领地视图侧解析）。 */
+    readonly buildingId: number;
+}
+
+/** 一关空格按格号升序算出的两类展示位：前段展示建筑、剩余格展示首通奖励图标。 */
+export interface ITerritoryStageDisplayCells {
+    readonly rewards: readonly ITerritoryStageRewardCell[];
+    readonly buildings: readonly ITerritoryStageBuildingCell[];
 }
 
 /** 七类资源图标 × 3 档（与导入脚本 `tools/art/import_territory_stage_reward_art.py` 同清单）。 */
@@ -130,6 +146,28 @@ export function parseTerritoryStageRewardShow(raw: unknown): readonly string[] {
     return icons;
 }
 
+/** 解析 `firstPassBuildingShow`：兼容数据行数组与 JSON 字符串；非正 / 非数字项跳过，顺序与重复保留。 */
+export function parseTerritoryStageBuildingShow(raw: unknown): readonly number[] {
+    let value: unknown = raw;
+    if (typeof value === 'string') {
+        const text = value.trim();
+        if (!text) return [];
+        try {
+            value = JSON.parse(text);
+        } catch {
+            return [];
+        }
+    }
+    if (!Array.isArray(value)) return [];
+    const ids: number[] = [];
+    for (const entry of value) {
+        if (typeof entry === 'boolean') continue;
+        const id = typeof entry === 'number' ? entry : (typeof entry === 'string' && entry.trim() !== '' ? Number(entry) : NaN);
+        if (Number.isSafeInteger(id) && id > 0) ids.push(id);
+    }
+    return ids;
+}
+
 /** 站点 / 关卡绑定的最小结构（避免模型层依赖视图与配置模块的完整类型）。 */
 export interface ITerritoryStageRewardSite {
     readonly cellId: number;
@@ -140,45 +178,60 @@ export interface ITerritoryStageRewardSite {
 export interface ITerritoryStageRewardStage {
     readonly levelId: number;
     readonly firstPassRewardShow?: readonly string[];
+    readonly firstPassBuildingShow?: readonly number[];
 }
 
 /**
- * 把每个关卡 `firstPassRewardShow` 的图标按**格号升序**依次分给该关的空格子。
+ * 把每个关卡的展示建筑与首通奖励图标按**格号升序**依次分给该关的空格子。
  *
  * 空格子 = 关卡类站点（`stage` / `boss` / `asyncPvp`）且 `buildingId` 为空。
- * 图标比格子少时，后面的格无奖励；格子比图标少时多余图标忽略。
+ * 优先级：前 `min(建筑数, 空格数)` 格每格 1 个建筑；剩余空格按顺序拿 `firstPassRewardShow` 的图标
+ * （图标比剩余格少时后面格无奖励；多出的图标忽略）。建筑数组里的无效 / 非正 id 已被解析层过滤。
  */
-export function territoryStageRewardCells(
+export function territoryStageDisplayCells(
     sites: readonly ITerritoryStageRewardSite[],
     stageByCell: ReadonlyMap<number, ITerritoryStageRewardStage>,
-): readonly ITerritoryStageRewardCell[] {
-    const byLevel = new Map<number, number[]>();
+): ITerritoryStageDisplayCells {
+    const byLevel = new Map<number, { cellIds: number[]; stage: ITerritoryStageRewardStage }>();
     for (const site of sites) {
         if (site.type !== 'stage' && site.type !== 'boss' && site.type !== 'asyncPvp') continue;
         if ((site.buildingId ?? '').trim()) continue;
         const stage = stageByCell.get(site.cellId);
         if (!stage) continue;
-        const icons = stage.firstPassRewardShow;
-        if (!icons || icons.length === 0) continue;
-        const list = byLevel.get(stage.levelId);
-        if (list) list.push(site.cellId);
-        else byLevel.set(stage.levelId, [site.cellId]);
+        const entry = byLevel.get(stage.levelId);
+        if (entry) entry.cellIds.push(site.cellId);
+        else byLevel.set(stage.levelId, { cellIds: [site.cellId], stage });
     }
-    const cells: ITerritoryStageRewardCell[] = [];
-    for (const [levelId, cellIds] of byLevel) {
+    const rewards: ITerritoryStageRewardCell[] = [];
+    const buildings: ITerritoryStageBuildingCell[] = [];
+    for (const [levelId, { cellIds, stage }] of byLevel) {
         cellIds.sort((a, b) => a - b);
-        const stage = stageByCell.get(cellIds[0]);
-        const icons = stage?.firstPassRewardShow ?? [];
-        for (let i = 0; i < cellIds.length && i < icons.length; i += 1) {
+        const buildingIds = (stage.firstPassBuildingShow ?? [])
+            .filter((id) => Number.isSafeInteger(id) && id > 0);
+        const buildingCount = Math.min(buildingIds.length, cellIds.length);
+        for (let i = 0; i < buildingCount; i += 1) {
+            buildings.push({ cellId: cellIds[i], levelId, buildingId: buildingIds[i] });
+        }
+        const icons = stage.firstPassRewardShow ?? [];
+        for (let i = 0; i < cellIds.length - buildingCount && i < icons.length; i += 1) {
             const icon = icons[i];
-            cells.push({
-                cellId: cellIds[i],
+            rewards.push({
+                cellId: cellIds[buildingCount + i],
                 levelId,
                 icon,
                 quality: territoryStageRewardQualityOf(icon),
             });
         }
     }
-    cells.sort((a, b) => a.cellId - b.cellId);
-    return cells;
+    rewards.sort((a, b) => a.cellId - b.cellId);
+    buildings.sort((a, b) => a.cellId - b.cellId);
+    return { rewards, buildings };
+}
+
+/** 只要首通奖励展示位（兼容既有调用方；建筑格不生成奖励位）。 */
+export function territoryStageRewardCells(
+    sites: readonly ITerritoryStageRewardSite[],
+    stageByCell: ReadonlyMap<number, ITerritoryStageRewardStage>,
+): readonly ITerritoryStageRewardCell[] {
+    return territoryStageDisplayCells(sites, stageByCell).rewards;
 }

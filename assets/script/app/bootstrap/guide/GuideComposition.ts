@@ -1,25 +1,23 @@
-import { instantiate, Prefab, UITransform, type Node } from 'cc';
+import { instantiate, Prefab, type Node } from 'cc';
 import { ControllerBase, type IControllerContext } from '../../../framework/controller/ControllerBase';
 import { devLog } from '../../../framework/log/DevLog';
 import { GuideController, type IGuideViewState } from '../../guide/application/GuideController';
 import type { GuideStep } from '../../guide/model/GuideStepConfig';
 import { LINEUP_GUIDE_FOCUS, LINEUP_GUIDE_STEP_BACK, LINEUP_GUIDE_STEP_BOARD, LINEUP_GUIDE_STEP_CARD, LINEUP_GUIDE_STEP_EDIT, LINEUP_GUIDE_STEP_UNLOCK, LINEUP_GUIDE_UNLOCK_FOCUS } from '../../guide/model/GuideLineupConfig';
 import { GuideMaskType, isGuideBattleOnlyStep, isGuideBattleTutorialStep, isGuideEventStep } from '../../guide/model/GuideStepConfig';
-import { FIRST_TILE_GUIDE_HAND_LIFT, RESCUE_CHEST_GUIDE_HAND_LIFT } from '../../guide/model/GuidePresentation';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { PopupEvent } from '../../../framework/ui/PopupDef';
 import { ShowRewardPage } from '../../showReward/ShowRewardPage';
 import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
 import { loadGuideDialog, loadGuideIntroConfig, loadGuideIntroSkipFrames, loadGuideIntroVideoPrefab, loadGuideOptionButton, loadGuidePortraits, loadGuideSteps } from '../../guide/application/GuideLoader';
-import { GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS, GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS, shouldPlayGuideIntroVideo, type GuideIntroSaveSnapshot, type GuideIntroVideoConfig } from '../../guide/model/GuideIntroVideoConfig';
+import { GUIDE_INTRO_FIRST_FRAME_TIMEOUT_MS, shouldPlayGuideIntroVideo, type GuideIntroSaveSnapshot, type GuideIntroVideoConfig } from '../../../core/guide/GuideIntroVideo';
+import { GUIDE_INTRO_REMOTE_CHECK_TIMEOUT_MS } from '../../guide/model/GuideIntroVideoConfig';
 import { GuideIntroPreparation } from '../../guide/application/GuideIntroVideoCoordinator';
 import { GuideIntroVideoLauncher } from './GuideIntroVideoLauncher';
 import { createGuidePersistence } from '../../guide/application/GuideStorageAdapter';
 import { GameNetGuideGateway } from '../../guide/application/GuideGateway';
 import { GuideDialogView } from '../../guide/ui/GuideDialogView';
 import type { IGuideFocusTarget } from '../../guide/ui/GuideDialogView';
-import { GuideFocusAnchor } from '../../guide/ui/GuideFocusAnchor';
-import { MainTab, MainTabHost } from '../../main/MainTabHost';
 import { CardLineupPage } from '../../card/CardLineupPage';
 import { CardUnlockedPage } from '../../card/CardUnlockedPage';
 import { CardUpgradePage } from '../../card/CardUpgradePage';
@@ -28,243 +26,102 @@ import { LevelInfoPanel } from '../../main/LevelInfoPanel';
 import { bindGuideEventPlayedQuery, GuideEvent, GuideOutput, isGuideEventStepPlayed, reportBattleGuideSettled, reportGuideComplete, type GuideOutputEvent, type IGuideCompletePayload, type IGuideEventStepRequest } from '../../guide/application/GuideEvents';
 import { COMMON_TEXTS } from '../../common/CommonTexts';
 import { Toast } from '../../common/Toast';
-import { MainTaskEntry } from '../../maintask/MainTaskEntry';
 import { TerritoryChestOpenPage } from '../../territory/view/TerritoryChestOpenPage';
 import { TerritoryMonsterBoxPanel } from '../../territory/view/TerritoryMonsterBoxPanel';
 import { TerritoryUiEvent, TerritoryViewEvent } from '../../territory/application/TerritoryEvents';
 import { HeroObtainPage } from '../../card/view/HeroObtainPage';
 import type { MainTerritoryMap } from '../../main/MainTerritoryMap';
-import { MainTopHudToggle } from '../../main/MainTopHudToggle';
 import { CHEST_EVENTS } from '../../main/ChestEvents';
-import { CHEST_GUIDE_FOCUS, CHEST_GUIDE_STEPS } from '../../main/ChestGuideConfig';
+import { CHEST_GUIDE_STEPS } from '../../main/ChestGuideConfig';
+import { GuideHudGate, type IGuideHudRefs } from './GuideHudGate';
+import { dismissDebugPopupOverFocus, isBattleFocus, isDebugPopup, lookupGuideFocusTarget, resolveEffectiveFocusKey } from './GuideFocusResolver';
+
+export type { IGuideHudRefs };
 
 const GUIDE_DIALOG_PREFAB = 'ui/Guide/GuideDialog';
 
-/**
- * 「会压住地图的调试浮层」—— 目前只有 GM 面板。
- *
- * 🔴 为什么要在引导里专门管它：`PopupBase` 会给每个 `closeOnBlank` 的弹窗补一层**全屏**
- * 空白接收层（`__BlankClose`，挂在 `Popup` 节点下）。`Popup` 是 `Canvas` 的第 2 个子节点、
- * 引导层插在 `GMButton` 之前（第 3 位）⇒ 视觉上引导在面板之上（挖孔、光圈、手指都看得见），
- * 但那层接收层在**引导之下**，挖孔只是挖掉了引导自己的遮罩 —— 点击照样先命中它。
- * 点在面板内容上时它不关面板，却把这一下**吃掉**：地图收不到点击、模型一行日志都不打。
- * 表现就是「光圈里的地块点不动、也没有任何报错」（用户 12-08 实机截图）。
- *
- * 所以：光圈被这类面板压住 ⇒ 先把面板收起来，别让它跟引导抢这一下点击。
- */
-const DEBUG_POPUP_PREFABS: readonly string[] = ['ui/gm/GMPanel'];
-
-interface IGuideWorldRect {
-    readonly minX: number;
-    readonly minY: number;
-    readonly maxX: number;
-    readonly maxY: number;
-}
-
-/** 弹窗类上的静态 `prefabPath`（不 import 具体面板类，调试面板全下线也不影响这里）。 */
-function popupPrefabPathOf(popup: unknown): string {
-    const ctor = (popup as { constructor?: { prefabPath?: unknown } } | null)?.constructor;
-    return ctor && typeof ctor.prefabPath === 'string' ? ctor.prefabPath : '';
-}
-
-function isDebugPopup(popup: unknown): boolean {
-    return DEBUG_POPUP_PREFABS.includes(popupPrefabPathOf(popup));
-}
-
-/** 节点在 UI 世界坐标下的轴对齐包围盒；拿不到 UITransform（单测夹具）/无边距 ⇒ `null`。 */
-function worldRectOf(node: Node | null): IGuideWorldRect | null {
-    if (!node || !UITransform) return null;
-    const host = node as unknown as { getComponent?: (type: unknown) => UITransform | null };
-    if (typeof host.getComponent !== 'function') return null;
-    const transform = host.getComponent(UITransform);
-    if (!transform || typeof transform.getBoundingBoxToWorld !== 'function') return null;
-    const box = transform.getBoundingBoxToWorld();
-    if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.y)) return null;
-    if (!(box.width > 0) || !(box.height > 0)) return null;
-    return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + box.height };
-}
-
-function worldRectsOverlap(a: IGuideWorldRect, b: IGuideWorldRect): boolean {
-    return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
-}
-
-/**
- * 主界面 HUD 引用：由 `MainPage` 的 Inspector 绑定注入，组合层不再按节点名查找。
- * `taskEntry` 是 `BottomHud` 下的嵌套 prefab 根节点。
- */
-export interface IGuideHudRefs {
-    readonly topHud: Node | null;
-    readonly bottomHud: Node | null;
-    readonly beginGame: Node | null;
-    readonly taskEntry: Node | null;
-    /** `BottomHud` 下的战斗宝箱入口 icon（`ChestEntry`），`9-1` 的挖孔目标。 */
-    readonly chestEntry: Node | null;
-    /** `TopHud` 下 4-6 前锁定的入口排，仅 `MainTopHudToggle` 缺失时兜底。 */
-    readonly topEntries: readonly Node[];
-}
-
-/**
- * 8-2 收尾奖励的延后调度（2026-12-18）。
- *
- * 8-2 对话结束那一拍按配置要弹「获得奖励」弹窗，但同一时刻刚解锁的「角色」系统也要弹功能解锁弹窗：
- * 顺序必须是「8-2 对话结束 → 功能解锁弹窗 → 图标飞到菜单栏 → 新手引导奖励弹窗」。
- * 主界面组合层实现调度：先把解锁弹窗播完（含关闭飞行），再调用 `present` 放行奖励；
- * 不注入调度（纯引导单测 / 对局侧）时立即放行，保持原行为。
- */
+/** 8-2 收尾奖励的延后调度：待新解锁功能弹窗与飞行结束后再放行奖励弹窗。 */
 export type GuideFinishRewardScheduler = (present: () => void) => void;
 
-/**
- * 引导进度每次输出（含完成一步、远端进度校正）后通知宿主。
- *
- * 主界面组合层用它重算 `open` 表功能锁：「角色」页签的解锁条件是「完成卡牌升级引导」（`5-3`），
- * 引导存档刚落盘就要让底栏与解锁弹窗跟上，不能等下一次领地 `Render`。
- */
+/** 引导进度每次输出后通知宿主重算功能解锁状态。 */
 export type GuideProgressNotifier = () => void;
 
 /** 主界面 HUD 解锁步骤：该步完成后（4-6 -> 5-1）才允许显示常驻 HUD。 */
 const HUD_UNLOCK_AFTER_STEP = '4-6';
 
-/**
- * 需等待奖励演出与弹窗全部结束才展示的步骤。
- *
- * 2026-12-14 起是 **`8-2`（解救完成）**：主链尾巴从 `6-2` 收到这一步（用户当天拍板，两步合并成一条）。
- * 它承接的仍是「救出艾莉丝」那一下 —— 开箱演出、获得英雄页、统一奖励弹窗三连，
- * 不放行就会把光圈和台词糊在奖励上（本常量原来的用处就是这件事）。
- * 该步只在领地界面生效，避免切页后因缺失入口节点导致焦点遮罩阻断输入。
- */
+/** 需等待奖励演出与弹窗全部结束才展示的收尾步骤（仅在领地页生效）。 */
 const REWARD_HOLD_STEP = '8-2';
 
 /** 奖励演出未触发或网络丢包时的等待兜底超时（毫秒）。 */
 const REWARD_HOLD_FALLBACK_MS = 2600;
 
-/**
- * 开宝箱奖励确认步（`2-3`）：空台词、`completeCond=click`。
- *
- * 玩家关掉奖励弹窗 / 奖励演出收尾那一拍就等于「点过继续」——直接上报 `click` 推到 `4-1`
- * （「攻打第一关」），不再把这一步重画成一张要再点一下、不点就等 8s 兜底的整屏空暗幕。
- */
+/** 开宝箱奖励确认步（空台词 click 步），奖励演出收尾即自动上报推进。 */
 const CHEST_REWARD_ACK_STEP = '2-3';
 
-/**
- * 关卡预告（`10-2`）待播窗口里「先不画主链」的兜底重画间隔（毫秒）。
- *
- * 窗口本身只有推镜缓动那 ~0.35s；这个计时器只管**异常路径**（取景算不出来 / 旁支被挡回），
- * 保证那种情况下主链步不会一直空着。见 {@link GuideComposition.armPreviewPendingRelease}。
- */
+/** 关卡预告待播窗口内暂压主链的兜底重画间隔（毫秒）与最大重试次数。 */
 const PREVIEW_PENDING_FALLBACK_MS = 1200;
-
-/** 兜底重画最多连试几次：仍然待播就继续压，不要每秒空转。 */
 const PREVIEW_PENDING_RETRIES = 3;
 
-/** 引导完成兜底提示（后端在完成最后一步时发奖；无奖励配置 / 奖励弹窗失败时退回这条提示）。 */
+/** 引导完成兜底提示（无奖励配置或开窗失败时退回）。 */
 const GUIDE_FINISH_REWARD_TOAST = COMMON_TEXTS.guideFinishRewardTip;
-
-/** 检查 node 是否位于 ancestor 子树内（含自身）。 */
-function isInsideNode(node: Node, ancestor: Node): boolean {
-    for (let cur: Node | null = node; cur; cur = cur.parent) if (cur === ancestor) return true;
-    return false;
-}
 
 /** 等待领地图首帧渲染就绪的超时上限（秒），防止地图加载失败阻断引导流程。 */
 const MAP_PRESENTED_FALLBACK_SECONDS = 8;
-
-/** 检查焦点是否属于战斗页面（战斗引导由对局独立处理）。 */
-function isBattleFocus(focusNode: string): boolean {
-    return focusNode.startsWith('Battle/') || focusNode.startsWith('BattleResult/');
-}
 
 /** 主界面与章节战斗复用同一装配逻辑，进度由 GuideController 和持久化仓储持有。 */
 export class GuideComposition extends ControllerBase {
     private latestState: IGuideViewState | null = null;
     private canvas: Node | null = null;
-    /** 本次引导过程中临时隐藏的 HUD 节点集合。 */
-    private readonly hiddenHud = new Set<Node>();
+    private readonly hudGate: GuideHudGate;
     /** 领地图首帧是否已渲染完成（避免返回主界面时引导先于地图内容渲染）。 */
     private mapPresented = false;
     private view: GuideDialogView | null = null;
     private viewLoadTask: Promise<GuideDialogView | null> | null = null;
     private controller: GuideController | null = null;
+    private unbindEventPlayedQuery: (() => void) | null = null;
     private readonly introPreparation = new GuideIntroPreparation();
     private introHold = false;
     private introLauncher: GuideIntroVideoLauncher | null = null;
     private chestPresenting = false;
-    /** 进战斗 / 匹配的整页云层过场是否正在盖屏（`TerritoryUiEvent.BattleCover`）。 */
     private battleCoverPlaying = false;
-    /** 配置表步骤顺序，用于基于下标比较推进进度。 */
     private stepOrder: readonly string[] = [];
-    /** 已解析的步骤表，用于按台词组反查旁支步（`GuideEvent.PlayEventStep`）。 */
     private steps: readonly GuideStep[] = [];
-    /**
-     * 引导层还没建好时收到的旁支请求（台词组）。
-     *
-     * 首次进图就点开救援宝箱会遇到：`GuideComposition` 还在异步加载 prefab / 步骤表，
-     * `controller` 是 null，事件直接丢掉 —— 表现就是「第一次点没对话，第二次才有」。
-     * 这里先记着，`loadAndStartGuide` 成功后补放。
-     */
     private pendingEventDialogId = '';
-    /**
-     * 旁支步播完后要**紧接着**进入的下一个旁支步（战斗宝箱 `9-1` → `9-2`）。
-     *
-     * 这两个旁支步是一段连续演出：玩家点开宝箱栏，第一句「点击查看」就该让位给第二句
-     * 「点击解锁」。若走「业务侧再请求一次」的路子，中间会插一帧「旁支收层」（`view.hide()`
-     * + `restoreDialogHud`），切页/底栏会闪一下；这里在收层那一拍直接接上，同一次输出里完成切步。
-     */
+    private readonly pendingCompleteReports: IGuideCompletePayload[] = [];
     private chainedEventStepId = '';
-    /**
-     * 解锁分裂菇引导 `11-2`（点解锁）完成后续上 `11-3`（点返回）：中间隔着新英雄解锁页，
-     * 它整屏展示时引导层要让位，等它关掉再由 `onPopupStackChanged` 接上 `11-3`。
-     */
     private afterUnlockCloseStepId = '';
-    /** 更换阵容引导 `11-4`（点队伍编辑）完成后续上 `11-5` 弱引导：等布阵弹窗真正打开再接。 */
     private afterBoardOpenStepId = '';
-    /** 4-6 之后主界面常驻 HUD 是否已解锁。 */
-    private hudUnlocked = false;
-    /**
-     * 已经为哪一步滚过地图镜头（`stepId|focusNode`）。
-     *
-     * 只滚一次：`renderState` 会被反复调用（焦点重算、弹窗栈变化…），每次都滚会把玩家
-     * 自己拖走的镜头一帧帧拽回来。同一步内玩家仍有拖动自由。
-     */
     private focusScrolledKey = '';
-    /** 任务入口是否已解锁并完成首次刷新（跟着 4-6 的 HUD 一起放开）。 */
-    private taskEntryUnlocked = false;
     /** 8-2 奖励演出等待状态机：放行后保持 released，避免台词重复播放。 */
     private rewardHold: 'idle' | 'armed' | 'released' = 'idle';
     private rewardHoldSawPlaying = false;
     private rewardHoldTimer: ReturnType<typeof setTimeout> | null = null;
-    /** 受引导进度门控压制的节点集合，常规 HUD 恢复逻辑不得重新激活。 */
-    private readonly gateHidden = new Set<Node>();
-    /** 关卡预告待播窗口里「先不画主链」的兜底重画计时器（见 `armPreviewPendingRelease`）。 */
     private previewPendingTimer: ReturnType<typeof setTimeout> | null = null;
     private previewPendingRetries = 0;
-    /** 兜底重试用尽 ⇒ 这一轮不再压主链（判据异常时保底可读，见 `armPreviewPendingRelease`）。 */
     private previewPendingGivenUp = false;
     /** 单次 renderState 期间复用焦点解析节点，避免 syncDialogHud 重复遍历节点树。 */
     private renderFocusCacheKey: string | null = null;
     private renderFocusCacheNode: Node | null = null;
     private renderFocusCacheHit = false;
     private readonly popupManager = PopupManager.inst;
-    /** 「本次到底跑不跑引导」的落定回调，见 {@link whenStarted}。 */
     private settleStarted: ((active: boolean) => void) | null = null;
-    /**
-     * 地图焦点键 → 这一格巡逻宝箱面板的强制介绍台词组（打开面板那一拍从面板上记下）。
-     *
-     * 只作「关掉面板后手指还要不要回来」的判据（规范 §213）：面板里的旁支步（`8-1`）`focusNode`
-     * 是空的（多孔步，主孔与 `alsoKey` 由面板锚点运行时给），表里没有字段把它和 `Map/Chest_Rescue`
-     * 连起来 —— 所以在这一拍借面板的 `rescueGuideGroup` 建关联。
-     */
     private readonly chestIntroDialogs = new Map<string, string>();
     private readonly started = new Promise<boolean>(resolve => { this.settleStarted = resolve; });
+    private readonly onMapPresentedFallback = (): void => {
+        this.markMapPresented();
+    };
 
     constructor(private readonly context: IControllerContext, private root: Node,
         private readonly phase: 'main' | 'battle', private territoryView: MainTerritoryMap | null = null,
-        private hudRefs: IGuideHudRefs | null = null,
+        hudRefs: IGuideHudRefs | null = null,
         private readonly scheduleFinishReward: GuideFinishRewardScheduler | null = null,
-        private readonly notifyProgress: GuideProgressNotifier | null = null) {
+        private readonly notifyProgress: GuideProgressNotifier | null = null,
+        mapPresented = !territoryView) {
         super(context, 'guide-composition');
-        this.mapPresented = !this.territoryView;
+        this.hudGate = new GuideHudGate(hudRefs);
+        this.mapPresented = mapPresented;
         this.own(() => this.clearRewardHoldTimer());
-        this.own(() => this.setTopHudEntriesLocked(false));
+        this.own(() => this.hudGate.setTopHudEntriesLocked(false));
         this.listen(TerritoryViewEvent.Presented, this.onTerritoryPresented);
         this.listen(PopupEvent.StackChanged, this.onPopupStackChanged);
         this.listen(GuideEvent.Complete, this.onGuideComplete);
@@ -273,15 +130,18 @@ export class GuideComposition extends ControllerBase {
         this.listen(GuideEvent.Output, this.onGuideOutput);
         this.listen(GuideEvent.PlayEventStep, this.onPlayEventStep);
         this.listen(CHEST_EVENTS.PANEL_OPENED, this.onChestPanelOpened);
-        // 通过领地组件调度器执行首帧就绪兜底，随节点销毁自动取消
-        this.territoryView?.scheduleOnce(() => this.markMapPresented(), MAP_PRESENTED_FALLBACK_SECONDS);
-        void this.startGuide().catch(reportGuideFailure);
+        if (!this.mapPresented) this.territoryView?.scheduleOnce(this.onMapPresentedFallback, MAP_PRESENTED_FALLBACK_SECONDS);
+        void this.startGuide();
     }
 
     private async startGuide(): Promise<void> {
         let driving = false;
         try {
             driving = await this.loadAndStartGuide();
+        } catch (error) {
+            this.releaseMainTaskGateOnAbort();
+            if (!this.isDisposed) this.dispose();
+            reportGuideFailure(error);
         } finally {
             this.settleGuideStarted(driving);
         }
@@ -297,31 +157,18 @@ export class GuideComposition extends ControllerBase {
         mapPresented = !territoryView,
     ): void {
         if (this.isDisposed) return;
-        this.restoreDialogHud();
-        this.setTopHudEntriesLocked(false);
+        this.clearMapPresentedFallback(this.territoryView);
+        this.hudGate.resetBeforeHostChange();
         this.setGuideCardScrollLocked(false);
-        this.gateHidden.clear();
-        this.hudUnlocked = false;
-        this.taskEntryUnlocked = false;
         this.root = root;
         this.territoryView = territoryView;
-        this.hudRefs = hudRefs;
+        this.hudGate.setHudRefs(hudRefs);
         this.mapPresented = mapPresented;
         if (territoryView && !mapPresented) {
-            territoryView.scheduleOnce(() => this.markMapPresented(), MAP_PRESENTED_FALLBACK_SECONDS);
+            territoryView.scheduleOnce(this.onMapPresentedFallback, MAP_PRESENTED_FALLBACK_SECONDS);
         }
         const controller = this.controller;
         if (!controller) return;
-        // 切页（旧页销毁 / 挂起）：先把当前步的对话条收起，断点按「已收起」记进
-        // `playedProgress` 与存档（`GuideDialogView.hide()`）。合并 SVN 后主界面切 Tab
-        // 原地复用同一个 `GuideComposition` / `GuideDialogView`（不再重建），同一步重画
-        // 会保留未收起的对话条 —— 卡牌页上的 `6-1` D12 切回领地页仍挂在屏幕上，看起来像
-        // 重播了一遍（2026-12-15 用户报过的跨页重播，§211 / 第 224 批）。切页这一拍先 hide，
-        // 下面的 `renderState` 再按断点只恢复光圈 / 手指，不把台词条铺到新页面上。
-        // 例外：更换阵容引导（`11-1~11-5` / `D21~D25`，§232）本就跨越「领地图 → 卡牌页 → 详情页」
-        // —— 领地图上先指底栏「英雄」，切到卡牌页后同一句台词要和分裂菇卡的单孔高亮同步展示
-        // （用户 2026-12-16：「这句话没有同步在英雄界面和挖孔高亮同步展示」）。
-        // 落在卡牌页时保留未收起的台词条，只让 `renderState` 重解析新页面的焦点与孔。
         const focusNode = this.latestState?.focusNode ?? '';
         const keepLineupDialog = (focusNode === LINEUP_GUIDE_FOCUS
             || focusNode.startsWith('CardList/') || focusNode.startsWith('CardDetail/'))
@@ -374,13 +221,18 @@ export class GuideComposition extends ControllerBase {
             this.dispose();
             return false;
         }
-        // 业务侧推镜前要先问「这句旁支步播过没有」（见 `isGuideEventStepPlayed`）。
-        // 绑在这一刻：只有 start 成功、存档已读进来，答案才可信；未绑定时查询恒 false，
-        // 宁可照常尝试播，也不会把第一次抑制掉。
-        bindGuideEventPlayedQuery(dialogId => {
-            const step = steps.find(item => isGuideEventStep(item) && item.dialogId === dialogId);
-            return !!step && controller.hasPlayedEvent(step.stepId);
-        });
+        // 仅主界面相位绑定旁支查询槽，避免战斗相位退出时覆盖或清空主城保活实例的查询。
+        if (this.phase === 'main') {
+            this.unbindEventPlayedQuery = bindGuideEventPlayedQuery(dialogId => {
+                const step = steps.find(item => isGuideEventStep(item) && item.dialogId === dialogId);
+                return !!step && controller.hasPlayedEvent(step.stepId);
+            });
+        }
+        // 控制器就绪前攒下的完成判据（如对局返回那一拍领地恢复上报的 `patrolChestWon`）按序补报。
+        if (this.pendingCompleteReports.length > 0) {
+            const reports = this.pendingCompleteReports.splice(0);
+            for (const report of reports) controller.notify(report.cond, report.arg);
+        }
         // 重登兜底：主界面启动时若还停在局内步，说明上次是对局里强退 / 结算页直接杀进程，
         // 战斗步没人了结 ⇒ 这些步的判据再也不会来，引导永久卡死。见 `settleStaleBattleSteps`。
         this.settleStaleBattleSteps();
@@ -678,6 +530,12 @@ export class GuideComposition extends ControllerBase {
     }
 
     private onGuideComplete(event: IGuideCompletePayload): void {
+        if (!event?.cond) return;
+        // 控制器还没 start：先攒着（见 `pendingCompleteReports`），加载完成后补报，别把这一步判据丢掉。
+        if (!this.controller) {
+            this.pendingCompleteReports.push(event.arg === undefined ? { cond: event.cond } : { cond: event.cond, arg: event.arg });
+            return;
+        }
         if (event.cond === 'cardSelected' && this.latestState?.focusNode === LINEUP_GUIDE_UNLOCK_FOCUS) {
             this.renderState(this.latestState);
         }
@@ -887,15 +745,27 @@ export class GuideComposition extends ControllerBase {
      * 🔴 只认「播过」不认「开过面板」：`D19` 没念完就关掉，玩家还没看完，手指要回来。
      */
     private isChestIntroPlayed(focusNode: string): boolean {
-        const group = this.chestIntroDialogs.get(focusNode) ?? '';
+        // 🔴 对局返回会重建 `GuideComposition`（`resumeAfterBattle` 先 dispose 旧实例）：新实例没开过面板，
+        // `chestIntroDialogs` 是空的 ⇒ 只看实例字段会认不出「`D19` 已播过」，`6-1` 重新渲染时走
+        // `scrollMapToFocus → ensureGuideFocusVisible → alignRescueGuideCamera` 抢走刚恢复的出战前相机
+        // 快照（镜头落到全图顶部：空白海面 + 未探索云海）。组名本身来自配表（`chestRescueRules.dialogId`，
+        // 面板也是从同一份配置取的 `rescueGuideGroup`），页面还在就向它要一份。
+        const group = this.chestIntroDialogs.get(focusNode)
+            || this.territoryView?.rescueIntroGroupOf?.(focusNode)
+            || '';
         return !!group && isGuideEventStepPlayed(group);
     }
 
     /** 地图首帧就绪通知（幂等），更新状态并在已有状态时触发补画。 */
     private markMapPresented(): void {
+        this.clearMapPresentedFallback(this.territoryView);
         if (this.mapPresented || this.isDisposed) return;
         this.mapPresented = true;
         if (this.latestState) this.renderState(this.latestState);
+    }
+
+    private clearMapPresentedFallback(territoryView: MainTerritoryMap | null): void {
+        territoryView?.unschedule?.(this.onMapPresentedFallback);
     }
 
     /**
@@ -934,11 +804,6 @@ export class GuideComposition extends ControllerBase {
         }
     }
 
-    /** 主线任务入口：由 MainPage 的 Inspector 绑定提供。 */
-    private taskEntryNode(): Node | null {
-        return this.hudRefs?.taskEntry ?? null;
-    }
-
     private async createGuideView(): Promise<GuideDialogView | null> {
         let node: Node | null = null;
         try {
@@ -965,13 +830,12 @@ export class GuideComposition extends ControllerBase {
                 node.destroy();
                 return null;
             }
-            // 引导层挂载于 Canvas（低于 GMButton），确保覆盖导航栏与全局弹窗
             this.mountGuideNode(canvas, node);
             this.canvas = canvas;
+            this.hudGate.setCanvas(canvas);
             const mountedNode = node;
-            // 节点可能已被父级 / 异常分支先销毁，重复 destroy 会打「already destroyed」。
             this.own(() => { if (mountedNode.isValid) mountedNode.destroy(); });
-            this.own(() => this.restoreDialogHud());
+            this.own(() => this.hudGate.restoreDialogHud());
             this.own(() => this.setGuideCardScrollLocked(false));
             view.setFocusProvider(key => this.resolveFocusTarget(key));
             return view;
@@ -993,39 +857,24 @@ export class GuideComposition extends ControllerBase {
     }
 
     private resolveEffectiveFocusKey(key: string, completeCond: string): string {
-        if (key.startsWith('Map/') && !this.territoryView) return 'Main/TerritoryEntry';
-        // 关卡详情面板没开（`4-2` 的 `LevelList/Item_<levelId>`）⇒ 手指退回地图上的关卡格。
-        //
-        // 这一步要玩家「在关卡界面里点挑战」，可面板不一定开得出来：`chapterLevelAutoStartConfig`
-        // 开着时点未解锁的关卡格是「解锁 + 直接开战」，自动开战被拒（体力 / 前置）就只剩解锁；
-        // 玩家再点一次已解锁的格才会弹面板。中间这段 4-2 既没有孔、也没有台词，
-        // 屏幕上什么都不指 ⇒ 现场读起来就是「点完 1-1 引导就没了」。
-        // 退回 `Map/Level_N` 后孔挖回那颗地块，玩家知道「再点一下」，面板一开焦点自己回来。
-        const levelItem = /^LevelList\/Item_(\d+)$/.exec(key);
-        if (levelItem && this.territoryView && !this.popupManager.get(LevelInfoPanel)) {
-            return `Map/Level_${levelItem[1]}`;
-        }
-        // 详情关闭或重登恢复时，依次定向至英雄页签或目标卡
-        if ((key.startsWith('CardList/') || key.startsWith('CardDetail/')) && !this.popupManager.get(CardUpgradePage)) {
-            if (!this.root?.isValid || !this.root.getComponent(CardLineupPage)) return 'Main/CardEntry';
-            if (key.startsWith('CardDetail/')) {
-                const cardId = /^(?:cardLevelUp|cardDetailBackTapped):(\d+)$/.exec(completeCond)?.[1];
-                if (cardId) return `CardList/Card_${cardId}`;
-            }
-        }
-        // 更换阵容引导（`11-4` / `D24`，§232）：目标在卡牌阵容页（底栏「英雄」页签）的「队伍编辑」按钮上。
-        // 激活 332 时人还在领地图 ⇒ 先把焦点退回底栏「英雄」页签；切到阵容页后锚点自然解析到按钮。
-        if (key === LINEUP_GUIDE_FOCUS && (!this.root?.isValid || !this.root.getComponent(CardLineupPage))) {
-            return 'Main/CardEntry';
-        }
-        return key;
+        return resolveEffectiveFocusKey(key, completeCond, {
+            root: this.root,
+            territoryView: this.territoryView,
+            popupManager: this.popupManager,
+        });
     }
 
     /** 将焦点标识解析为真实节点与形状，并缓存单次渲染的焦点节点。 */
     private resolveFocusTarget(key: string): IGuideFocusTarget | null {
         const requestedKey = key;
         key = this.resolveEffectiveFocusKey(key, this.latestState?.completeCond ?? '');
-        const resolved = this.lookupFocusTarget(key);
+        const resolved = lookupGuideFocusTarget(key, {
+            root: this.root,
+            canvas: this.canvas,
+            territoryView: this.territoryView,
+            hudRefs: this.hudGate.refs,
+            popupManager: this.popupManager,
+        });
         if (this.renderFocusCacheKey !== null && requestedKey === this.renderFocusCacheKey) {
             this.renderFocusCacheNode = resolved?.node ?? null;
             this.renderFocusCacheHit = true;
@@ -1033,74 +882,7 @@ export class GuideComposition extends ControllerBase {
         return resolved;
     }
 
-    private lookupFocusTarget(key: string): IGuideFocusTarget | null {
-        if (key === 'Main/CardEntry' || key === 'Main/TerritoryEntry') {
-            const tab = this.canvas?.isValid ? this.canvas.getComponentInChildren(MainTabHost)?.getGuideTabNode(
-                key === 'Main/TerritoryEntry' ? MainTab.Territory : MainTab.Hero) : null;
-            return tab ? { node: tab, shape: 'rect' } : null;
-        }
-        if (key === 'Main/TaskEntry') {
-            // 任务入口显隐由快照驱动，按 BottomHud 的嵌套 prefab 节点解析
-            const entry = this.taskEntryNode();
-            return entry?.isValid ? { node: entry, shape: 'rect' } : null;
-        }
-        if (key === CHEST_GUIDE_FOCUS.entry) {
-            // 战斗宝箱入口：`open` 701 一解锁才 `active=true`，与任务入口同源（都挂在 BottomHud）。
-            const entry = this.hudRefs?.chestEntry ?? null;
-            return entry?.isValid && entry.activeInHierarchy ? { node: entry, shape: 'rect' } : null;
-        }
-        const mapNode = this.territoryView?.getGuideFocusNode(key) ?? null;
-        if (mapNode) {
-            // 救援宝箱的前置关卡没通关：候选格已回退到前置关卡格（`isGuideRescueLevelFallback`），
-            // 气泡文案要跟着说「点击关卡」而不是「点击打开宝箱」。
-            const levelFallback = this.territoryView?.isGuideFocusLevelFallback?.(key) === true;
-            // 地块及编号气泡组合高亮（气泡挂在独立层级，合并计算包围盒）
-            // 手指落点额外上抬：巡逻宝箱（救援格）头顶讲话气泡（§265）；首个翻地引导（`Map/Tile_1`）
-            // 格心压着的紫宝箱 348（用户 2026-12-21 截图：手指挡住宝箱）——各抬各的量。
-            const handOffsetY = key === 'Map/Chest_Rescue' && !levelFallback
-                ? RESCUE_CHEST_GUIDE_HAND_LIFT
-                : key === 'Map/Tile_1' ? FIRST_TILE_GUIDE_HAND_LIFT : 0;
-            // 用户 2026-12-21：点巡逻宝箱不要橙色描边地块，只留手指；回退指关卡格时照旧画圈。
-            const hideRing = key === 'Map/Chest_Rescue' && !levelFallback;
-            return {
-                node: mapNode, shape: 'hex', extra: this.territoryView?.getGuideFocusExtraNodes(key) ?? [],
-                ...(levelFallback ? { levelFallback: true } : {}),
-                ...(handOffsetY ? { handOffsetY } : {}),
-                ...(hideRing ? { hideRing: true } : {}),
-            };
-        }
-        if (!this.canvas?.isValid) return null;
-        const card = /^CardList\/Card_(\d+)$/.exec(key);
-        if (card && this.root?.isValid) this.root.getComponent(CardLineupPage)?.revealGuideCard(card[1]);
-        const anchor = this.findFocusAnchor(key);
-        if (!anchor) return null;
-        // 第二个孔（`alsoKey`）：各挖各的，绝不并进主焦点的包围盒（见 `GuideFocusAnchor.alsoKey`）。
-        // 第二孔也可能是虚拟卡库里的卡 ⇒ 同样先滚进视口建槽位。
-        const alsoCard = anchor.alsoKey ? /^CardList\/Card_(\d+)$/.exec(anchor.alsoKey) : null;
-        if (alsoCard && this.root?.isValid) this.root.getComponent(CardLineupPage)?.revealGuideCard(alsoCard[1]);
-        const also = anchor.alsoKey ? this.findFocusAnchor(anchor.alsoKey) : null;
-        // 手指指哪一块（`handKey`）：多孔步的主孔往往只是「看这里」的展示区，要点的按钮是另一个孔。
-        // 解析不到就退回主焦点，手指照旧落在主孔上（不因为配错一个名字就整步没有手指）。
-        const hand = anchor.handKey ? this.findFocusAnchor(anchor.handKey) : null;
-        return {
-            node: anchor.node,
-            shape: 'rect',
-            holes: also ? [also.node] : undefined,
-            hand: hand && hand.node !== anchor.node ? hand.node : undefined,
-            // 纯展示区不带手指（救援宝箱的守护怪：点开只有属性浮层，指过去像让人点怪）。
-            hideHand: anchor.hideHand || undefined,
-        };
-    }
-
-    /**
-     * 焦点格在视野外时把地图镜头挪过去（每步只挪一次）。
-     *
-     * 引导层自己不动镜头：`MainTerritoryMap.getGuideFocusNode` 只挑「当前可见」的格，
-     * 看不见就返回 null ⇒ 光圈解析不出来。原来的主链步焦点（`Map/Level_10001`、
-     * `Map/Tile_1`…）都在「进领地第一拍」的七档落点上，所以从没暴露过这个缺口；
-     * `4-7`（首次看到 1-5 的地块虚影）是第一处「焦点天然在屏幕外」的步：
-     * 不打 4-6 就回图的话，镜头还停在战果格上，1-5 在几屏之外。
-     */
+    /** 焦点格在视野外时把地图镜头挪过去（每步只挪一次）。 */
     private scrollMapToFocus(stepId: string, focusNode: string): void {
         if (!this.territoryView || !focusNode.startsWith('Map/')) return;
         const key = `${stepId}|${focusNode}`;
@@ -1109,80 +891,17 @@ export class GuideComposition extends ControllerBase {
         this.territoryView.ensureGuideFocusVisible(focusNode);
     }
 
-    /**
-     * 调试浮层压住引导焦点时把它收起来（判据与理由见 `DEBUG_POPUP_PREFABS`）。
-     *
-     * 只认「地图焦点 + 面板与焦点包围盒相交」：面板挪到别处、或这一步根本不在藏宝图上，
-     * 都不动它 —— 玩家开着 GM 加资源时不该被无缘无故关掉面板。
-     */
     private dismissDebugPopupOverFocus(focusNode: string): void {
-        if (!focusNode.startsWith('Map/')) return;
-        const manager = this.popupManager as unknown as {
-            openedPopups?: readonly { node?: Node | null }[];
-            close?: (target: unknown) => void;
-        } | null;
-        if (!manager || typeof manager.close !== 'function' || !manager.openedPopups?.length) return;
-        const focusRect = worldRectOf(this.territoryView?.getGuideFocusNode(focusNode) ?? null);
-        if (!focusRect) return;
-        for (const popup of manager.openedPopups) {
-            if (!isDebugPopup(popup)) continue;
-            const popupRect = worldRectOf(popup.node ?? null);
-            if (!popupRect || !worldRectsOverlap(focusRect, popupRect)) continue;
-            console.warn(
-                `[GuideComposition] 调试面板 ${popupPrefabPathOf(popup)} 压住了引导焦点（${focusNode}），已自动收起：`
-                + '它的全屏空白接收层会把这一下点击吃掉，引导会停在这一步动不了',
-            );
-            manager.close(popup);
-        }
-    }
-
-    /** 按焦点标识找锚点；同一 key 挂了多个时取最近挂上的那个（`shownAt` 最大）。 */
-    private findFocusAnchor(key: string): GuideFocusAnchor | null {
-        return GuideFocusAnchor.findIn(this.canvas, key);
+        dismissDebugPopupOverFocus(focusNode, this.territoryView, this.popupManager);
     }
 
     /** 引导进行期间隐藏常驻 HUD 及底部导航栏（焦点所在宿主节点除外）。 */
     private syncDialogHud(state: IGuideViewState, battleFocus: boolean): void {
-        const guiding = !!state.dialogId || !!state.focusNode;
-        // 4-6 打完常驻 HUD 已整批解锁（`applyHudGate`）：此后引导只叠光圈 / 手指 / 台词，
-        // 不再收起 HUD 与底栏 —— 5-3 升级卡牌完回领地的 6-1 要看到底部菜单栏（角色页签仍挂锁），
-        // 打完 1001 回主界面播解锁展示时图标也要飞向这条底栏。
-        if (this.phase !== 'main' || this.hudUnlocked || state.finished || battleFocus || !guiding) {
-            this.restoreDialogHud();
-            return;
-        }
-        const focus = this.renderFocusCacheHit && this.renderFocusCacheKey === state.focusNode
-            ? this.renderFocusCacheNode
-            : (this.resolveFocusTarget(state.focusNode)?.node ?? null);
-        // 焦点位于主导航（如 5-1 英雄格）时保留底栏，避免切页初帧锚点未就绪被误隐藏
-        const navBar = this.canvas?.isValid
-            ? this.canvas.getComponentInChildren(MainTabHost)?.navBar ?? null : null;
-        const keepNav = state.focusNode.startsWith('Main/') && !!navBar?.isValid;
-        // 焦点为任务入口时保留 BottomHud，避免入口初次异步刷新就绪前被连带收起
-        const keepTaskEntryHost = state.focusNode === 'Main/TaskEntry';
-        // 战斗宝箱 9-2：焦点在 `ChestBar`（`ArenaRoot` 直属，不在 HUD 里），底栏得留着 ——
-        // 刚点开的宝箱 icon 和四颗数量格就在那儿，收掉会让底栏凭空少一块。
-        const keepChestEntryHost = state.focusNode === CHEST_GUIDE_FOCUS.unlock;
-        const bottomHud = this.hudRefs?.bottomHud ?? null;
-        const targets = this.dialogHudNodes().filter(node => {
-            if (keepNav && node === navBar) return false;
-            if (keepTaskEntryHost && node === bottomHud) return false;
-            if (keepChestEntryHost && node === bottomHud) return false;
-            return !focus || !isInsideNode(focus, node);
-        });
-        // 恢复不在隐藏目标中的节点（受进度门控压制的节点除外）
-        for (const node of Array.from(this.hiddenHud)) {
-            if (!node.isValid) { this.hiddenHud.delete(node); continue; }
-            if (targets.includes(node)) continue;
-            this.hiddenHud.delete(node);
-            if (this.gateHidden.has(node)) continue;
-            node.active = true;
-        }
-        for (const node of targets) {
-            if (!node.isValid || !node.active) continue;
-            this.hiddenHud.add(node);
-            node.active = false;
-        }
+        this.hudGate.syncDialogHud(this.phase, state, battleFocus, focusNode => (
+            this.renderFocusCacheHit && this.renderFocusCacheKey === focusNode
+                ? this.renderFocusCacheNode
+                : (this.resolveFocusTarget(focusNode)?.node ?? null)
+        ));
     }
 
     /** 设置卡牌列表滚动锁定状态。 */
@@ -1191,51 +910,19 @@ export class GuideComposition extends ControllerBase {
         this.root.getComponent(CardLineupPage)?.setGuideScrollLocked(locked);
     }
 
-    /** 恢复当前收起的 HUD 节点（受进度门控压制的节点保持隐藏）。 */
     private restoreDialogHud(): void {
-        for (const node of this.hiddenHud) {
-            if (!node.isValid) continue;
-            node.active = !this.gateHidden.has(node);
-        }
-        this.hiddenHud.clear();
+        this.hudGate.restoreDialogHud();
     }
 
-    /**
-     * 主界面常驻 HUD 进度门控：
-     * - 4-6 完成前锁定右上角入口排、底栏、导航栏与快速寻敌；
-     * - 主线任务入口跟着同一道闸走（旧 `7-1` 那一步已删）；
-     */
     private applyHudGate(state: IGuideViewState): void {
         if (this.phase !== 'main') return;
         const stepId = this.gateStepId(state);
-        const unlocked = state.finished || this.passedStep(stepId, HUD_UNLOCK_AFTER_STEP);
-        if (unlocked !== this.hudUnlocked) {
-            this.hudUnlocked = unlocked;
-            if (unlocked) {
-                for (const node of this.gateHidden) if (node.isValid) node.active = true;
-                this.gateHidden.clear();
-                this.setTopHudEntriesLocked(false);
-            }
-        }
-        if (!unlocked) {
-            this.setTopHudEntriesLocked(true);
-            for (const node of this.guideLockedHudNodes()) {
-                if (!node.isValid || !node.active) continue;
-                this.gateHidden.add(node);
-                node.active = false;
-            }
-        }
-        // 任务入口不再单独等一步（旧 `7-1` 已删）：跟着常驻 HUD 一起在 4-6 之后放开。
-        this.applyTaskEntryGate(state.finished || this.passedStep(stepId, HUD_UNLOCK_AFTER_STEP));
+        const unlocked = state.finished || this.stepDistance(stepId, HUD_UNLOCK_AFTER_STEP) > 0;
+        this.hudGate.applyHudGate(this.phase, unlocked);
     }
 
     /**
-     * 门控用的步骤 id。
-     *
-     * 只有**旁支在播**（当前步 ≠ 主链步）时才换成主链步：旁支 id 不在 `stepOrder` 里，
-     * `stepDistance` 对未知步骤返回 1（当成已通过），直接用会在播救援对话的瞬间把常驻 HUD 全解锁。
-     * 其余情况沿用 `state.stepId` —— 渲染状态才是这一帧的依据，拿控制器状态覆盖会让
-     * 「尚未 start / 主链已结束」这类边界把门控判错。
+     * 门控用的步骤 id：仅旁支在播时切回主链步，防止旁支 id 在 `stepOrder` 中未命中被误判已通过。
      */
     private gateStepId(state: IGuideViewState): string {
         const current = this.controller?.currentStepId ?? '';
@@ -1243,23 +930,10 @@ export class GuideComposition extends ControllerBase {
         return current && main && current !== main ? main : state.stepId;
     }
 
-    /**
-     * 控制任务入口显隐。
-     *
-     * 旧口径是「到 `7-1`（点任务入口）那一步才出现」，那一步 2026-12-14 随「删除任务引导」整行删掉
-     * ⇒ 现在跟着常驻 HUD 一起在 `4-6` 后放开。解锁那一拍重读一次快照（入口可能根本没配任务）。
-     */
-    private applyTaskEntryGate(unlocked: boolean): void {
-        const node = this.taskEntryNode();
-        MainTaskEntry.guideUnlocked = unlocked;
-        if (!unlocked) {
-            this.taskEntryUnlocked = false;
-            if (node?.isValid) node.active = false;
-            return;
-        }
-        if (this.taskEntryUnlocked) return;
-        this.taskEntryUnlocked = true;
-        if (node?.isValid) void node.getComponent(MainTaskEntry)?.refresh();
+    /** 引导对话层当前是否占屏（低优先级纯表现据此让路；引导未加载 / 已收起时为 false）。 */
+    isGuideDialogShowing(): boolean {
+        if (this.isDisposed) return false;
+        return this.view?.isShowing?.() === true;
     }
 
     /**
@@ -1313,18 +987,7 @@ export class GuideComposition extends ControllerBase {
     }
 
     private releaseMainTaskGateOnAbort(): void {
-        if (this.phase === 'main' && !this.isDisposed) {
-            MainTaskEntry.guideUnlocked = true;
-        }
-    }
-
-    /** 通知 TopHud 折叠组件锁定或恢复右上角入口，防止重激活时被写回可见。 */
-    private setTopHudEntriesLocked(locked: boolean): boolean {
-        const topHud = this.hudRefs?.topHud ?? null;
-        const toggle = topHud?.isValid ? topHud.getComponent(MainTopHudToggle) : null;
-        if (!toggle) return false;
-        toggle.setGuideLocked(locked);
-        return true;
+        if (!this.isDisposed) this.hudGate.releaseMainTaskGateOnAbort(this.phase);
     }
 
     /**
@@ -1386,38 +1049,6 @@ export class GuideComposition extends ControllerBase {
         this.rewardHoldTimer = null;
     }
 
-    /** 获取 4-6 之前锁定的主界面 HUD 节点列表（GMButton 调试节点除外）。 */
-    private guideLockedHudNodes(): Node[] {
-        const out: Node[] = [];
-        const refs = this.hudRefs;
-        const topHud = refs?.topHud ?? null;
-        const hasToggle = !!topHud?.isValid && !!topHud.getComponent(MainTopHudToggle);
-        if (!hasToggle && refs) {
-            for (const node of refs.topEntries ?? []) {
-                if (node?.isValid) out.push(node);
-            }
-        }
-        for (const node of [refs?.bottomHud ?? null, refs?.beginGame ?? null]) {
-            if (node?.isValid) out.push(node);
-        }
-        const canvas = this.canvas;
-        if (canvas?.isValid) {
-            const nav = canvas.getComponentInChildren(MainTabHost)?.navBar ?? null;
-            if (nav?.isValid) out.push(nav);
-        }
-        return out;
-    }
-
-    /** 检查当前步骤是否严格超过目标步骤（目标步骤进行中不算走过）。 */
-    private passedStep(stepId: string, target: string): boolean {
-        return this.stepDistance(stepId, target) > 0;
-    }
-
-    /** 检查当前步骤是否已到达或超过目标步骤。 */
-    private reachedStep(stepId: string, target: string): boolean {
-        return this.stepDistance(stepId, target) >= 0;
-    }
-
     /** 计算当前步骤相对目标步骤的下标距离（未知步骤或结束态默认视为已通过）。 */
     private stepDistance(stepId: string, target: string): number {
         const order = this.stepOrder;
@@ -1428,32 +1059,17 @@ export class GuideComposition extends ControllerBase {
         return at - want;
     }
 
-    /** 获取对话期间需收起的 HUD 节点集合（包含底部导航，排除常驻 GM 调试入口）。 */
-    private dialogHudNodes(): Node[] {
-        const out: Node[] = [];
-        const canvas = this.canvas;
-        if (canvas?.isValid) {
-            const nav = canvas.getComponentInChildren(MainTabHost)?.navBar ?? null;
-            if (nav?.isValid) out.push(nav);
-        }
-        const refs = this.hudRefs;
-        for (const node of [refs?.topHud ?? null, refs?.bottomHud ?? null, refs?.beginGame ?? null]) {
-            if (node?.isValid) out.push(node);
-        }
-        return out;
-    }
-
     dispose(): void {
         this.releaseInputs();
+        this.clearMapPresentedFallback(this.territoryView);
         this.introHold = false;
         this.introPreparation.cancel();
         this.introLauncher?.cancel();
         this.introLauncher = null;
         this.clearPreviewPendingTimer();
         this.previewPendingRetries = 0;
-        // 查询口捕获了本实例的 controller 与 steps，必须解绑，否则下一次组合层
-        // 重建前业务侧问到的还是这个已经 disposed 的实例。
-        bindGuideEventPlayedQuery(null);
+        this.unbindEventPlayedQuery?.();
+        this.unbindEventPlayedQuery = null;
         this.controller = null;
         this.view = null;
         this.latestState = null;
@@ -1462,9 +1078,10 @@ export class GuideComposition extends ControllerBase {
         this.steps = [];
         this.chestIntroDialogs.clear();
         this.pendingEventDialogId = '';
+        this.pendingCompleteReports.length = 0;
         this.afterUnlockCloseStepId = '';
         this.afterBoardOpenStepId = '';
-        this.gateHidden.clear();
+        this.hudGate.dispose();
         super.dispose();
     }
 }

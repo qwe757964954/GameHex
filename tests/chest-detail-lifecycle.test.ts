@@ -52,6 +52,8 @@ function createPage() {
             finishRows = () => resolve([{ current: true }]);
         }) };
         if (name.endsWith('/TerritoryChapterInfoRepository')) return { TerritoryChapterInfoRepository: { instance: {} } };
+        // 章节列表的口径改成「服务端格优先」，开面板时会读一次账号级格子仓库（未登录 = null）。
+        if (name.endsWith('/TerritoryChapterCellStateRepository')) return { readTerritoryChapterCellState: () => null };
         return {};
     } });
     const page = new exports.MainPage();

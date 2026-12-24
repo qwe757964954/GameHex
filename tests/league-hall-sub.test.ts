@@ -5,14 +5,15 @@
  *
  *   A. **文案口径**（`LeagueTexts` 两个子面板段）—— 退出确认正文（含原稿笔误）/ 确定取消 /
  *      弹窗标题 / 等级行两条前缀。
- *   B. **美术口径**（`LeagueArt` 的公共弹窗骨架段 + 等级预览段）—— 弹窗骨架**跨模块**取
- *      `image/common`（不在 `image/league`），等级行三张图的九宫格归属，以及「图真的在磁盘上」。
+ *   B. **美术口径**（`LeagueArt`）—— 既有 `LEAGUE_POPUP_ART` 仍服务其它联盟弹窗（保持原样）；
+ *      2026-12-23 改版后的等级预览切图 / 盾徽档位在 D 段前另有常量断言（`LEAGUE_LEVEL_PREVIEW_ART`）。
  *   C. **配置表解析**（`LeagueTable` 的 `unionLevel` 段）—— 三种入参形状、脏行丢弃、
- *      按 level 升序、`addCount = 本级 − 上一级`（**按 level 查上一级，不是下标**）。
- *   D. **prefab 结构 + 几何**（`ui/League/LeagueLevelPreview.prefab`）—— 脚本 cid 反解、
- *      全 UI_2D、顶层序、12 节点几何（**含列表行内的两行文案**）、九宫格、`@f9941` 可解析。
- *   E. **页面逻辑 / 调用约定**（源码文本）—— 虚拟列表只绑一次、`nextPopupFrame` 时序、
- *      退出提示**不建 prefab**（复用 `CommonTips`）。
+ *      按 level 升序、`addCount = 本级 − 上一级`（**按 level 查上一级，不是下标**）、
+ *      当前级标记、顶部汇总（无联盟回退 1 级）。
+ *   D. **prefab 结构 + 几何**（`ui/League/LeagueLevelPreview.prefab`，2026-12-23 效果图改版）——
+ *      脚本 cid 反解、全 UI_2D、顶层序、28 节点几何、九宫格、`@f9941` 可解析。
+ *   E. **页面逻辑 / 调用约定**（源码文本）—— 虚拟列表只绑一次、alive/context 守卫、
+ *      读表走 RefUtil + 读当前联盟走 Repository、退出提示**不建 prefab**（复用 `CommonTips`）。
  *
  * 口径真源：
  *   - 设计：`zarts/art/UIProject/trunk/UIProject/assets/主界面_联盟/大厅/组件_联盟_大厅_等级预览.xml`、
@@ -23,12 +24,12 @@
  *   - 配置表：`assets/remoteRef/unionLevel.json`（10 行）
  *   - 本项目：`assets/script/app/league/**`
  *
- * ⚠️ 三条**刻意与 FGUI 原稿不同**（理由见 `LeagueLevelPreviewPage.ts` / `LeagueExitConfirm.ts` 文件头）：
- *   ① 弹窗骨架的标题条 / 装饰条 / 闭钮改用工程既有的 `image/common/title_01|title_02|btn_close`
- *      （不引 FGUI 的 `title_brown` 与公用弹窗包的其它素材）；**底板**在第四刀换成了公用0 的
- *      真九宫格 `panel_window_01_9gong.png`（拷进 `image/league`），见 B1；
- *   ② 弹窗恒居中 —— FGUI 里 `popBg` 那对 xy 只是设计态坐标，不照抄；
- *   ③ 退出提示**不建 prefab**，复用 `app/common/CommonTips`。
+ * ⚠️ 与旧版（FGUI 原稿）的差异，均见 `LeagueLevelPreviewPage.ts` 文件头：
+ *   ① 2026-12-23 改版后弹窗底板 / 标题木牌 / 关闭钮复用 `resources/image/common/ui` 下公共件，
+ *      内凹列表底框 / 汇总卡底 / 普通行底卡 / 滚动条复用联盟已有切图，新增 9 张切片在 `image/league/alliance_level_*`；
+ *   ② 弹窗恒居中（效果图设计态坐标不照抄）；
+ *   ③ 效果图关闭钮 78×78，工程全局守卫统一 64×64（`tests/close-button-placement.test.ts` 的 KEEP_POSITION）；
+ *   ④ 退出提示**不建 prefab**，复用 `app/common/CommonTips`。
  */
 
 import assert from 'node:assert/strict';
@@ -36,8 +37,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import test from 'node:test';
 
 import { COMMON_SPRITE_TYPE } from '../assets/script/app/common/CommonArt';
-import { LEAGUE_HALL_ART, LEAGUE_POPUP_ART, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
+import { LEAGUE_HALL_ART, LEAGUE_LEVEL_PREVIEW_ART, LEAGUE_POPUP_ART, leagueLevelShieldArt, leagueLevelShieldTier, leagueSpriteType } from '../assets/script/app/league/LeagueArt';
 import {
+    buildLeagueLevelSummary,
     buildLeagueLevelViews,
     LEAGUE_UNION_LEVEL_TABLE,
     parseUnionLevelRows,
@@ -66,12 +68,22 @@ test('A1 退出确认正文逐字 = FGUI 原稿（含原文笔误「推出后」
     assert.equal(LEAGUE_TEXTS.exitConfirm.cancel, '取消');
 });
 
-test('A2 等级预览标题 + 等级行两条前缀（老端 `LV_TEXT_0` / `UNION_LEVEL_PREVIEW_TEXT`）', () => {
-    assert.equal(LEAGUE_TEXTS.levelPreview.title, '等级预览');
-    assert.equal(LEAGUE_TEXTS.levelPreview.rowTitlePrefix, '等级');
-    // ⚠️ 原稿是**全角冒号 + 加号**：渲染成「最大可加入人数：+40」
-    assert.equal(LEAGUE_TEXTS.levelPreview.rowCtxPrefix, '最大可加入人数：+');
-    assert.ok(LEAGUE_TEXTS.levelPreview.rowCtxPrefix.endsWith('：+'), '全角冒号后紧跟加号');
+test('A2 等级预览文案（2026-12-23 效果图改版）：标题 / Lv. 前缀 / 行收益 / 当前飘带 / 顶部汇总前缀', () => {
+    const T = LEAGUE_TEXTS.levelPreview;
+    assert.equal(T.title, '等级预览');
+    assert.equal(T.lvPrefix, 'Lv.');
+    assert.equal(T.rowBenefit, '最大可加入人数');
+    assert.equal(T.rowCurrentTag, '当前');
+    // 顶部汇总两行：`当前联盟等级：N级` / `当前成员上限：N人`（全角冒号 + 中文后缀）
+    assert.equal(T.headerLevelPrefix, '当前联盟等级：');
+    assert.equal(T.headerCapPrefix, '当前成员上限：');
+    assert.equal(T.levelSuffix, '级');
+    assert.equal(T.capSuffix, '人');
+    assert.equal(T.bonusPrefix, '+');
+    // 旧版「等级N」「最大可加入人数：+N」两条行内前缀已随改版删除，防止残留在文案表里被误用
+    const raw = T as unknown as Record<string, unknown>;
+    assert.ok(!('rowTitlePrefix' in raw), '旧 rowTitlePrefix 已删');
+    assert.ok(!('rowCtxPrefix' in raw), '旧 rowCtxPrefix 已删');
 });
 
 test('A3 ⚠️ 页面类里不出现文案字面量（一律从 LeagueTexts 取）', () => {
@@ -94,26 +106,19 @@ test('A3 ⚠️ 页面类里不出现文案字面量（一律从 LeagueTexts 取
 // B. 美术口径（公共弹窗骨架 + 等级预览段）
 // ============================================================
 
-test('B1 弹窗骨架：标题条/闭钮在 `image/common`，**底板**在 `image/league`（第四刀换真底板）', () => {
-    // FGUI 联盟各弹窗的 `popBg` 引的是**公用包**（`5ibsib88`）的 `组件_公共弹窗_新`，
-    // 联盟包自己没有这套图 ⇒ 标题条 / 装饰条 / 闭钮跨模块取工程既有的 `image/common`（同 CommonTips）。
+test('B1 弹窗骨架：标题条/闭钮/底板统一复用 `image/common/ui` 公共件（旧 panel_window_01_9gong 已清退）', () => {
     assert.equal(LEAGUE_POPUP_ART.popupArtRoot, 'image/common');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'title_01');
-    assert.equal(LEAGUE_POPUP_ART.popupTitleDeco, 'ui/panel/title_02');
-    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close');
-    // ⚠️ 底板换成了公用0 的**真九宫格**底板 `panel_window_01_9gong.png`（394×307，网格 129,128,123,36）。
-    //    前两刀拿 `bg_04`(651×982)/`bg_05`(582×404) 顶替，那两张 `border` 全 0、只能等比拉伸，
-    //    在 640×706 / 640×437 这类尺寸上会把四角撕边压扁。真底板按 id 反查拷进本模块目录
-    //    （口径同 TY_btn17/18/19），所以它**不在** `image/common`。
-    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'panel_window_01_9gong');
-    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/league');
-    assert.notEqual(LEAGUE_POPUP_ART.popupBoardRoot, LEAGUE_POPUP_ART.popupArtRoot);
-    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '真底板必须九宫格渲染');
+    assert.equal(LEAGUE_POPUP_ART.popupTitleBg, 'ui/panel/title');
+    assert.equal('popupTitleDeco' in LEAGUE_POPUP_ART, false, '旧标题装饰 title_02 已清退');
+    assert.equal(LEAGUE_POPUP_ART.popupClose, 'ui/close/btn_close_red');
+    assert.equal(LEAGUE_POPUP_ART.popupBoard, 'bg');
+    assert.equal(LEAGUE_POPUP_ART.popupBoardRoot, 'image/common/ui/panel');
+    assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), '公共底板必须九宫格渲染');
 });
 
-test('B2 等级行三张图名 = FGUI 原名（跨包按 id 反查拷入）+ 衬底色调/透明度常量', () => {
-    assert.equal(LEAGUE_POPUP_ART.levelRowBg, 'frame_Zhikuang01');
-    assert.equal(LEAGUE_POPUP_ART.levelRowTitleBar, 'BB_img03');
+test('B2 等级行底板/标题条复用公共面板件，衬底色调/透明度常量保持', () => {
+    assert.equal(LEAGUE_POPUP_ART.levelRowBg, 'frame_tan');
+    assert.equal(LEAGUE_POPUP_ART.levelRowTitleBar, 'chip_cream');
     assert.equal(LEAGUE_POPUP_ART.levelRowCtxBar, 'white_jiao8');
     // FGUI 组件_联盟_等级预览Item.xml：`n1` alpha=0.5 / `n4` alpha=0.4 color=#cbaa85
     assert.deepEqual([...LEAGUE_POPUP_ART.levelRowCtxBarTint], [0xcb, 0xaa, 0x85], 'n4 color="#cbaa85"');
@@ -124,45 +129,35 @@ test('B2 等级行三张图名 = FGUI 原名（跨包按 id 反查拷入）+ 衬
 test('B3 ⚠️ 弹窗骨架 4 张 + 底板 1 张 + 等级行 3 张都必须真的在磁盘上（拷漏不报错，只是渲染空白）', () => {
     for (const art of [
         LEAGUE_POPUP_ART.popupTitleBg,
-        LEAGUE_POPUP_ART.popupTitleDeco,
         LEAGUE_POPUP_ART.popupClose,
     ]) {
         const png = assetPath(`${LEAGUE_POPUP_ART.popupArtRoot}/${art}.png`);
         assert.ok(existsSync(png), `缺图：${png}`);
         assert.ok(existsSync(`${png}.meta`), `缺 meta：${png}.meta（编辑器不会导入）`);
     }
-    const board = assetPath(`${LEAGUE_POPUP_ART.popupBoardRoot}/${LEAGUE_POPUP_ART.popupBoard}.png`);
-    assert.ok(existsSync(board), `缺图：${board}`);
-    assert.ok(existsSync(`${board}.meta`), `缺 meta：${board}.meta`);
-    for (const art of [LEAGUE_POPUP_ART.levelRowBg, LEAGUE_POPUP_ART.levelRowTitleBar, LEAGUE_POPUP_ART.levelRowCtxBar]) {
-        const png = assetPath(`image/league/${art}.png`);
+    for (const [root, art] of [
+        [LEAGUE_POPUP_ART.popupBoardRoot, LEAGUE_POPUP_ART.popupBoard],
+        ['image/common/ui/panel', LEAGUE_POPUP_ART.levelRowBg],
+        ['image/common/ui/panel', LEAGUE_POPUP_ART.levelRowTitleBar],
+        ['image/league', LEAGUE_POPUP_ART.levelRowCtxBar],
+    ] as const) {
+        const png = assetPath(`${root}/${art}.png`);
         assert.ok(existsSync(png), `缺图：${png}`);
         assert.ok(existsSync(`${png}.meta`), `缺 meta：${png}.meta`);
     }
 });
 
-test('B4 ⚠️ 等级行只有 2 张是九宫格（-`BB_img03`）；弹窗底板是真九宫格、其余骨架图 SIMPLE', () => {
-    // `frame_Zhikuang01` 显示 540×110（原图 155×113）、`white_jiao8` 显示 430×32（原图 24×24）
-    // ⇒ 必须 SLICED，否则边框被拉扁。
-    // `BB_img03` 原图 233×31、显示 470×40 —— FGUI 里**没有** `scale9grid` ⇒ SIMPLE。
-    for (const art of [LEAGUE_POPUP_ART.levelRowBg, LEAGUE_POPUP_ART.levelRowCtxBar]) {
+test('B4 等级行底板/标题条/弹窗底板均为 SLICED 九宫格；标题条/闭钮 SIMPLE', () => {
+    for (const art of [LEAGUE_POPUP_ART.levelRowBg, LEAGUE_POPUP_ART.levelRowTitleBar, LEAGUE_POPUP_ART.levelRowCtxBar]) {
         assert.ok(LEAGUE_HALL_ART.sliced.has(art), `${art} 应为九宫格`);
         assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SLICED, `${art} 的 Sprite._type 应为 1`);
     }
-    assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.levelRowTitleBar), COMMON_SPRITE_TYPE.SIMPLE, `${LEAGUE_POPUP_ART.levelRowTitleBar} 应为 SIMPLE`);
-    // 公共弹窗骨架里「标题条 / 装饰条 / 闭钮」在 FGUI 里都没标 9grid ⇒ 一律 SIMPLE。
-    // ⚠️ 底板**不在这组**：第四刀已把前两刀顶替用的 `bg_04`/`bg_05`（`border` 全 0、只能等比拉伸）
-    //    换成公用0 的真九宫格 `panel_window_01_9gong` ⇒ 底板是 **SLICED**（B1 也有断）。
-    for (const art of [
-        LEAGUE_POPUP_ART.popupTitleBg,
-        LEAGUE_POPUP_ART.popupTitleDeco,
-        LEAGUE_POPUP_ART.popupClose,
-    ]) {
+    for (const art of [LEAGUE_POPUP_ART.popupTitleBg, LEAGUE_POPUP_ART.popupClose]) {
         assert.equal(leagueSpriteType(art), COMMON_SPRITE_TYPE.SIMPLE, `${art} 应为 SIMPLE`);
     }
     assert.ok(LEAGUE_HALL_ART.sliced.has(LEAGUE_POPUP_ART.popupBoard), `${LEAGUE_POPUP_ART.popupBoard} 应为九宫格`);
     assert.equal(leagueSpriteType(LEAGUE_POPUP_ART.popupBoard), COMMON_SPRITE_TYPE.SLICED,
-        `${LEAGUE_POPUP_ART.popupBoard} 的 Sprite._type 应为 1（真底板，第四刀换上的）`);
+        `${LEAGUE_POPUP_ART.popupBoard} 的 Sprite._type 应为 1`);
 });
 
 // ============================================================
@@ -221,20 +216,32 @@ test('C4 ⚠️ `parseUnionLevelRows`：乱序输入要排序，脏行要丢，`
     assert.deepEqual(parseUnionLevelRows(null), [], '空表 → 空数组，不抛');
 });
 
-test('C5 ⚠️ `buildLeagueLevelViews`：`addCount = 本级 − 上一级`；第 1 级 = 本级上限', () => {
+test('C5 ⚠️ `buildLeagueLevelViews`：`addCount = 本级 − 上一级`；第 1 级 = 本级上限；`current` 只标当前级', () => {
     const views = buildLeagueLevelViews(parseUnionLevelRows(REAL_TABLE));
     assert.equal(views.length, 10);
     // 第 1 级没有上一级 ⇒ 老端 fallback 用本级上限（40，不是 0）
-    assert.deepEqual(views[0], { level: 1, title: '等级1', ctx: '最大可加入人数：+40' });
+    assert.deepEqual(views[0], { level: 1, lvText: 'Lv.1', benefitText: '最大可加入人数', bonusText: '+40', current: false });
     // 之后 = 本级 − 上一级
-    assert.deepEqual(views[1], { level: 2, title: '等级2', ctx: '最大可加入人数：+2' });
-    assert.deepEqual(views[5], { level: 6, title: '等级6', ctx: '最大可加入人数：+3' });
-    assert.deepEqual(views[9], { level: 10, title: '等级10', ctx: '最大可加入人数：+5' });
-    assert.deepEqual(views.map((v) => v.ctx.replace('最大可加入人数：+', '')), ['40', '2', '2', '2', '2', '3', '3', '3', '3', '5']);
+    assert.deepEqual(views[1], { level: 2, lvText: 'Lv.2', benefitText: '最大可加入人数', bonusText: '+2', current: false });
+    assert.deepEqual(views[5], { level: 6, lvText: 'Lv.6', benefitText: '最大可加入人数', bonusText: '+3', current: false });
+    assert.deepEqual(views[9], { level: 10, lvText: 'Lv.10', benefitText: '最大可加入人数', bonusText: '+5', current: false });
+    assert.deepEqual(views.map((v) => v.bonusText.replace('+', '')), ['40', '2', '2', '2', '2', '3', '3', '3', '3', '5']);
+    // 不传 currentLevel（或 0）= 没有当前行
+    assert.ok(views.every((v) => !v.current), '未给当前等级时不应标 current');
+    // current 只标在 level === currentLevel 的那一行
+    const cur = buildLeagueLevelViews(parseUnionLevelRows(REAL_TABLE), 3);
+    assert.deepEqual(cur.map((v) => v.current), [false, false, true, false, false, false, false, false, false, false]);
     // 前缀可覆盖（复用方 / 多语言）
-    const custom = buildLeagueLevelViews(parseUnionLevelRows(REAL_TABLE), 'LV', 'MAX +');
-    assert.equal(custom[0].title, 'LV1');
-    assert.equal(custom[0].ctx, 'MAX +40');
+    const custom = buildLeagueLevelViews(parseUnionLevelRows(REAL_TABLE), 1, {
+        ...LEAGUE_TEXTS.levelPreview,
+        lvPrefix: 'LV',
+        rowBenefit: 'MAX',
+        bonusPrefix: 'MAX +',
+    });
+    assert.equal(custom[0].lvText, 'LV1');
+    assert.equal(custom[0].benefitText, 'MAX');
+    assert.equal(custom[0].bonusText, 'MAX +40');
+    assert.equal(custom[0].current, true);
 });
 
 test('C6 ⚠️ 上一级按 **level** 查（`refId - 1`），不是按数组下标 —— 级别不连续时两者不等价', () => {
@@ -243,9 +250,9 @@ test('C6 ⚠️ 上一级按 **level** 查（`refId - 1`），不是按数组下
     const rows = parseUnionLevelRows({ k: ['level', 'maxCount'], v: [[5, 50], [1, 40], [2, 42]] });
     const views = buildLeagueLevelViews(rows);
     assert.deepEqual(views, [
-        { level: 1, title: '等级1', ctx: '最大可加入人数：+40' }, // 无 level 0 ⇒ 本级上限
-        { level: 2, title: '等级2', ctx: '最大可加入人数：+2' }, // 42 − 40
-        { level: 5, title: '等级5', ctx: '最大可加入人数：+50' }, // 无 level 4 ⇒ 本级上限（不是 50−42）
+        { level: 1, lvText: 'Lv.1', benefitText: '最大可加入人数', bonusText: '+40', current: false }, // 无 level 0 ⇒ 本级上限
+        { level: 2, lvText: 'Lv.2', benefitText: '最大可加入人数', bonusText: '+2', current: false }, // 42 − 40
+        { level: 5, lvText: 'Lv.5', benefitText: '最大可加入人数', bonusText: '+50', current: false }, // 无 level 4 ⇒ 本级上限（不是 50−42）
     ]);
 });
 
@@ -253,8 +260,38 @@ test('C7 空表 / 单行等边界：不抛，行数正确', () => {
     assert.deepEqual(buildLeagueLevelViews([]), []);
     assert.deepEqual(buildLeagueLevelViews(parseUnionLevelRows({ k: ['level', 'maxCount'], v: [] })), []);
     assert.deepEqual(buildLeagueLevelViews(parseUnionLevelRows({ k: ['level', 'maxCount'], v: [[7, 9]] })), [
-        { level: 7, title: '等级7', ctx: '最大可加入人数：+9' },
+        { level: 7, lvText: 'Lv.7', benefitText: '最大可加入人数', bonusText: '+9', current: false },
     ]);
+});
+
+test('C8 `buildLeagueLevelSummary`：顶部汇总取「当前联盟等级 / 成员上限」；无联盟回退 1 级 / 表内上限', () => {
+    const rows = parseUnionLevelRows(REAL_TABLE);
+    assert.deepEqual(buildLeagueLevelSummary(rows, 3, 44), {
+        level: 3,
+        lvText: 'Lv.3',
+        levelText: '当前联盟等级：3级',
+        capText: '当前成员上限：44人',
+    });
+    // 上限以表内该级 maxCount 为准（myUnion.maxCount 只是缺行时的回退）
+    assert.equal(buildLeagueLevelSummary(rows, 3, 40).capText, '当前成员上限：44人');
+    // level ≤ 0 / 非数字 → 回退 1 级（无联盟 myUnion=null 时 currentLevel 传 0）
+    for (const bad of [0, -2, Number.NaN]) {
+        const s = buildLeagueLevelSummary(rows, bad, 0);
+        assert.equal(s.level, 1, `currentLevel=${String(bad)} 应回退 1 级`);
+        assert.equal(s.lvText, 'Lv.1');
+        assert.equal(s.levelText, '当前联盟等级：1级');
+        assert.equal(s.capText, '当前成员上限：40人');
+    }
+    // 表里没有该级 → 上限回退 currentMaxCount；负数 / 非数字回退 0
+    assert.equal(buildLeagueLevelSummary(rows, 12, 70).capText, '当前成员上限：70人');
+    assert.equal(buildLeagueLevelSummary(rows, 12, 0).capText, '当前成员上限：0人');
+    assert.equal(buildLeagueLevelSummary(rows, 12, -5).capText, '当前成员上限：0人');
+    assert.deepEqual(buildLeagueLevelSummary([], 1, 0), {
+        level: 1,
+        lvText: 'Lv.1',
+        levelText: '当前联盟等级：1级',
+        capText: '当前成员上限：0人',
+    });
 });
 
 // ============================================================
@@ -291,8 +328,8 @@ const stripComments = (src: string): string =>
 const nodes = prefab.filter((e) => e && e.__type__ === 'cc.Node');
 const rootNode = nodes[0]!;
 
-/** 顶层渲染序（= 生成器 ORDER；弹窗底板最底、列表最后）。 */
-const PREVIEW_ORDER = ['PopupBg', 'TitleBg', 'TitleDeco', 'Title', 'CloseBtn', 'RowView'];
+/** 顶层渲染序（= 生成器 ORDER；弹窗底板最底、标题木牌 + 关闭钮、汇总卡、内凹列表底框、虚拟列表、滚动条）。 */
+const PREVIEW_ORDER = ['PopupBg', 'TitleBg', 'CloseBtn', 'SummaryBg', 'ListBg', 'LevelListView', 'ScrollBar'];
 
 /**
  * 反解每个节点的「画布像素视觉框」（画布 720×1280，y 向下同 FGUI，根中心 = (360,640)）。
@@ -349,10 +386,10 @@ test('D1 根节点 = 第一个 cc.Node、无父、`.meta` 在', () => {
     assert.equal(rootNode._parent, null, '根节点没有父节点');
 });
 
-test('D2 节点总数 = 12 + 根（重跑生成器若忘了先删旧产物，这里会翻倍）', () => {
+test('D2 节点总数 = 27 + 根（2026-12-23 效果图版式；重跑生成器若忘了先删旧产物，这里会翻倍）', () => {
     // ⚠️ `prefab_prefab_lifecycle create` 是「追加」语义。上次中途崩过一次（fetch failed），
     // 这条同时守着「清理干净了」。
-    assert.equal(nodes.length, 13, `节点数应为 13（12 + 根），实得 ${nodes.length}`);
+    assert.equal(nodes.length, 28, `节点数应为 28（27 + 根），实得 ${nodes.length}`);
 });
 
 test('D3 ⚠️ 所有节点 `_layer` 都是 UI_2D（落 DEFAULT 会让整棵子树不渲染且不报错）', () => {
@@ -360,13 +397,16 @@ test('D3 ⚠️ 所有节点 `_layer` 都是 UI_2D（落 DEFAULT 会让整棵子
     assert.deepEqual([...layers], [UI_2D], `出现非 UI_2D 的 layer：${[...layers].join(', ')}`);
 });
 
-test('D4 顶层渲染序：底板最底、闭钮在标题之后、列表最后', () => {
+test('D4 顶层渲染序：底板最底、标题木牌与关闭钮、汇总卡、内凹底框、虚拟列表、滚动条', () => {
     const order = ((rootNode._children ?? []) as unknown[]).map((c) => at(c)!._name);
     assert.deepEqual(order, PREVIEW_ORDER);
     assert.equal(order[0], 'PopupBg', '弹窗底板必须最底');
     assert.ok(order.indexOf('PopupBg') < order.indexOf('TitleBg'));
-    assert.ok(order.indexOf('Title') < order.indexOf('CloseBtn'));
-    assert.equal(order[order.length - 1], 'RowView', '列表必须最后（压在底板之上）');
+    assert.ok(order.indexOf('TitleBg') < order.indexOf('CloseBtn'));
+    assert.ok(order.indexOf('CloseBtn') < order.indexOf('SummaryBg'), '关闭钮压在木牌右上角，需在汇总卡之前');
+    assert.ok(order.indexOf('SummaryBg') < order.indexOf('ListBg'), '内凹列表底框压在汇总卡之上');
+    assert.ok(order.indexOf('ListBg') < order.indexOf('LevelListView'), '列表要压在底框之上');
+    assert.ok(order.indexOf('LevelListView') < order.indexOf('ScrollBar'), '滚动条最上层');
 });
 
 test('D5 ⚠️ 三个脚本的 cid 都能从各自 `.ts.meta` 反解（抄错会变成 MissingScript）', () => {
@@ -379,44 +419,64 @@ test('D5 ⚠️ 三个脚本的 cid 都能从各自 `.ts.meta` 反解（抄错�
     for (const cid of [wantRoot, wantRow, wantScroll, wantHeader]) assert.equal(String(cid).length, 23, `cid 长 23，实得 ${String(cid).length}`);
     assert.equal(new Set([wantRoot, wantRow, wantScroll, wantHeader]).size, 4, '四个脚本的 cid 不能相同');
     assert.deepEqual([...customCids].sort(), [wantRoot, wantRow, wantScroll, wantHeader].sort(), 'cid 与四个 .ts.meta 的反解值必须一致');
-    // 宿主：主脚本在根、行脚本在 LevelRow、虚拟列表在 RowView、标题栏在 TitleBg
+    // 宿主：主脚本在根、行脚本在 LevelRow、虚拟列表在 LevelListView、标题栏在 TitleBg
     const hostNameOf = (cid: string) => at(prefab.find((e) => e?.__type__ === cid)!.node)!._name;
     assert.equal(hostNameOf(wantRoot), 'LeagueLevelPreview', '主脚本必须挂在根节点上');
     assert.equal(hostNameOf(wantRow), 'LevelRow', '行脚本必须挂在 LevelRow 上');
-    assert.equal(hostNameOf(wantScroll), 'RowView', 'VirtualScrollView 必须挂在 RowView 上');
+    assert.equal(hostNameOf(wantScroll), 'LevelListView', 'VirtualScrollView 必须挂在 LevelListView 上');
     assert.equal(hostNameOf(wantHeader), 'TitleBg', 'PanelHeader 必须挂在 TitleBg 上');
 });
 
-test('D6 6 个 @property 全部绑到正确的宿主节点（根 2 + 行 4）', () => {
+test('D6 页面 6 个 + 行 9 个 + 标题栏 3 个 @property 全部绑到正确的宿主节点 / 组件', () => {
     const pathOf = new Map<number, string>();
     for (const [p, v] of rects) pathOf.set(prefab.indexOf(v.node), p);
+    const indexOfRef = (ref: unknown): number => {
+        const target = at(ref)!;
+        return target.__type__ === 'cc.Node' ? prefab.indexOf(target) : (target.node as { __id__: number }).__id__;
+    };
     const checkBind = (cid: string, bind: Record<string, string>): void => {
         const comp = prefab.find((e) => e?.__type__ === cid)!;
         for (const [prop, wantPath] of Object.entries(bind)) {
             const ref = comp[prop] as unknown;
             assert.ok(ref, `@property ${prop} 没绑（漏绑不报错，只是运行时 null）`);
-            const target = at(ref)!;
-            const hostIdx = target.__type__ === 'cc.Node' ? prefab.indexOf(target) : (target.node as { __id__: number }).__id__;
-            assert.equal(pathOf.get(hostIdx), wantPath, `@property ${prop} 绑错`);
+            assert.equal(pathOf.get(indexOfRef(ref)), wantPath, `@property ${prop} 绑错`);
         }
     };
     checkBind(cidOf(PREVIEW_PAGE_TS), {
         header: 'LeagueLevelPreview/TitleBg',
-        levelList: 'LeagueLevelPreview/RowView',
+        summaryShield: 'LeagueLevelPreview/SummaryBg/Shield',
+        summaryLvLabel: 'LeagueLevelPreview/SummaryBg/Shield/Lv',
+        summaryLevelLabel: 'LeagueLevelPreview/SummaryBg/LevelText',
+        summaryCapLabel: 'LeagueLevelPreview/SummaryBg/CapText',
+        levelList: 'LeagueLevelPreview/LevelListView',
     });
     checkBind(cidOf(ROW_TS), {
-        titleBar: 'LeagueLevelPreview/RowView/content/LevelRow/BarDeco',
-        titleLabel: 'LeagueLevelPreview/RowView/content/LevelRow/Title',
-        ctxBar: 'LeagueLevelPreview/RowView/content/LevelRow/Bar',
-        ctxLabel: 'LeagueLevelPreview/RowView/content/LevelRow/Ctx',
+        normalBg: 'LeagueLevelPreview/LevelListView/content/LevelRow/Bg',
+        currentBg: 'LeagueLevelPreview/LevelListView/content/LevelRow/CurrentBg',
+        currentTag: 'LeagueLevelPreview/LevelListView/content/LevelRow/CurrentTag',
+        shield: 'LeagueLevelPreview/LevelListView/content/LevelRow/Shield',
+        levelLabel: 'LeagueLevelPreview/LevelListView/content/LevelRow/Shield/Lv',
+        benefitLabel: 'LeagueLevelPreview/LevelListView/content/LevelRow/Benefit',
+        pillNormal: 'LeagueLevelPreview/LevelListView/content/LevelRow/PillNormal',
+        pillCurrent: 'LeagueLevelPreview/LevelListView/content/LevelRow/PillCurrent',
+        bonusLabel: 'LeagueLevelPreview/LevelListView/content/LevelRow/BonusLabel',
     });
+    // PanelHeader 三个绑定：titlePlate=TitleBg 的 Sprite、titleLabel=Title、closeButton=CloseBtn 的 cc.Button
+    const header = prefab.find((e) => e?.__type__ === cidOf('assets/script/app/common/PanelHeader.ts'))!;
+    assert.equal(pathOf.get(indexOfRef(header.titlePlate)), 'LeagueLevelPreview/TitleBg');
+    assert.equal(at(header.titlePlate)!.__type__, 'cc.Sprite', 'titlePlate 应指向 TitleBg 的 cc.Sprite');
+    assert.equal(pathOf.get(indexOfRef(header.titleLabel)), 'LeagueLevelPreview/TitleBg/Title');
+    assert.equal(pathOf.get(indexOfRef(header.closeButton)), 'LeagueLevelPreview/CloseBtn');
+    assert.equal(at(header.closeButton)!.__type__, 'cc.Button', 'closeButton 应指向 CloseBtn 的 cc.Button');
 });
 
-test('D7 ⚠️ 虚拟列表的 `content` / `itemNode` 必须指向列表内部（漏了列表恒空且不报错）', () => {
-    const rowView = rects.get('LeagueLevelPreview/RowView')!.node;
-    const comps = ((rowView._components ?? []) as unknown[]).map(at);
+test('D7 ⚠️ 虚拟列表的 `content` / `itemNode` 与参数必须指向列表内部（漏了列表恒空且不报错）', () => {
+    const listNode = rects.get('LeagueLevelPreview/LevelListView')!.node;
+    const comps = ((listNode._components ?? []) as unknown[]).map(at);
     const vsv = comps.find((c) => c && !String(c.__type__).startsWith('cc.'));
-    assert.ok(vsv, 'RowView 上没挂 VirtualScrollView');
+    assert.ok(vsv, 'LevelListView 上没挂 VirtualScrollView');
+    assert.ok(comps.some((c) => c?.__type__ === 'cc.Mask'), 'LevelListView 要 Mask 裁切滚动内容');
+    assert.ok(comps.some((c) => c?.__type__ === 'cc.Graphics'), 'LevelListView 要 Graphics（Mask 图形）');
     const resolve = (ref: unknown): string | undefined => {
         const t = at(ref);
         if (!t) return undefined;
@@ -424,10 +484,22 @@ test('D7 ⚠️ 虚拟列表的 `content` / `itemNode` 必须指向列表内部�
         for (const [p, v] of rects) if (prefab.indexOf(v.node) === idx) return p;
         return undefined;
     };
-    assert.equal(resolve(vsv!.content), 'LeagueLevelPreview/RowView/content', 'VirtualScrollView.content 绑错');
-    assert.equal(resolve(vsv!.itemNode), 'LeagueLevelPreview/RowView/content/LevelRow', 'VirtualScrollView.itemNode 绑错');
+    assert.equal(resolve(vsv!.content), 'LeagueLevelPreview/LevelListView/content', 'VirtualScrollView.content 绑错');
+    assert.equal(resolve(vsv!.itemNode), 'LeagueLevelPreview/LevelListView/content/LevelRow', 'VirtualScrollView.itemNode 绑错');
     // 行必须是 content 的子节点，否则列表滚不动
-    assert.equal(rects.get('LeagueLevelPreview/RowView/content/LevelRow')!.node._parent !== null, true);
+    assert.equal(rects.get('LeagueLevelPreview/LevelListView/content/LevelRow')!.node._parent !== null, true);
+    assert.ok(((rects.get('LeagueLevelPreview/LevelListView/content')!.node._components ?? []) as unknown[]).map(at).some((c) => c?.__type__ === 'cc.Widget'), 'content 要 Widget');
+    // 虚拟列表参数：节点池模式 + 单列纵向 + 行距 6 / 顶距 8
+    assert.equal(vsv!.useVirtualList, true);
+    assert.equal(vsv!.itemCreationMode, 0, 'NODE 模式：itemNode 是手摆的模板行');
+    assert.equal(vsv!.direction, 0, '纵向');
+    assert.equal(vsv!.gridCount, 1);
+    assert.equal(vsv!.spacing, 6, '行间距 6（行高 88 + 6 = 94 pitch）');
+    assert.equal(vsv!.headerSpacing, 8, '首行距列表顶 8');
+    assert.equal(vsv!.footerSpacing, 0);
+    assert.equal(vsv!.buffer, 1);
+    assert.equal(vsv!.pixelAlign, true, '像素对齐，避免九宫格行卡发虚');
+    assert.equal(vsv!.scrollStyle, 0, '滚动条为装饰节点（ScrollBar 不参与驱动）');
 });
 
 test('D8 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆盖（否则就是死按钮）', () => {
@@ -458,122 +530,224 @@ test('D8 ⚠️ prefab 里每个 `cc.Button` 都必须被某个 `@property` 覆�
     assert.deepEqual(dead, [], `这些按钮没被任何 @property 接上（点了没反应）：${dead.join(', ')}`);
 });
 
-test('D9 Sprite 口径：7 个、sizeMode=CUSTOM(0)、type 与九宫格集合一致', () => {
-    const SLICED = new Set(['PopupBg', 'LevelRow', 'Bar']); // 底板 panel_window_01_9gong（第四刀换）/ frame_Zhikuang01 / white_jiao8
-    const sprites: { name: string; sp: Entry }[] = [];
-    for (const n of nodes) {
-        const sp = ((n._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite');
-        if (sp) sprites.push({ name: n._name as string, sp: sp! });
+test('D9 Sprite 口径：16 个、sizeMode=CUSTOM(0)、type 与九宫格集合一致、不染色', () => {
+    const SLICED = new Set([
+        'LeagueLevelPreview/PopupBg', // common ui/panel/bg.png 公共底板
+        'LeagueLevelPreview/SummaryBg', // alliance_task_progress_panel_bg（汇总卡底）
+        'LeagueLevelPreview/ListBg', // alliance_help_panel_inner（内凹列表底框）
+        'LeagueLevelPreview/LevelListView/content/LevelRow/Bg', // alliance_shop_item_card_bg（普通行底卡）
+        'LeagueLevelPreview/LevelListView/content/LevelRow/CurrentBg', // alliance_level_level_card_current_bg（当前行金边卡）
+        'LeagueLevelPreview/LevelListView/content/LevelRow/CurrentTag', // alliance_level_tag_current_ribbon（当前飘带）
+        'LeagueLevelPreview/LevelListView/content/LevelRow/PillNormal', // alliance_level_bonus_pill_bg
+        'LeagueLevelPreview/LevelListView/content/LevelRow/PillCurrent', // alliance_level_bonus_pill_current_bg
+        'LeagueLevelPreview/ScrollBar', // alliance_shop_scrollbar_track
+        'LeagueLevelPreview/ScrollBar/Thumb', // alliance_shop_scrollbar_thumb
+    ]);
+    const sprites: { path: string; sp: Entry }[] = [];
+    for (const [p, v] of rects) {
+        for (const c of ((v.node._components ?? []) as unknown[]).map(at)) {
+            if (c?.__type__ === 'cc.Sprite') sprites.push({ path: p, sp: c });
+        }
     }
-    assert.equal(sprites.length, 7, `实得 ${sprites.length} 个 Sprite`);
+    assert.equal(sprites.length, 16, `实得 ${sprites.length} 个 Sprite`);
     // 名字按字典序比（`cc.Node` 在文件里的序列化次序不是契约；渲染序由 `_children` 定，见 D4）
     assert.deepEqual(
-        [...sprites.map((s) => s.name)].sort(),
-        ['PopupBg', 'TitleBg', 'TitleDeco', 'CloseBtn', 'LevelRow', 'BarDeco', 'Bar'].sort(),
-        `Sprite 名单不符：${sprites.map((s) => s.name).join(', ')}`,
+        [...sprites.map((s) => s.path)].sort(),
+        [
+            'LeagueLevelPreview/PopupBg',
+            'LeagueLevelPreview/TitleBg',
+            'LeagueLevelPreview/CloseBtn',
+            'LeagueLevelPreview/SummaryBg',
+            'LeagueLevelPreview/SummaryBg/Shield',
+            'LeagueLevelPreview/SummaryBg/MemberIcon',
+            'LeagueLevelPreview/ListBg',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/Bg',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/CurrentBg',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/CurrentTag',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/Shield',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/MemberIcon',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/PillNormal',
+            'LeagueLevelPreview/LevelListView/content/LevelRow/PillCurrent',
+            'LeagueLevelPreview/ScrollBar',
+            'LeagueLevelPreview/ScrollBar/Thumb',
+        ].sort(),
+        `Sprite 名单不符：${sprites.map((s) => s.path).join(', ')}`,
     );
-    for (const { name, sp } of sprites) {
-        assert.equal(sp._sizeMode, 0, `${name} 的 sizeMode 应为 CUSTOM(0)，否则 contentSize 会被底图回写`);
-        assert.equal(sp._type, SLICED.has(name) ? 1 : 0, `${name} 的 type 与九宫格口径不符`);
-        assert.ok(sp._spriteFrame, `${name} 的 spriteFrame 为空（会渲染成空白）`);
+    for (const { path, sp } of sprites) {
+        assert.equal(sp._sizeMode, 0, `${path} 的 sizeMode 应为 CUSTOM(0)，否则 contentSize 会被底图回写`);
+        assert.equal(sp._type, SLICED.has(path) ? 1 : 0, `${path} 的 type 与九宫格口径不符`);
+        assert.ok(sp._spriteFrame, `${path} 的 spriteFrame 为空（会渲染成空白）`);
+        assert.deepEqual(sp._color, { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 }, `${path} 不应染色（沿用切图原色）`);
     }
 });
 
-test('D10 Label 口径：3 个、overflow ∈ {NONE,SHRINK}、wrap=false，且样式逐项对 FGUI', () => {
+test('D10 Label 口径：8 个、overflow ∈ {NONE,SHRINK}、wrap=false，字号 / 色值 / 描边逐项对效果图排版规范', () => {
     const labels: { path: string; lb: Entry }[] = [];
     for (const [p, v] of rects) {
-        const lb = ((v.node._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Label');
-        if (lb) labels.push({ path: p, lb: lb! });
+        for (const c of ((v.node._components ?? []) as unknown[]).map(at)) {
+            if (c?.__type__ === 'cc.Label') labels.push({ path: p, lb: c });
+        }
     }
-    assert.equal(labels.length, 3, `实得 ${labels.length} 个 Label`);
+    assert.equal(labels.length, 8, `实得 ${labels.length} 个 Label`);
     for (const { path, lb } of labels) {
         assert.ok(lb._overflow === 0 || lb._overflow === 2, `${path} 的 overflow=${lb._overflow}`);
         assert.equal(lb._enableWrapText, false, `${path} 必须关掉自动换行`);
     }
     const byPath = new Map(labels.map((x) => [x.path, x.lb]));
-    // 文案（`_string` 才是序列化字段；`string` 是 getter，读 prefab JSON 时是 undefined）
-    assert.equal(byPath.get('LeagueLevelPreview/Title')!._string, '等级预览', '弹窗标题占位文案');
-    assert.equal(byPath.get('LeagueLevelPreview/RowView/content/LevelRow/Title')!._string, '等级1', '行标题占位 = 前缀 + 等级');
-    assert.equal(byPath.get('LeagueLevelPreview/RowView/content/LevelRow/Ctx')!._string, '最大可加入人数：+40', '行副文案占位 = 前缀 + 新增上限');
-    const TITLE = byPath.get('LeagueLevelPreview/Title')!;
-    assert.equal(TITLE._fontSize, 30, '弹窗标题 30px');
-    assert.equal(TITLE._isBold, true, '弹窗标题加粗');
-    assert.equal(TITLE._enableOutline, true, '弹窗标题有描边');
-    assert.equal(TITLE._outlineWidth, 3, '弹窗标题 strokeSize=3');
-    assert.deepEqual(rgb(TITLE), [0xff, 0xf6, 0xc4], '弹窗标题 #fff6c4');
-    assert.equal(TITLE._horizontalAlign, 1, '弹窗标题居中');
-    assert.equal(TITLE._verticalAlign, 1, '弹窗标题垂直居中');
+    const outlineOf = (lb: Entry): [number, number, number] => {
+        const c = lb._outlineColor as { r: number; g: number; b: number };
+        return [c.r, c.g, c.b];
+    };
+    const L = (suffix: string): Entry => byPath.get(`LeagueLevelPreview/${suffix}`)!;
 
-    const ROW_TITLE = byPath.get('LeagueLevelPreview/RowView/content/LevelRow/Title')!;
-    assert.equal(ROW_TITLE._fontSize, 26, '行标题 26px');
-    assert.deepEqual(rgb(ROW_TITLE), [0xfc, 0xf0, 0xd6], '行标题 #fcf0d6');
-    assert.equal(ROW_TITLE._enableOutline, true, '行标题有描边');
-    assert.equal(ROW_TITLE._horizontalAlign, 1, '行标题居中');
-    assert.equal(ROW_TITLE._isBold, false, '行标题不加粗');
+    // 弹窗标题：44 bold #FFFFFF outline #4E2A12 w4 lineHeight 54
+    const TITLE = L('TitleBg/Title');
+    assert.equal(TITLE._string, '等级预览', '弹窗标题占位文案');
+    assert.equal(TITLE._fontSize, 44, '标题 44px');
+    assert.equal(TITLE._isBold, true);
+    assert.equal(TITLE._lineHeight, 54);
+    assert.equal(TITLE._enableOutline, true, '标题有描边');
+    assert.equal(TITLE._outlineWidth, 4, '标题描边 4');
+    assert.deepEqual(rgb(TITLE), [0xff, 0xff, 0xff], '标题 #FFFFFF');
+    assert.deepEqual(outlineOf(TITLE), [0x4e, 0x2a, 0x12], '标题描边 #4E2A12');
+    assert.equal(TITLE._horizontalAlign, 1);
+    assert.equal(TITLE._verticalAlign, 1);
 
-    // ⚠️ 副文案的**颜色是反的**（深字压浅条）：FGUI 没写 color ⇒ 默认黑、无描边、左对齐
-    const ROW_CTX = byPath.get('LeagueLevelPreview/RowView/content/LevelRow/Ctx')!;
-    assert.equal(ROW_CTX._fontSize, 26, '副文案 26px');
-    assert.deepEqual(rgb(ROW_CTX), [0, 0, 0], '副文案默认黑');
-    assert.equal(ROW_CTX._enableOutline, false, '副文案无描边');
-    assert.equal(ROW_CTX._horizontalAlign, 0, '副文案左对齐');
+    // 顶部汇总盾徽内 Lv.N：22 bold #FFFFFF outline #4A2A10 w3
+    const SUM_LV = L('SummaryBg/Shield/Lv');
+    assert.equal(SUM_LV._string, 'Lv.1', '顶部盾徽内 Lv. 占位');
+    assert.equal(SUM_LV._fontSize, 22);
+    assert.equal(SUM_LV._isBold, true);
+    assert.equal(SUM_LV._enableOutline, true);
+    assert.equal(SUM_LV._outlineWidth, 3);
+    assert.deepEqual(rgb(SUM_LV), [255, 255, 255]);
+    assert.deepEqual(outlineOf(SUM_LV), [0x4a, 0x2a, 0x10], '盾徽 Lv 描边 #4A2A10');
+    assert.equal(SUM_LV._horizontalAlign, 1);
+
+    // 顶部汇总主文案：28 bold #40210C 左对齐无描边
+    const LEVEL = L('SummaryBg/LevelText');
+    assert.equal(LEVEL._string, '当前联盟等级：1级', '顶部汇总等级占位 = 前缀 + N + 后缀');
+    assert.equal(LEVEL._fontSize, 28);
+    assert.equal(LEVEL._isBold, true);
+    assert.equal(LEVEL._enableOutline, false, '汇总主文案无描边');
+    assert.deepEqual(rgb(LEVEL), [0x40, 0x21, 0x0c], '汇总主文案 #40210C');
+    assert.equal(LEVEL._horizontalAlign, 0, '汇总主文案左对齐');
+
+    // 顶部汇总副文案：22 bold #5C3A1E 左对齐无描边
+    const CAP = L('SummaryBg/CapText');
+    assert.equal(CAP._string, '当前成员上限：40人', '顶部汇总成员上限占位 = 前缀 + N + 后缀');
+    assert.equal(CAP._fontSize, 22);
+    assert.equal(CAP._isBold, true);
+    assert.equal(CAP._enableOutline, false);
+    assert.deepEqual(rgb(CAP), [0x5c, 0x3a, 0x1e], '汇总副文案 #5C3A1E');
+    assert.equal(CAP._horizontalAlign, 0, '汇总副文案左对齐');
+
+    // 「当前」飘带：18 bold #FFFFFF outline #1E5C20 w2
+    const TAG = L('LevelListView/content/LevelRow/CurrentTag/Label');
+    assert.equal(TAG._string, '当前', '「当前」飘带占位');
+    assert.equal(TAG._fontSize, 18);
+    assert.equal(TAG._isBold, true);
+    assert.equal(TAG._enableOutline, true, '飘带文字有描边');
+    assert.equal(TAG._outlineWidth, 2);
+    assert.deepEqual(rgb(TAG), [255, 255, 255]);
+    assert.deepEqual(outlineOf(TAG), [0x1e, 0x5c, 0x20], '飘带文字描边 #1E5C20');
+    assert.equal(TAG._horizontalAlign, 1);
+
+    // 行盾徽内 Lv.N：22 bold #FFFFFF outline #4A2A10 w3
+    const ROW_LV = L('LevelListView/content/LevelRow/Shield/Lv');
+    assert.equal(ROW_LV._string, 'Lv.1', '行盾徽内 Lv. 占位');
+    assert.equal(ROW_LV._fontSize, 22);
+    assert.equal(ROW_LV._isBold, true);
+    assert.equal(ROW_LV._enableOutline, true);
+    assert.equal(ROW_LV._outlineWidth, 3);
+    assert.deepEqual(rgb(ROW_LV), [255, 255, 255]);
+    assert.deepEqual(outlineOf(ROW_LV), [0x4a, 0x2a, 0x10], '行盾徽 Lv 描边 #4A2A10');
+    assert.equal(ROW_LV._horizontalAlign, 1);
+
+    // 行收益：24 bold #40210C 左对齐无描边
+    const BENEFIT = L('LevelListView/content/LevelRow/Benefit');
+    assert.equal(BENEFIT._string, '最大可加入人数', '行收益占位');
+    assert.equal(BENEFIT._fontSize, 24);
+    assert.equal(BENEFIT._isBold, true);
+    assert.equal(BENEFIT._enableOutline, false);
+    assert.deepEqual(rgb(BENEFIT), [0x40, 0x21, 0x0c], '行收益 #40210C');
+    assert.equal(BENEFIT._horizontalAlign, 0, '行收益左对齐');
+
+    // 加成数值：26 bold #267330 居中无描边
+    const BONUS = L('LevelListView/content/LevelRow/BonusLabel');
+    assert.equal(BONUS._string, '+40', '加成数值占位');
+    assert.equal(BONUS._fontSize, 26);
+    assert.equal(BONUS._isBold, true);
+    assert.equal(BONUS._enableOutline, false);
+    assert.deepEqual(rgb(BONUS), [0x26, 0x73, 0x30], '加成数值 #267330');
+    assert.equal(BONUS._horizontalAlign, 1, '加成数值居中');
     // 3.8 的 `cc.LabelOutline` 是废弃空壳，描边必须走 Label 内建
     assert.equal(prefab.filter((e) => e?.__type__ === 'cc.LabelOutline').length, 0, '不应有 cc.LabelOutline');
 });
 
-test('D11 ⚠️ 行内两张衬底的 rgba = FGUI（含 `Bar` 的**色调** #cbaa85，原图是纯白）', () => {
-    // 整行底框是深色九宫格，两行文案各压一条半透明衬底。alpha 丢了会让文字糊在一起。
-    //
-    // ⚠️ 只写 alpha 不够：`n4` 的 `white_jiao8.png` 是**纯白**（实测 opaque 像素 rgb 恒 = 255,255,255），
-    //    FGUI 靠 `color="#cbaa85"` 把它染成茶色。漏了色调就会渲染成**白条** —— 不报错、也不是空帧，
-    //    只有肉眼能看出色差。
-    // ⚠️ 别直接把 `_color` 原样返回：序列化出来的是 `{__type__:'cc.Color', r,g,b,a}`，
-    //    带 `__type__` 去 `deepStrictEqual` 会「差一个键」而红，且报错信息看不出是键的问题。
-    const colorOf = (p: string): { r: number; g: number; b: number; a: number } => {
-        const sp = ((rects.get(p)!.node._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite');
-        const c = sp?._color as { r: number; g: number; b: number; a: number };
-        return { r: c.r, g: c.g, b: c.b, a: c.a };
-    };
-    assert.deepEqual(colorOf('LeagueLevelPreview/RowView/content/LevelRow/BarDeco'), { r: 255, g: 255, b: 255, a: 128 },
-        'BarDeco 只有 alpha（`BB_img03` 原图已是棕色，FGUI 没给 color）');
-    assert.deepEqual(colorOf('LeagueLevelPreview/RowView/content/LevelRow/Bar'), { r: 0xcb, g: 0xaa, b: 0x85, a: 102 },
-        'Bar 必须带 FGUI 的色调 #cbaa85 / alpha 0.4（白色原图 + 白字会看不出来）');
-    // 行底框本身不透明、不带色
-    assert.deepEqual(colorOf('LeagueLevelPreview/RowView/content/LevelRow'), { r: 255, g: 255, b: 255, a: 255 });
+test('D11 ⚠️ 当前行高亮默认态：模板行默认普通态（CurrentBg / PillCurrent 组件禁用、CurrentTag 节点隐藏）', () => {
+    const spriteAt = (p: string): Entry => ((rects.get(p)!.node._components ?? []) as unknown[]).map(at).find((c) => c?.__type__ === 'cc.Sprite')!;
+    const ROW = 'LeagueLevelPreview/LevelListView/content/LevelRow';
+    assert.equal(spriteAt(`${ROW}/Bg`)._enabled, true, 'Bg 默认启用');
+    assert.equal(spriteAt(`${ROW}/CurrentBg`)._enabled, false, 'CurrentBg 默认禁用（由 render 按 current 开关组件 enabled）');
+    assert.equal(spriteAt(`${ROW}/PillNormal`)._enabled, true, 'PillNormal 默认启用');
+    assert.equal(spriteAt(`${ROW}/PillCurrent`)._enabled, false, 'PillCurrent 默认禁用');
+    const tag = rects.get(`${ROW}/CurrentTag`)!.node;
+    assert.equal(tag._active, false, 'CurrentTag 模板默认隐藏（仅当前级 active）');
+    assert.equal(spriteAt(`${ROW}/CurrentTag`)._enabled, true, '飘带图本身保持启用（显隐由节点 active 控制）');
+    // 模板行与汇总卡盾徽默认 Lv.1 绿叶（运行时按等级换帧；空帧不清空模板默认）
+    assert.equal((spriteAt(`${ROW}/Shield`)._spriteFrame as { __uuid__?: string }).__uuid__, '82493e5f-cfb3-48da-aad4-7af4ed7c6a8c@f9941', '行盾徽默认 tier1 绿叶');
+    assert.equal((spriteAt('LeagueLevelPreview/SummaryBg/Shield')._spriteFrame as { __uuid__?: string }).__uuid__, '82493e5f-cfb3-48da-aad4-7af4ed7c6a8c@f9941', '汇总盾徽默认 tier1 绿叶');
 });
 
 // ============================================================
-// D* 几何：FGUI 视觉框 → 画布像素
+// D* 几何：720×1280 效果图版式 → 画布像素
 // ============================================================
 
-/** [路径, 期望 left, top, 宽, 高]（FGUI `xy` + `size`，容差 0.6px）。 */
+/** [路径, 期望 left, top, 宽, 高]（容差 0.6px）。根 720×1280，中心 (360,640)。 */
 const GEOMETRY: [string, number, number, number, number][] = [
-    // 弹窗底：FGUI popBg (40,187) 640×905
-    ['LeagueLevelPreview/PopupBg', 40, 187, 640, 905],
-    // 标题条：FGUI `n6`(title_brown 344×81) xy=141,-28 相对 popBg ⇒ 绝对 y = 187-28 = 159
-    ['LeagueLevelPreview/TitleBg', 59.5, 166.5, 601, 66],
-    ['LeagueLevelPreview/TitleDeco', 233.5, 177.5, 253, 44],
-    // 标题文字：FGUI `title` 中心 (320,10) 相对 popBg ⇒ 绝对 (360,197)
-    ['LeagueLevelPreview/Title', 240, 176, 240, 42],
-    // 闭钮：relation right-right(2) / top-top(-20) ⇒ 中心 (648,197)
-    // 关闭按钮 2026-12-14 起统一成红色圆 X 64x64、贴面板底边下方居中（规范 §187），不再贴右上角；
-    // 形态与落点由 `tests/close-button-placement.test.ts` 全局守。
-    // 列表：FGUI requestList (90,252) 540×746（锚点 (0.5,1)）
-    ['LeagueLevelPreview/RowView', 90, 252, 540, 746],
-    ['LeagueLevelPreview/RowView/content', 90, 252, 540, 746],
-    // 行模板：行高 110、lineGap=0 ⇒ 首行占 252..362
-    ['LeagueLevelPreview/RowView/content/LevelRow', 90, 252, 540, 110],
-    // 行内：FGUI `n1` xy=35,6 470×40 ⇒ 绝对 (125,258)
-    ['LeagueLevelPreview/RowView/content/LevelRow/BarDeco', 125, 258, 470, 40],
-    // FGUI `n4` xy=55,53 430×32 ⇒ 绝对 (145,305)
-    ['LeagueLevelPreview/RowView/content/LevelRow/Bar', 145, 305, 430, 32],
-    // FGUI `title` xy=176,9 187×36 ⇒ 绝对 (266,261)
-    ['LeagueLevelPreview/RowView/content/LevelRow/Title', 266, 261, 187, 36],
-    // FGUI `ctx` xy=65,51 257×36 ⇒ 绝对 (155,303)
-    ['LeagueLevelPreview/RowView/content/LevelRow/Ctx', 155, 303, 257, 36],
+    // 弹窗底板 common bg：656×938，中心 (360,672)（水平居中、按效果图下沉 32）
+    ['LeagueLevelPreview/PopupBg', 32, 203, 656, 938],
+    // 标题木牌 common title：444×124，中心 (360,210)；标题字 (0,-6)
+    ['LeagueLevelPreview/TitleBg', 138, 148, 444, 124],
+    ['LeagueLevelPreview/TitleBg/Title', 210, 186, 300, 60],
+    // 关闭钮：64×64（全局守卫尺寸）贴木牌右上角，中心 (665,219)
+    ['LeagueLevelPreview/CloseBtn', 633, 187, 64, 64],
+    // 顶部汇总卡：568×134，中心 (360,342)
+    ['LeagueLevelPreview/SummaryBg', 76, 275, 568, 134],
+    ['LeagueLevelPreview/SummaryBg/Shield', 112, 299, 112, 100],
+    ['LeagueLevelPreview/SummaryBg/Shield/Lv', 120, 334, 96, 30],
+    ['LeagueLevelPreview/SummaryBg/LevelText', 252, 301, 330, 40],
+    ['LeagueLevelPreview/SummaryBg/MemberIcon', 249, 363, 34, 28],
+    ['LeagueLevelPreview/SummaryBg/CapText', 294, 361, 300, 32],
+    // 内凹列表底框：568×682，中心 (360,758)
+    ['LeagueLevelPreview/ListBg', 76, 417, 568, 682],
+    // 虚拟列表视口：530×664 顶对齐（锚点 0.5,1），top=417 与底框内沿对齐
+    ['LeagueLevelPreview/LevelListView', 89, 417, 530, 664],
+    ['LeagueLevelPreview/LevelListView/content', 89, 417, 530, 664],
+    // 行模板：524×88，首行中心 -52（列表顶下 8px 留白 + 行半径 44）
+    ['LeagueLevelPreview/LevelListView/content/LevelRow', 92, 425, 524, 88],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/Bg', 92, 425, 524, 88],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/CurrentBg', 92, 425, 524, 88],
+    // 「当前」飘带：72×30，压在行卡左上沿 (-115,33)
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/CurrentTag', 203, 421, 72, 30],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/CurrentTag/Label', 203, 421, 72, 30],
+    // 行盾徽：96×86 (-197,-3)；Lv 字 90×28 居中
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/Shield', 109, 429, 96, 86],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/Shield/Lv', 112, 458, 90, 28],
+    // 成员图标 34×28 (-111,-2)；行收益左对齐锚点 (0,0.5) (-83,-2)
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/MemberIcon', 226, 457, 34, 28],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/Benefit', 271, 454, 200, 34],
+    // 加成胶囊 100×40 (192,-2)：普通底 + 当前底叠放；数值字 90×34 居中
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/PillNormal', 496, 451, 100, 40],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/PillCurrent', 496, 451, 100, 40],
+    ['LeagueLevelPreview/LevelListView/content/LevelRow/BonusLabel', 501, 454, 90, 34],
+    // 滚动条装饰：10×664（中心 x=628，紧贴行右缘外侧）；滑块 10×470 贴顶
+    ['LeagueLevelPreview/ScrollBar', 623, 417, 10, 664],
+    ['LeagueLevelPreview/ScrollBar/Thumb', 623, 417, 10, 470],
 ];
 
-test('D12 ⚠️ 12 个节点的画布视觉框全部对上 FGUI（含列表里那两行文案）', () => {
+test('D12 ⚠️ 27 个节点的画布视觉框全部对上 720×1280 效果图版式（容器尺寸以 layout_spec 为准）', () => {
     const bad: string[] = [];
     for (const [path, fx, fy, fw, fh] of GEOMETRY) {
         const g = rects.get(path);
@@ -586,26 +760,36 @@ test('D12 ⚠️ 12 个节点的画布视觉框全部对上 FGUI（含列表里�
     assert.deepEqual(bad, [], `几何不符 ${bad.length} 处：\n  ${bad.join('\n  ')}`);
 });
 
-test('D12b ⚠️ 弹窗恒居中（FGUI 那对 xy 是设计态坐标，不照抄）', () => {
-    // 老端 `toFullCenterParent` + FGUI relation `center-center,middle-middle` ⇒ 弹窗中心必须落在画布中心附近。
+test('D12b ⚠️ 弹窗恒水平居中、纵向按效果图下沉 32px（不照抄设计态其它坐标）', () => {
     const g = rects.get('LeagueLevelPreview/PopupBg')!;
     assert.ok(Math.abs(g.cx - 360) <= 0.6, `弹窗中心 x 应为 360，实得 ${g.cx.toFixed(1)}`);
-    // y：popBg 高 905 ⇒ 居中时 top = (1280-905)/2 = 187.5，生成器取 187（FGUI 设计态值）
-    assert.ok(Math.abs(g.top - 187) <= 0.6, `弹窗 top 应在 187 附近，实得 ${g.top.toFixed(1)}`);
+    assert.ok(Math.abs(g.cy - 672) <= 0.6, `弹窗中心 y 应为 672（640 + 32），实得 ${g.cy.toFixed(1)}`);
+    // 汇总卡 / 列表底框 / 滚动条都落在底板内（不越界）
+    for (const p of ['LeagueLevelPreview/SummaryBg', 'LeagueLevelPreview/ListBg', 'LeagueLevelPreview/ScrollBar']) {
+        const c = rects.get(p)!;
+        assert.ok(c.left >= g.left && c.left + c.w <= g.left + g.w, `${p} 水平越出底板`);
+        assert.ok(c.top >= g.top && c.top + c.h <= g.top + g.h, `${p} 纵向越出底板`);
+    }
 });
 
-test('D12c ⚠️ 行内元素的「相对行」偏移 = FGUI 行内坐标（行模板会被 clone 复用）', () => {
-    // 行模板整行 540×110，若行内元素是照「弹窗绝对坐标」摆的，滚动后整行会错位。
-    // 用「相对首行左上角 (90,252)」的偏移来钉，与行在列表里的纵向位置解耦。
-    const row = rects.get('LeagueLevelPreview/RowView/content/LevelRow')!;
+test('D12c ⚠️ 行内元素的「相对行」偏移（行模板会被 clone 复用）', () => {
+    // 行模板整行 524×88，若行内元素是照「弹窗绝对坐标」摆的，滚动后整行会错位。
+    // 用「相对首行左上角 (92,425)」的偏移来钉，与行在列表里的纵向位置解耦。
+    const row = rects.get('LeagueLevelPreview/LevelListView/content/LevelRow')!;
     const rel = (p: string) => {
         const g = rects.get(p)!;
         return [g.left - row.left, g.top - row.top];
     };
-    assert.deepEqual(rel('LeagueLevelPreview/RowView/content/LevelRow/BarDeco'), [35, 6], 'BarDeco 相对行 (35,6)');
-    assert.deepEqual(rel('LeagueLevelPreview/RowView/content/LevelRow/Bar'), [55, 53], 'Bar 相对行 (55,53)');
-    assert.deepEqual(rel('LeagueLevelPreview/RowView/content/LevelRow/Title'), [176, 9], 'Title 相对行 (176,9)');
-    assert.deepEqual(rel('LeagueLevelPreview/RowView/content/LevelRow/Ctx'), [65, 51], 'Ctx 相对行 (65,51)');
+    const ROW = 'LeagueLevelPreview/LevelListView/content/LevelRow';
+    assert.deepEqual(rel(`${ROW}/Bg`), [0, 0], 'Bg 铺满整行 (0,0)');
+    assert.deepEqual(rel(`${ROW}/CurrentBg`), [0, 0], 'CurrentBg 铺满整行 (0,0)');
+    assert.deepEqual(rel(`${ROW}/CurrentTag`), [111, -4], 'CurrentTag 压在上沿 (111,-4)');
+    assert.deepEqual(rel(`${ROW}/Shield`), [17, 4], 'Shield (17,4)');
+    assert.deepEqual(rel(`${ROW}/MemberIcon`), [134, 32], 'MemberIcon (134,32)');
+    assert.deepEqual(rel(`${ROW}/Benefit`), [179, 29], 'Benefit (179,29)');
+    assert.deepEqual(rel(`${ROW}/PillNormal`), [404, 26], 'PillNormal (404,26)');
+    assert.deepEqual(rel(`${ROW}/PillCurrent`), [404, 26], 'PillCurrent (404,26)');
+    assert.deepEqual(rel(`${ROW}/BonusLabel`), [409, 29], 'BonusLabel (409,29)');
 });
 
 // ============================================================
@@ -631,7 +815,7 @@ function indexImageMetas(dir: string, out: Map<string, { file: string; type: str
     }
 }
 
-test('D13 ⚠️ prefab 里 7 个 spriteFrame 引用全部能解析到「sprite-frame」子资源（悬空 ⇒ 运行时品红块）', () => {
+test('D13 ⚠️ prefab 里 14 个不同 spriteFrame 引用全部能解析到「sprite-frame」子资源（悬空 ⇒ 运行时品红块）', () => {
     // 踩坑记录：新导入的 PNG 默认被导成 `userData.type="texture"` ⇒ 只有 `@6c48a` 纹理、
     // 没有 `@f9941` 帧 ⇒ prefab 里的引用**悬空**。它**不报错、`sprite.spriteFrame` 也不是 null**，
     // 只有画面上是品红块 ⇒ 必须在静态阶段核「引用能否解析」。
@@ -640,7 +824,10 @@ test('D13 ⚠️ prefab 里 7 个 spriteFrame 引用全部能解析到「sprite-
 
     const raw = readFileSync(PREVIEW_PREFAB, 'utf8');
     const refs = [...new Set([...raw.matchAll(/"([0-9a-f-]{36}@f9941)"/g)].map((m) => m[1]))];
-    assert.equal(refs.length, 7, `prefab 里应有 7 个不同的 spriteFrame 引用，实得 ${refs.length}`);
+    assert.equal(refs.length, 14, `prefab 里应有 14 个不同的 spriteFrame 引用，实得 ${refs.length}`);
+    // 16 个 Sprite 全部有帧（含 shield / 成员图标复用同一帧的情况）
+    const frameRefs = [...raw.matchAll(/"_spriteFrame": \{\s*"__uuid__": "([0-9a-f-]{36}@f9941)"/g)];
+    assert.equal(frameRefs.length, 16, `应有 16 个 Sprite 帧引用（含复用），实得 ${frameRefs.length}`);
 
     const dangling: string[] = [];
     for (const ref of refs) {
@@ -653,28 +840,106 @@ test('D13 ⚠️ prefab 里 7 个 spriteFrame 引用全部能解析到「sprite-
     assert.deepEqual(dangling, [], `悬空 / 类型不对的 spriteFrame：\n  ${dangling.join('\n  ')}`);
 });
 
-test('D14 ⚠️ 需要九宫格的两张图，`.png.meta` 里必须有非零 border（否则 SLICED 等于 SIMPLE）', () => {
+test('D14 ⚠️ 需要九宫格的切图 `.png.meta` 必须有非零 border（否则 SLICED 等于 SIMPLE）', () => {
     // `type=1`（SLICED）只是「请求」九宫格；真正的分割线来自 `.png.meta` 的
     // `subMetas.f9941.userData.borderLeft/Top/Right/Bottom`。border 全 0 时渲染与 SIMPLE 无异。
-    const BORDER: Record<string, number[]> = {
-        frame_Zhikuang01: [38, 28, 76, 56],
-        white_jiao8: [13, 9, 0, 6],
-    };
-    for (const [art, want] of Object.entries(BORDER)) {
-        const meta = JSON.parse(readFileSync(assetPath(`image/league/${art}.png.meta`), 'utf8')) as {
+    // 顺序：[left, top, right, bottom]
+    const BORDER: [string, number[]][] = [
+        // common 公共弹窗底板
+        ['assets/resources/image/common/ui/panel/bg.png.meta', [48, 73, 49, 49]],
+        // 复用的联盟已有切图（汇总卡底 / 内凹底框 / 商品行卡 / 滚动条轨道与滑块）
+        [assetPath('image/league/alliance_task_progress_panel_bg.png.meta'), [24, 24, 24, 24]],
+        [assetPath('image/league/alliance_help_panel_inner.png.meta'), [24, 24, 24, 24]],
+        [assetPath('image/league/alliance_shop_item_card_bg.png.meta'), [20, 20, 20, 24]],
+        [assetPath('image/league/alliance_shop_scrollbar_track.png.meta'), [0, 6, 0, 6]],
+        [assetPath('image/league/alliance_shop_scrollbar_thumb.png.meta'), [0, 6, 0, 6]],
+        // 2026-12-23 增量切片
+        [assetPath('image/league/alliance_level_level_card_current_bg.png.meta'), [20, 20, 20, 22]],
+        [assetPath('image/league/alliance_level_tag_current_ribbon.png.meta'), [12, 8, 12, 8]],
+        [assetPath('image/league/alliance_level_bonus_pill_bg.png.meta'), [18, 12, 18, 12]],
+        [assetPath('image/league/alliance_level_bonus_pill_current_bg.png.meta'), [18, 12, 18, 12]],
+    ];
+    for (const [metaPath, want] of BORDER) {
+        const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
             userData?: { type?: string };
             subMetas?: Record<string, { userData?: Record<string, number> }>;
         };
-        assert.equal(meta.userData?.type, 'sprite-frame', `${art} 的 userData.type 必须被改成 sprite-frame`);
+        assert.equal(meta.userData?.type, 'sprite-frame', `${metaPath} 的 userData.type 必须被改成 sprite-frame`);
         const sub = meta.subMetas?.f9941;
-        assert.ok(sub, `${art} 没有 @f9941 子资源`);
+        assert.ok(sub, `${metaPath} 没有 @f9941 子资源`);
         const ud = sub!.userData ?? {};
         assert.deepEqual(
             [ud.borderLeft, ud.borderTop, ud.borderRight, ud.borderBottom],
             want,
-            `${art} 的 border 应为 ${want.join(',')}（FGUI scale9grid）`,
+            `${metaPath} 的 border[L,T,R,B] 应为 ${want.join(',')}`,
         );
-        assert.ok(want.some((v) => v > 0), `${art} 的 border 不能全 0`);
+        assert.ok(want.some((v) => v > 0), `${metaPath} 的 border 不能全 0`);
+    }
+    // SIMPLE 的 common 标题木牌 / 关闭钮 / 盾徽 / 成员图标无九宫格要求（border 全 0 也无妨）
+});
+
+test('D15 等级预览切图常量与盾徽档位：common 公共件 + 联盟既有切图复用 + 9 张增量切片在磁盘上', () => {
+    const A = LEAGUE_LEVEL_PREVIEW_ART;
+    // 公共弹窗件（resources/image/common/ui）与联盟切图（image/league）
+    assert.equal(A.popupFrame, 'bg');
+    assert.equal(A.titleWood, 'title');
+    assert.equal(A.closeRed, 'common/ui/close/btn_close_red');
+    assert.equal(A.summaryPanel, 'alliance_task_progress_panel_bg');
+    assert.equal(A.innerRecessed, 'alliance_help_panel_inner');
+    assert.equal(A.rowCard, 'alliance_shop_item_card_bg');
+    assert.equal(A.currentRowCard, 'alliance_level_level_card_current_bg');
+    assert.equal(A.currentTag, 'alliance_level_tag_current_ribbon');
+    assert.equal(A.bonusPill, 'alliance_level_bonus_pill_bg');
+    assert.equal(A.bonusPillCurrent, 'alliance_level_bonus_pill_current_bg');
+    assert.equal(A.memberIcon, 'alliance_level_icon_member_group');
+    assert.equal(A.scrollTrack, 'alliance_shop_scrollbar_track');
+    assert.equal(A.scrollThumb, 'alliance_shop_scrollbar_thumb');
+    // 盾徽档位：1 绿叶 / 2~3 青铜 / 4~5 银 / ≥6 金冠
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 10].map((lv) => leagueLevelShieldTier(lv)), [0, 0, 1, 1, 2, 2, 3, 3]);
+    assert.equal(leagueLevelShieldArt(1), 'alliance_level_shield_tier1_leaf');
+    assert.equal(leagueLevelShieldArt(2), 'alliance_level_shield_tier2_bronze');
+    assert.equal(leagueLevelShieldArt(3), 'alliance_level_shield_tier2_bronze');
+    assert.equal(leagueLevelShieldArt(4), 'alliance_level_shield_tier3_silver');
+    assert.equal(leagueLevelShieldArt(5), 'alliance_level_shield_tier3_silver');
+    assert.equal(leagueLevelShieldArt(6), 'alliance_level_shield_tier4_gold_crown');
+    assert.equal(leagueLevelShieldArt(99), 'alliance_level_shield_tier4_gold_crown');
+    assert.deepEqual([...A.shields], [
+        'alliance_level_shield_tier1_leaf',
+        'alliance_level_shield_tier2_bronze',
+        'alliance_level_shield_tier3_silver',
+        'alliance_level_shield_tier4_gold_crown',
+    ]);
+    // 9 张增量切片 + 4 档盾徽都真的在磁盘上（含 meta）
+    for (const art of [
+        A.currentRowCard, A.currentTag, A.bonusPill, A.bonusPillCurrent, A.memberIcon,
+        ...A.shields,
+    ]) {
+        const png = assetPath(`image/league/${art}.png`);
+        assert.ok(existsSync(png), `缺图：${png}`);
+        assert.ok(existsSync(`${png}.meta`), `缺 meta：${png}.meta`);
+    }
+    // 九宫格登记（非等比拉伸的切图必须进 sliced 集合；盾徽 / 成员图标保持 SIMPLE 不登记）
+    for (const art of [
+        'alliance_task_progress_panel_bg',
+        'alliance_help_panel_inner',
+        'alliance_shop_item_card_bg',
+        'alliance_level_level_card_current_bg',
+        'alliance_level_tag_current_ribbon',
+        'alliance_level_bonus_pill_bg',
+        'alliance_level_bonus_pill_current_bg',
+        'alliance_shop_scrollbar_track',
+        'alliance_shop_scrollbar_thumb',
+    ]) {
+        assert.ok(A.sliced.has(art), `${art} 应登记为九宫格`);
+    }
+    for (const art of [
+        'alliance_level_shield_tier1_leaf',
+        'alliance_level_shield_tier2_bronze',
+        'alliance_level_shield_tier3_silver',
+        'alliance_level_shield_tier4_gold_crown',
+        'alliance_level_icon_member_group',
+    ]) {
+        assert.ok(!A.sliced.has(art), `${art} 应保持 SIMPLE`);
     }
 });
 
@@ -690,7 +955,7 @@ test('E1 `prefabPath` 大小写与磁盘一致，且继承 PopupBase', () => {
     assert.ok(page.includes("import { LeagueLevelRow } from './LeagueLevelRow'"), '要 import 行组件');
 });
 
-test('E2 ⚠️ 虚拟列表三处时序守点：renderItemFn 只绑一次 / 取数后 defer 一帧 / 完了 refreshList', () => {
+test('E2 ⚠️ 虚拟列表时序守点：renderItemFn 只绑一次 / await 后复核 alive + context / 完了 refreshList + scrollToTop', () => {
     const page = readFileSync(PREVIEW_PAGE_TS, 'utf8');
     // ① `renderItemFn` 在 `onInit` 里赋一次即可：`PopupBase._inited` 保证 onInit 每实例只跑一次，
     //    所以「只绑一次」的布尔门闩已统一删除（2026-10-30）；放 `onOpen` 才会重复叠加。
@@ -710,27 +975,37 @@ test('E2 ⚠️ 虚拟列表三处时序守点：renderItemFn 只绑一次 / 取
     assert.ok(page.includes('this.alive'), 'alive 必须真的被用到');
 });
 
-test('E3 ⚠️ 数据只读配置表：走 RefUtil，且**不建 Repository**', () => {
+test('E3 ⚠️ 数据口径：等级表只读 RefUtil（try/catch 降级空表）；当前联盟走 Repository.load()（可注入 getter）', () => {
     const page = readFileSync(PREVIEW_PAGE_TS, 'utf8');
     assert.ok(page.includes("from '../../framework/ref/RefUtil'"), '要 import RefUtil');
     assert.ok(page.includes('RefUtil.instance.getRefAllAsync(LEAGUE_UNION_LEVEL_TABLE)'), '要按表名取表');
     assert.ok(page.includes('LEAGUE_UNION_LEVEL_TABLE'), '表名必须来自 LeagueTable 常量');
-    // 老端 `LayerLeagueHallLevelPreview` 也只读 `Ref.RefMgrunionLevel`，不发协议
-    assert.ok(!/import .*Repository/.test(page), '等级预览是纯读表 ⇒ 不该引 Repository');
-    // 表读失败要降级成空列表，不许把界面打崩
-    assert.ok(/try\s*\{/.test(page) && /catch\s*\(/.test(page), '读表要有 try/catch 降级');
+    // 2026-12-23 改版：顶部汇总要显示「当前联盟等级 / 成员上限」⇒ 读一次本地联盟快照（不发新协议）
+    assert.ok(page.includes("from './LeagueRepository'"), '要 import 联盟仓库');
+    assert.ok(page.includes('protected get repository(): ILeagueRepository'), 'repository 走可覆写 getter（测试 / 复用方可注入）');
+    assert.ok(page.includes('this.repository.load()'), '当前联盟从 repository.load() 的 snapshot.myUnion 取');
+    assert.ok(page.includes('snapshot.myUnion'), '取 myUnion');
+    // 表 / 联盟读失败都要降级（空列表 / 回退 1 级），不许把界面打崩
+    assert.ok((page.match(/catch\s*\(/g) ?? []).length >= 2, '读表与读当前联盟都要有 try/catch 降级');
 });
 
 test('E4 行组件 `render()` 绝对赋值（虚拟列表会 clone 复用槽位）', () => {
     const row = readFileSync(ROW_TS, 'utf8');
     assert.ok(row.includes("@ccclass('LeagueLevelRow')"), 'ccclass 名 = LeagueLevelRow');
     assert.ok(row.includes('extends Component'), '行是普通组件，不是 PopupBase');
-    for (const prop of ['titleBar', 'titleLabel', 'ctxBar', 'ctxLabel']) {
+    for (const prop of ['normalBg', 'currentBg', 'currentTag', 'shield', 'levelLabel', 'benefitLabel', 'pillNormal', 'pillCurrent', 'bonusLabel']) {
         assert.ok(row.includes(prop), `缺 @property ${prop}`);
     }
-    // 复用槽位时「只在有值时写」会留上一行的残留 ⇒ 两行文案都必须**无条件**赋值
-    assert.ok(row.includes('this.titleLabel.string = view.title'), 'titleLabel 必须绝对赋值');
-    assert.ok(row.includes('this.ctxLabel.string = view.ctx'), 'ctxLabel 必须绝对赋值');
+    // 复用槽位时「只在有值时写」会留上一行的残留 ⇒ 开关态与三处文案都必须**无条件**赋值
+    assert.ok(row.includes('this.normalBg.enabled = !view.current'), 'normalBg 开关态绝对赋值');
+    assert.ok(row.includes('this.currentBg.enabled = view.current'), 'currentBg 开关态绝对赋值');
+    assert.ok(row.includes('this.pillNormal.enabled = !view.current'), 'pillNormal 开关态绝对赋值');
+    assert.ok(row.includes('this.pillCurrent.enabled = view.current'), 'pillCurrent 开关态绝对赋值');
+    assert.ok(row.includes('this.currentTag.active = view.current'), 'currentTag 显隐绝对赋值');
+    assert.ok(row.includes('this.levelLabel.string = view.lvText'), 'levelLabel 必须绝对赋值');
+    assert.ok(row.includes('this.benefitLabel.string = view.benefitText'), 'benefitLabel 必须绝对赋值');
+    assert.ok(row.includes('this.bonusLabel.string = view.bonusText'), 'bonusLabel 必须绝对赋值');
+    assert.ok(row.includes('if (shieldFrame) this.shield.spriteFrame = shieldFrame'), '盾徽帧仅在有值时覆盖（空帧保留模板默认 tier1）');
     assert.ok(/hide\(\)\s*:\s*void/.test(row) || row.includes('hide(): void'), '要能整行藏掉');
     assert.ok(row.includes('this.node.active = false'), 'hide() 要真的把行关掉');
 });

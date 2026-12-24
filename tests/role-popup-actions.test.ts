@@ -213,8 +213,8 @@ test('洗炼弹窗空白关闭按保留原属性提交，提交中重复关闭�
     assert.equal(popup.popupOpenContext.cancelled, true);
 });
 
-test('装备详情的背包操作入口传递当前装备 ID', () => {
-    const { popup } = loadPopup<{ currentBagId: string; onForgeClick(): void }>('RoleEquipInfoPopup', {
+test('装备详情背包装备直接发出分解 / 穿戴意图，不再走二级选择弹窗', () => {
+    const { popup } = loadPopup<{ currentBagId: string; onDecomposeClick(): void; onWearClick(): void }>('RoleEquipInfoPopup', {
         '/RoleEquipGemItem': {},
         '/RoleStatRow': {},
     });
@@ -223,8 +223,86 @@ test('装备详情的背包操作入口传递当前装备 ID', () => {
     EventMgr.instance.on(RoleEvent.Intent, (intent: unknown) => intents.push(intent), owner);
     try {
         popup.currentBagId = 'gear-123';
-        popup.onForgeClick();
-        assert.deepEqual(intents.map(value => ({ ...value as object })), [{ kind: 'equip', id: 'gear-123', manage: true }]);
+        popup.onDecomposeClick();
+        popup.onWearClick();
+        assert.deepEqual(intents.map(value => ({ ...value as object })), [
+            { kind: 'equip', id: 'gear-123', action: 'decompose' },
+            { kind: 'equip', id: 'gear-123', action: 'wear' },
+        ]);
+    } finally {
+        EventMgr.instance.offTarget(owner);
+    }
+});
+
+test('装备详情按来源切换底部按钮：背包装备显示分解 / 穿戴，已穿戴装备与宝石页仍显示锻造', () => {
+    const { popup } = loadPopup<Record<string, any>>('RoleEquipInfoPopup', {
+        '/RoleEquipGemItem': {},
+        '/RoleStatRow': {},
+    });
+    const makeNode = () => ({
+        active: true,
+        pos: [0, 0] as [number, number],
+        setPosition(x: number, y: number) { this.pos = [x, y]; },
+    });
+    const makeLabel = () => ({ string: '', color: null as unknown, enableOutline: false });
+    popup.equipViewRoot = makeNode();
+    popup.gemViewRoot = makeNode();
+    popup.tabEquipActive = makeNode();
+    popup.tabGemActive = makeNode();
+    popup.tabEquipLabel = makeLabel();
+    popup.tabGemLabel = makeLabel();
+    popup.tabEquipOutline = makeLabel();
+    popup.tabGemOutline = makeLabel();
+    popup.btnDestroyGems = { node: makeNode(), interactable: true };
+    popup.btnDestroyGemsTitle = makeLabel();
+    popup.btnForge = { node: makeNode() };
+    popup.btnForgeTitle = makeLabel();
+    popup.btnDecompose = { node: makeNode() };
+    popup.btnDecomposeTitle = makeLabel();
+    popup.btnWear = { node: makeNode() };
+    popup.btnWearTitle = makeLabel();
+
+    popup.currentTab = 'equip';
+    popup.currentBagId = 'gear-123';
+    popup.updateTabDisplay();
+    assert.equal(popup.btnForge.node.active, false, '背包装备不再显示「装备操作」按钮');
+    assert.equal(popup.btnDecompose.node.active, true);
+    assert.equal(popup.btnWear.node.active, true);
+    assert.equal(popup.btnDecomposeTitle.string, '分解');
+    assert.equal(popup.btnWearTitle.string, '穿戴');
+    assert.deepEqual(popup.btnDecompose.node.pos, [-310, -294]);
+    assert.deepEqual(popup.btnWear.node.pos, [10, -294]);
+
+    popup.currentBagId = null;
+    popup.updateTabDisplay();
+    assert.equal(popup.btnForge.node.active, true, '已穿戴装备仍走锻造入口');
+    assert.equal(popup.btnForgeTitle.string, '装备锻造');
+    assert.equal(popup.btnDecompose.node.active, false);
+    assert.equal(popup.btnWear.node.active, false);
+
+    popup.currentTab = 'gem';
+    popup.currentBagId = 'gear-123';
+    popup.updateTabDisplay();
+    assert.equal(popup.btnDestroyGems.node.active, true);
+    assert.equal(popup.btnForge.node.active, true);
+    assert.equal(popup.btnForgeTitle.string, '前往锻造');
+    assert.equal(popup.btnDecompose.node.active, false);
+    assert.equal(popup.btnWear.node.active, false);
+});
+
+test('装备详情未绑背包装备时不发分解 / 穿戴意图', () => {
+    const { popup } = loadPopup<{ currentBagId: string | null; onDecomposeClick(): void; onWearClick(): void }>('RoleEquipInfoPopup', {
+        '/RoleEquipGemItem': {},
+        '/RoleStatRow': {},
+    });
+    const owner = {};
+    const intents: unknown[] = [];
+    EventMgr.instance.on(RoleEvent.Intent, (intent: unknown) => intents.push(intent), owner);
+    try {
+        popup.currentBagId = null;
+        popup.onDecomposeClick();
+        popup.onWearClick();
+        assert.deepEqual(intents, []);
     } finally {
         EventMgr.instance.offTarget(owner);
     }

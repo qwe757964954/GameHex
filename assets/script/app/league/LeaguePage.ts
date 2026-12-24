@@ -3,6 +3,9 @@ import { FW } from '../../framework/FW';
 import { RedDot } from '../common/RedDot';
 import { ChatPage } from '../chat/ChatPage';
 import { ChatChannel } from '../chat/ChatTable';
+import { GMManager } from '../gm/GMManager';
+import { GameNet } from '../net/GameNet';
+import { NetRequestStatus } from '../net/RequestGuard';
 import { LeagueDiscountPage } from './LeagueDiscountPage';
 import { LeagueDonatePage } from './LeagueDonatePage';
 import { LeagueHallPage } from './LeagueHallPage';
@@ -10,28 +13,36 @@ import { LeagueStorePage } from './LeagueStorePage';
 import { LeagueNorthExpeditionPage } from './LeagueNorthExpeditionPage';
 import { LeagueTaskPage } from './LeagueTaskPage';
 import { LEAGUE_MAIN_ART } from './LeagueArt';
-import { loadLeagueBannerFrames } from './LeagueBannerArt';
+import { loadLeagueCreateFlagFrames } from './LeagueBannerArt';
 import { leagueRepository, type ILeagueEntryRedDots, type ILeagueRepository } from './LeagueRepository';
 import {
     LEAGUE_ENTRANCES,
     LEAGUE_ENTRANCE_RED_DOT,
     LEAGUE_ENTRANCE_RED_DOT_SOURCE,
     LEAGUE_INFO_PLACEHOLDER,
+    leagueCreateBannerIndexOf,
     leagueEntranceByNode,
+    resolveLeagueLeaderName,
     type ILeagueEntrance,
+    type ILeagueMemberRow,
     type ILeagueUnionRow,
-    LeagueEntranceRedDotSource, LeagueEntranceKey
+    LeagueEntranceRedDotSource,
+    LeagueEntranceKey,
 } from './LeagueTable';
 import { LEAGUE_TEXTS } from './LeagueTexts';
 import { openLeagueHelp } from './LeagueHelp';
 
 const { ccclass, property } = _decorator;
 
+const DEFAULT_CREATE_FLAG_INDEX = 4;
+const LEAGUE_GM_BUTTON_TOP = 100;
+
 export function leagueEntranceRedDotOn(source: LeagueEntranceRedDotSource, dots: ILeagueEntryRedDots): boolean {
     switch (source) {
         case LeagueEntranceRedDotSource.Discount: return dots.discount;
         case LeagueEntranceRedDotSource.Task: return dots.task;
         case LeagueEntranceRedDotSource.North: return dots.north;
+        case LeagueEntranceRedDotSource.Donate: return dots.donate;
         case LeagueEntranceRedDotSource.None: return false;
         default: return false;
     }
@@ -41,29 +52,32 @@ export function leagueEntranceRedDotOn(source: LeagueEntranceRedDotSource, dots:
 export class LeaguePage extends Component {
     static prefabPath = 'ui/League/League';
 
-    @property({ type: Node, tooltip: 'TopBadge：联盟铭牌容器（徽章 / 联盟名 / 等级 / 成员数）' })
-    banner: Node = null;
+    @property({ type: Node, tooltip: 'AllianceTopLeftHud：联盟左上角铭牌容器' })
+    banner: Node = null!;
 
-    @property({ type: Sprite, tooltip: '旗面（新版大厅已无旗帜组件，可为空）' })
-    bannerColor: Sprite | null = null;
+    @property({ type: Sprite, tooltip: 'AllianceTopLeftHud/FlagPennant：垂挂联盟旗帜（复用创建联盟 8 面旗）' })
+    bannerColor: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: '旗面外框（新版大厅已无旗帜组件，可为空）' })
+    @property({ type: Sprite, tooltip: '旗面外框（HUD v2 无外框，可为空）' })
     bannerFrame: Sprite | null = null;
 
-    @property({ type: Label, tooltip: 'TopBadge/Name：联盟名' })
+    @property({ type: Label, tooltip: 'AllianceTopLeftHud/NameplateBg/LabName：联盟名' })
     nameLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'TopBadge/Level：联盟等级' })
+    @property({ type: Label, tooltip: 'AllianceTopLeftHud/NameplateBg/LevelBadge/LabLv：联盟等级' })
     levelLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'TopBadge/LabUserCount：成员数' })
+    @property({ type: Label, tooltip: 'AllianceTopLeftHud/NameplateBg/MemberStrip/LabUserCount：成员数' })
     memberLabel: Label = null!;
 
-    @property({ type: Node, tooltip: 'TopBadge/BtnHelp：玩法说明' })
+    @property({ type: Node, tooltip: 'AllianceTopLeftHud/BtnHelp：玩法说明卷轴按钮' })
     helpButton: Node = null!;
 
     @property({ type: Node, tooltip: 'ChatBar：联盟聊天入口' })
     chatButton: Node = null!;
+
+    @property({ type: Label, tooltip: 'CampfireCrew/LeaderHero/NameTag/Label：盟主主角名牌' })
+    leaderNameLabel: Label = null!;
 
     @property(Sprite)
     duelSign: Sprite = null!;
@@ -74,7 +88,7 @@ export class LeaguePage extends Component {
     @property(SpriteFrame)
     duelIdleFrame: SpriteFrame = null!;
 
-    private bannerColorIndex = 0;
+    private bannerColorIndex = DEFAULT_CREATE_FLAG_INDEX;
 
     private bannerFrames: (SpriteFrame | null)[] | null = null;
     private bannerRevision = 0;
@@ -90,7 +104,20 @@ export class LeaguePage extends Component {
         void this.refresh();
     }
 
+    onEnable(): void {
+        const gm = GMManager.inst;
+        if (gm) gm.pushEntranceTopOffset(this, LEAGUE_GM_BUTTON_TOP);
+    }
+
+    onDisable(): void {
+        const gm = GMManager.inst;
+        if (gm) gm.popEntranceTopOffset(this);
+    }
+
     onDestroy(): void {
+        const gm = GMManager.inst;
+        if (gm) gm.popEntranceTopOffset(this);
+        GameNet.instance.removeCaller(this);
     }
 
     protected get repository(): ILeagueRepository {
@@ -99,24 +126,40 @@ export class LeaguePage extends Component {
 
     async refresh(): Promise<void> {
         const revision = ++this.revision;
-        const [snapshot, redDots] = await Promise.all([
+        let [snapshot, redDots] = await Promise.all([
             this.repository.load(),
             this.repository.loadLeagueEntryRedDots(),
         ]);
         if (!this.alive || revision !== this.revision) return;
-        this.applyInfoTexts(snapshot.myUnion);
+        if (snapshot.joined && (!snapshot.myUnion || !resolveLeagueLeaderName(snapshot.myUnion, snapshot.members, ''))) {
+            const detailResult = await this.repository.requestDetail(this);
+            if (!this.alive || revision !== this.revision) return;
+            if (detailResult === NetRequestStatus.Ok) {
+                snapshot = await this.repository.load();
+                if (!this.alive || revision !== this.revision) return;
+            }
+        }
+        this.applyInfoTexts(snapshot.myUnion, snapshot.members);
         if (snapshot.myUnion) void this.applyBannerColor(snapshot.myUnion.icon);
         this.applyEntranceRedDots(redDots);
     }
 
-    private applyInfoTexts(union: ILeagueUnionRow | null | undefined): void {
+    private applyInfoTexts(
+        union: ILeagueUnionRow | null | undefined,
+        members?: readonly ILeagueMemberRow[],
+    ): void {
         this.nameLabel.string = union?.name || LEAGUE_INFO_PLACEHOLDER.name;
         this.levelLabel.string = union
             ? `Lv.${union.level}`
             : LEAGUE_INFO_PLACEHOLDER.level;
         this.memberLabel.string = union
-            ? `${LEAGUE_TEXTS.union.memberPrefix}${union.count}/${union.maxCount}`
+            ? `${LEAGUE_TEXTS.hall.hudMemberPrefix}${union.count}/${union.maxCount}`
             : LEAGUE_INFO_PLACEHOLDER.memberCount;
+        this.leaderNameLabel.string = resolveLeagueLeaderName(
+            union,
+            members,
+            LEAGUE_INFO_PLACEHOLDER.leaderName,
+        );
     }
 
     private bindEntrances(): void {
@@ -208,17 +251,16 @@ export class LeaguePage extends Component {
     }
 
     async applyBannerColor(colorIndex: number): Promise<void> {
-        this.bannerColorIndex = colorIndex;
-        if (!this.bannerColor) return;
+        this.bannerColorIndex = leagueCreateBannerIndexOf(colorIndex);
         const revision = ++this.bannerRevision;
 
         if (!this.bannerFrames) {
-            const frames = await loadLeagueBannerFrames();
+            const frames = await loadLeagueCreateFlagFrames();
             if (!this.alive || revision !== this.bannerRevision) return;
             this.bannerFrames = frames;
         }
-        const frame = this.bannerFrames[colorIndex] ?? null;
-        this.bannerColor.spriteFrame = frame;
+        const frame = this.bannerFrames[this.bannerColorIndex] ?? null;
+        if (frame) this.bannerColor.spriteFrame = frame;
     }
 
     private get alive(): boolean {

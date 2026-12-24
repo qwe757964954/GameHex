@@ -5,7 +5,9 @@ import { TICK_SECONDS } from '../../core/time/TimeMs';
 import { _decorator, Button, Label, Node, Sprite, UITransform } from 'cc';
 import { FW } from '../../framework/FW';
 import { CommonTips } from '../common/CommonTips';
+import { PanelHeader } from '../common/PanelHeader';
 import { RedDot } from '../common/RedDot';
+import { RewardItemView } from '../common/RewardItemView';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { LEAGUE_THEME_COLORS } from './LeagueTheme';
@@ -19,7 +21,6 @@ import {
     type LeagueRequestResult,
 } from './LeagueRepository';
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
-import { LeagueRewardSlot } from './LeagueRewardSlot';
 import {
     formatLeagueCountdown,
     LEAGUE_COIN_RES_ID,
@@ -35,35 +36,41 @@ const { ccclass, property } = _decorator;
 
 export const LEAGUE_DISCOUNT_PAGE = { bargain: 0, buy: 1, bought: 2 } as const;
 
-const STRIKE_FALLBACK_W = 100;
+const STRIKE_FALLBACK_W = 104;
 const STRIKE_FALLBACK_H = 3;
 
 @ccclass('LeagueDiscountPage')
 export class LeagueDiscountPage extends PopupBase {
     static prefabPath = 'ui/League/LeagueDiscount';
 
+    @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
+    header: PanelHeader = null!;
+
     @property({ type: VirtualScrollView, tooltip: 'DiscountListView：砍价参与列表（虚拟列表 + Mask）' })
     discountList: VirtualScrollView = null!;
 
-    @property({ type: LeagueRewardSlot, tooltip: 'RewardA：rewards[0]（左格）' })
-    rewardA: LeagueRewardSlot = null;
+    @property({ type: Node, tooltip: 'GoodsCard/RewardA：rewards[0] 公共物品格 RewardItem 实例' })
+    rewardA: Node = null!;
 
-    @property({ type: LeagueRewardSlot, tooltip: 'RewardB：rewards[1]（右格）' })
-    rewardB: LeagueRewardSlot = null;
+    @property({ type: Node, tooltip: 'GoodsCard/RewardB：rewards[1] 公共物品格 RewardItem 实例' })
+    rewardB: Node = null!;
 
-    @property({ type: Sprite, tooltip: 'PriceIcon：金币图标（老端 itemIcon，`roleProperty.coin`）' })
+    @property({ type: Sprite, tooltip: 'GoodsCard/OriginalPriceRow/PriceIcon：原价货币图标' })
     priceIcon: Sprite = null!;
 
-    @property({ type: Label, tooltip: 'LabPrice：原价（上面压着 Strike 删除线）' })
+    @property({ type: Sprite, tooltip: 'GoodsCard/PriceBurst/LayoutRow/PriceNowIcon：现价货币图标' })
+    priceNowIcon: Sprite = null!;
+
+    @property({ type: Label, tooltip: 'GoodsCard/OriginalPriceRow/LabPrice：原价（上面压着 Strike 删除线）' })
     priceLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabPriceNow：现价' })
+    @property({ type: Label, tooltip: 'GoodsCard/PriceBurst/LayoutRow/LabPriceNow：现价' })
     priceNowLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabUserCount：当前累计N人砍价' })
+    @property({ type: Label, tooltip: 'UserCountRow/LabUserCount：当前累计N人砍价' })
     userCountLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabEndTime：剩余时间（每秒刷）' })
+    @property({ type: Label, tooltip: 'EndTimeRow/LabEndTime：剩余时间（每秒刷）' })
     endTimeLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'BtnSale：砍价按钮（仅「砍价」页可见）' })
@@ -75,11 +82,11 @@ export class LeagueDiscountPage extends PopupBase {
     @property({ type: Node, tooltip: 'BtnBuy：购买按钮（「购买」「已购买」页可见）' })
     buyButton: Node = null!;
 
-    @property({ type: Sprite, tooltip: 'BtnBuy 的底图（「已购买」页要染灰 —— FGUI gearLook 的 grayed）' })
+    @property({ type: Sprite, tooltip: 'BtnBuy/Bg：购买按钮底图（「已购买」页染灰）' })
     buyButtonBg: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: 'Strike：原价删除线（FGUI n53，100×3，white 染色）' })
-    strike: Sprite = null;
+    @property({ type: Sprite, tooltip: 'GoodsCard/OriginalPriceRow/Strike：原价斜删除线' })
+    strike: Sprite = null!;
 
     private snapshot: ILeagueDiscountSnapshot | null = null;
 
@@ -93,11 +100,16 @@ export class LeagueDiscountPage extends PopupBase {
 
     private revision = 0;
 
+    static get titleText(): string {
+        return LEAGUE_TEXTS.discount.title;
+    }
+
     protected onInit(): void {
         EventMgr.instance.on(LeagueRewardEvent.Discount.completed, this.onRewardCompleted, this);
+        this.header.bindClose(this.onCloseClick);
         this.discountList.renderItemFn = (node, index) => this.renderRow(node, index);
-        this.bindClick(this.saleButton, () => void this.onSale(), 'BtnSale');
-        this.bindClick(this.buyButton, () => void this.onBuy(), 'BtnBuy');
+        this.bindClick(this.saleButton, this.onSaleClick, 'BtnSale');
+        this.bindClick(this.buyButton, this.onBuyClick, 'BtnBuy');
         this.drawStrikeThrough();
     }
 
@@ -144,9 +156,6 @@ export class LeagueDiscountPage extends PopupBase {
 
     private loadArtFrames(snapshot: ILeagueDiscountSnapshot): Promise<ILeagueRewardArt> {
         const resIds = new Set<number>([LEAGUE_COIN_RES_ID]);
-        for (const reward of [snapshot.view?.rewardA, snapshot.view?.rewardB]) {
-            if (reward) resIds.add(reward.resId);
-        }
         return loadLeagueRewardArt(resIds, snapshot.items, snapshot.resources);
     }
 
@@ -156,11 +165,14 @@ export class LeagueDiscountPage extends PopupBase {
 
         this.userCountLabel.string = snapshot.countText;
 
-        this.presentReward(this.rewardA, view?.rewardA ?? null, art);
-        this.presentReward(this.rewardB, view?.rewardB ?? null, art);
+        this.presentReward(this.rewardA, view?.rewardA ?? null);
+        this.presentReward(this.rewardB, view?.rewardB ?? null);
 
         const frame = art ? art.iconFrameOf(LEAGUE_COIN_RES_ID) : null;
-        if (frame) this.priceIcon.spriteFrame = frame;
+        if (frame) {
+            this.priceIcon.spriteFrame = frame;
+            this.priceNowIcon.spriteFrame = frame;
+        }
 
         this.priceLabel.string = view ? String(view.price) : '';
         this.priceNowLabel.string = view ? String(view.priceNow) : '';
@@ -176,15 +188,15 @@ export class LeagueDiscountPage extends PopupBase {
         this.startCountdown();
     }
 
-    private presentReward(slot: LeagueRewardSlot | null, reward: ILeagueReward | null, art: ILeagueRewardArt | null): void {
+    private presentReward(slot: Node | null, reward: ILeagueReward | null): void {
         if (!slot) return;
         if (!reward) {
-            slot.hide();
+            slot.active = false;
             return;
         }
-        slot.node.active = true;
-        const frames = art ? art.framesOf(reward.resId) : { frame: null, icon: null };
-        slot.render(frames.frame, frames.icon, reward.number, true);
+        slot.active = true;
+        const view = slot.getComponent(RewardItemView);
+        if (view) view.render({ resId: reward.resId, amount: reward.number, amountText: `x${reward.number}` });
     }
 
     private applyPage(view: ILeagueDiscountView | null): void {
@@ -226,6 +238,18 @@ export class LeagueDiscountPage extends PopupBase {
     private updateTime(): void {
         const remain = this.deadlineSec - Math.floor(Date.now() / 1000);
         this.endTimeLabel.string = fillLeagueText(LEAGUE_TEXTS.discount.timeTemplate, formatLeagueCountdown(remain));
+    }
+
+    private readonly onCloseClick = (): void => {
+        this.closeByButton();
+    };
+
+    private onSaleClick(): void {
+        void this.onSale();
+    }
+
+    private onBuyClick(): void {
+        void this.onBuy();
     }
 
     private async onSale(): Promise<void> {

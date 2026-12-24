@@ -211,10 +211,10 @@ test('⚠️ 真实表：奖励图标使用真实物品与货币映射，每张�
     const gifts = buildGifts(readTable('monthCardActPlan'), buildPriceResolver(readTable('payChannel')), meta);
     const premium = gifts.find((gift) => gift.type === MONTH_CARD_TYPE_PREMIUM)!;
 
-    // 购买奖励 1000 金币（roleProperty 10 → 图标_幻灵玉）：有图
+    // 购买奖励 1000 金币（roleProperty 10 → 图标_钻石）：有图
     assert.ok(premium.buyReward);
     assert.equal(premium.buyReward!.resId, 10);
-    assert.equal(premium.buyReward!.iconArt, '图标_幻灵玉');
+    assert.equal(premium.buyReward!.iconArt, '图标_钻石');
     assert.ok(premium.buyReward!.name.length > 0, 'roleProperty 里有名字就该带上');
 
     assert.equal(premium.dayRewards.length, 4);

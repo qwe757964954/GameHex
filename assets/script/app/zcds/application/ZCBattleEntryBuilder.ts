@@ -5,13 +5,19 @@ import { buildSeatHeroLevels, buildSeatProfiles, buildSeatUnitIds } from '../mod
 import { buildZCClientCombatConfig } from './ZCClientCombatConfig';
 import { type IZCGameEntry, type ZCGameEntryParams, ZCGameEntryMode } from './ZCGameEntry';
 import type { IZCGamePreparedResources } from './ZCGamePreparedResources';
-import { findBattleSelfUnit, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
+import { findBattleSelfUnit, ZC_BATTLE_TYPE_ITEM_BATTLE, ZC_BATTLE_TYPE_RANK_MATCH, ZC_BATTLE_UNIT_TYPE } from '../../battle/BattleStartModel';
 import { MainTab } from '../../main/MainTabModel';
 import { ZCDC_LOG_DIAGNOSTICS } from '../ZCDCLogSwitch';
 
-export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'slgReturnHexId' | 'pveContext' | 'battleType'>) {
+export function buildZCBattleReturnParams(entry: Pick<IZCGameEntry, 'slgBattleType' | 'slgReturnHexId' | 'pveContext' | 'battleType' | 'itemBattleType'>) {
     if (entry.battleType === ZC_BATTLE_TYPE_RANK_MATCH) {
         return { initialTab: MainTab.Challenge, reopenRankMatch: true };
+    }
+    if (entry.battleType === ZC_BATTLE_TYPE_ITEM_BATTLE) {
+        return {
+            initialTab: MainTab.Challenge,
+            ...(entry.itemBattleType !== undefined ? { reopenItemBattleType: entry.itemBattleType } : {}),
+        };
     }
     const pve = entry.pveContext;
     return entry.slgBattleType ? {
@@ -177,5 +183,6 @@ export function buildZCBattleEntry(prepared: IZCGamePreparedResources, entry?: Z
         rallyBattle: !!(entry && entry.rallyBattle),
 
         battleType: entry ? (entry.battleType ?? entry.slgBattleType ?? null) : null,
+        ...(entry?.itemBattleType !== undefined ? { itemBattleType: entry.itemBattleType } : {}),
     };
 }

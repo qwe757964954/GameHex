@@ -1,9 +1,13 @@
 /**
- * 关卡空格首通奖励展示（2026-12-18）。
+ * 关卡空格首通奖励展示（2026-12-18）与展示建筑（2026-12-23）。
  *
  * 需求：领地地图上**未通过的关卡空格**（关卡格中无 `buildingId` 的格）展示
  * `levelFirstPassReward.firstPassRewardShow` 的图标 + 按道具品质选色的光圈序列帧；
  * 关卡通过后展示消失并（复用随机格飞行链路）飞向角色 icon。
+ *
+ * 2026-12-23 追加 `firstPassBuildingShow`：同一张关卡空格按格号升序，前 N 格优先展示建筑
+ * （沿用随机格装饰建筑表现；不带奖励光圈；通过后保留，只消失奖励），剩余空格仍按原规则
+ * 从 `firstPassRewardShow` 依次抽取图标。
  *
  * 抽数规则（`tools/config/patches/fill_first_pass_reward_show.py`）：
  * `resId > 10000` 权重 50、`< 10000` 权重 10；档位 ≤100→1、101~250→2、>250→3。
@@ -14,9 +18,11 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+    parseTerritoryStageBuildingShow,
     parseTerritoryStageRewardShow,
     TERRITORY_STAGE_REWARD_LOCKED_ICON_OPACITY,
     TERRITORY_STAGE_REWARD_PURPLE_CHEST_ICON,
+    territoryStageDisplayCells,
     territoryStageRewardAuraArtPath,
     territoryStageRewardCells,
     territoryStageRewardColorOf,
@@ -24,13 +30,18 @@ import {
     territoryStageRewardIconArtPath,
     territoryStageRewardQualityOf,
 } from '../assets/script/app/territory/model/TerritoryStageReward';
-import { readTerritoryFirstPassRewardShows } from '../assets/script/app/territory/model/TerritoryCampaignConfig';
+import {
+    readTerritoryFirstPassBuildingShows,
+    readTerritoryFirstPassRewardShows,
+} from '../assets/script/app/territory/model/TerritoryCampaignConfig';
 import * as hexGridLayout from '../assets/script/core/hex/HexGridLayout';
 import * as territoryStageRewardModel from '../assets/script/app/territory/model/TerritoryStageReward';
+import { loadTerritoryStationPresentation } from './helpers/territory-map-view-sandbox';
 import { loadTsModule } from './helpers/cc-sandbox';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const FIRST_PASS_TABLE = path.join(ROOT, 'assets/remoteRef/levelFirstPassReward.json');
+const BUILD_TABLE = path.join(ROOT, 'assets/remoteRef/build.json');
 const CHAPTER_MAP = path.join(ROOT, 'assets/resources/config/territory-maps/chapter_01.json');
 
 function readDenseRows(file: string): Record<string, unknown>[] {
@@ -80,25 +91,44 @@ test('首通奖励展示：解析 firstPassRewardShow（数组 / JSON 字符串 
     assert.deepEqual(parseTerritoryStageRewardShow([1, '', null, '奖励_铜币_1档']), ['奖励_铜币_1档']);
 });
 
-test('首通奖励展示：发布表配图标（表内 188 个，落地展示 188 格；1-1 清空不展示，10004 补 2 空格落 1 图标）', () => {
+test('展示建筑：解析 firstPassBuildingShow（数组 / JSON 字符串 / 非法值跳过、顺序与重复保留）', () => {
+    assert.deepEqual(parseTerritoryStageBuildingShow([69024, 69025]), [69024, 69025]);
+    assert.deepEqual(parseTerritoryStageBuildingShow('[69024,69025]'), [69024, 69025]);
+    assert.deepEqual(parseTerritoryStageBuildingShow('[69024,69024]'), [69024, 69024]);
+    assert.deepEqual(parseTerritoryStageBuildingShow(['69024', ' 69025 ']), [69024, 69025]);
+    assert.deepEqual(parseTerritoryStageBuildingShow([true, false, 0, -1, 1.5, 'x', null, 69025]), [69025]);
+    assert.deepEqual(parseTerritoryStageBuildingShow('[]'), []);
+    assert.deepEqual(parseTerritoryStageBuildingShow('not json'), []);
+    assert.deepEqual(parseTerritoryStageBuildingShow(69024), []);
+});
+
+test('首通奖励展示：发布表配图标与展示建筑（186 图标 + 10003/20001/20003 四建筑；1-1 清空，10004 补 2 空格落 1 图标）', () => {
     const rows = readDenseRows(FIRST_PASS_TABLE);
     const shows = readTerritoryFirstPassRewardShows(rows);
-    // 地图空格数：10001 仍 2 个空格，但 firstPassRewardShow 为 [] 不展示；10004 补齐 2 个空格。
+    const buildingsByLevel = readTerritoryFirstPassBuildingShows(rows);
+    // 地图空格数：10001 仍 2 个空格，但 firstPassRewardShow 为 [] 不展示；10004 补齐 2 个空格；
+    // 2026-12-23：异步据点 20001（2 空格）/ 20003（3 空格）也入表。
     const expectedSlots: Record<number, number> = {
         10001: 2, 10002: 2, 10003: 2, 10004: 2, 10005: 6,
         10006: 4, 10007: 6, 10008: 6, 10009: 7, 10010: 10,
+        20001: 2, 20003: 3,
     };
-    // 发布表 firstPassRewardShow 的图标数：10001 为 0，10004 有 1 个（2 个空格里按格号升序落第 1 格）。
+    // 发布表 firstPassRewardShow 的图标数：10001 / 10003 为 0，10004 有 1 个（2 个空格里按格号升序落第 1 格）；
+    // 异步据点 20001 / 20003 不做奖励展示（firstPassRewardShow 为空）。
     const expectedShows: Record<number, number> = {
-        10001: 0, 10002: 2, 10003: 2, 10004: 1, 10005: 6,
+        10001: 0, 10002: 2, 10003: 0, 10004: 1, 10005: 6,
         10006: 4, 10007: 6, 10008: 6, 10009: 7, 10010: 10,
+        20001: 0, 20003: 0,
     };
+    // 2026-12-23：10003 的 2 个空格全部让给装饰建筑 69024（添加门）/ 69025（放大门）；
+    // 20001 → 69023（原地割草机）、20003 → 69022（syj）。
+    const expectedBuildings: Record<number, number> = { 10003: 2, 20001: 1, 20003: 1 };
     for (let levelId = 10011; levelId <= 10070; levelId += 1) {
         // 2026-12-18：boss 关卡（每章第 5、10 关）至少占 5 格 ⇒ 1 承载 + 4 空格，展示 4 个图标；其余关卡仍为 2 个空格。
         expectedSlots[levelId] = levelId % 10 === 5 || levelId % 10 === 0 ? 4 : 2;
         expectedShows[levelId] = expectedSlots[levelId];
     }
-    assert.equal(rows.length, 70);
+    assert.equal(rows.length, 72);
     const spaces = new Map<number, number>();
     for (let chapter = 1; chapter <= 7; chapter++) {
         const map = JSON.parse(readFileSync(CHAPTER_MAP.replace('chapter_01', `chapter_0${chapter}`), 'utf8'));
@@ -114,18 +144,45 @@ test('首通奖励展示：发布表配图标（表内 188 个，落地展示 18
         const want = expectedShows[Number(levelId)];
         if (want === 0) {
             assert.equal(icons, undefined, `level ${levelId} 不应有展示图标`);
-            continue;
+        } else {
+            assert.ok(icons, `level ${levelId} 应有 firstPassRewardShow`);
+            assert.equal(icons.length, want, `level ${levelId} 图标数`);
+            for (const icon of icons) {
+                const art = territoryStageRewardIconArtPath(icon);
+                assert.ok(art, `图标 ${icon} 必须有对应美术路径`);
+                assert.ok(existsSync(path.join(ROOT, 'assets/resources', art + '.png')), art);
+            }
         }
-        assert.ok(icons, `level ${levelId} 应有 firstPassRewardShow`);
-        assert.equal(icons.length, want, `level ${levelId} 图标数`);
-        for (const icon of icons) {
-            const art = territoryStageRewardIconArtPath(icon);
-            assert.ok(art, `图标 ${icon} 必须有对应美术路径`);
-            assert.ok(existsSync(path.join(ROOT, 'assets/resources', art + '.png')), art);
+        const buildings = buildingsByLevel.get(Number(levelId));
+        const wantBuildings = expectedBuildings[Number(levelId)] ?? 0;
+        if (wantBuildings === 0) {
+            assert.equal(buildings, undefined, `level ${levelId} 不应有展示建筑`);
+        } else {
+            assert.ok(buildings, `level ${levelId} 应有 firstPassBuildingShow`);
+            assert.equal(buildings.length, wantBuildings, `level ${levelId} 展示建筑数`);
+            assert.ok(buildings.length <= slots, `level ${levelId} 展示建筑数不得超过空格数`);
         }
     }
-    assert.equal(Object.values(expectedSlots).reduce((sum, slots) => sum + slots, 0), 191);
-    assert.equal(Object.values(expectedShows).reduce((sum, count) => sum + count, 0), 188);
+    assert.deepEqual(buildingsByLevel.get(10003), [69024, 69025]);
+    assert.deepEqual(shows.get(10003), undefined);
+    // 异步据点：建筑按格号升序占第一格，其余空格不展示奖励图标。
+    assert.deepEqual(buildingsByLevel.get(20001), [69023]);
+    assert.equal(shows.get(20001), undefined);
+    assert.deepEqual(buildingsByLevel.get(20003), [69022]);
+    assert.equal(shows.get(20003), undefined);
+    // 展示建筑必须在 build 表里有配置，且对应美术资源存在（否则领地上是空图标）。
+    const buildRows = readDenseRows(BUILD_TABLE);
+    for (const id of [69024, 69025, 69023, 69022]) {
+        const row = buildRows.find((entry) => Number(entry.buildId) === id);
+        assert.ok(row, `build 表缺少 ${id}`);
+        const art = String(row.buildresource ?? '');
+        assert.ok(art, `build ${id} 缺少 buildresource`);
+        assert.ok(existsSync(path.join(ROOT, 'assets/resources', art + '.png')), art);
+        assert.ok(String(row.bubbleText ?? '').trim() !== '', `build ${id} 应带点击气泡文案`);
+    }
+    assert.equal(Object.values(expectedSlots).reduce((sum, slots) => sum + slots, 0), 196);
+    assert.equal(Object.values(expectedShows).reduce((sum, count) => sum + count, 0), 186);
+    assert.equal(Object.values(expectedBuildings).reduce((sum, count) => sum + count, 0), 4);
 });
 
 test('第二~七章关卡 10011~10070：非 boss 关 1 承载 + 2 空关卡格，boss 关 1 承载 + 4 空关卡格（共占 ≥5 格）', () => {
@@ -159,28 +216,56 @@ test('第二~七章关卡 10011~10070：非 boss 关 1 承载 + 2 空关卡格�
     }
 });
 
-test('首通奖励展示：按格号升序把图标分配到关卡空格（无 buildingId 的关卡站点）', () => {
+test('首通奖励展示：按格号升序把建筑优先占前 N 格，剩余空格再依次落奖励图标', () => {
     const map = JSON.parse(readFileSync(CHAPTER_MAP, 'utf8')) as {
         sites: Array<{ cellId: number; type: string; configId?: string; buildingId?: string }>;
     };
-    const shows = readTerritoryFirstPassRewardShows(readDenseRows(FIRST_PASS_TABLE));
-    const stageByCell = new Map<number, { levelId: number; firstPassRewardShow?: readonly string[] }>();
+    const rows = readDenseRows(FIRST_PASS_TABLE);
+    const shows = readTerritoryFirstPassRewardShows(rows);
+    const buildingShows = readTerritoryFirstPassBuildingShows(rows);
+    const stageByCell = new Map<number, {
+        levelId: number;
+        firstPassRewardShow?: readonly string[];
+        firstPassBuildingShow?: readonly number[];
+    }>();
     for (const site of map.sites) {
         if (site.type !== 'stage' && site.type !== 'boss' && site.type !== 'asyncPvp') continue;
         const levelId = Number(site.configId);
         if (!Number.isFinite(levelId)) continue;
         const icons = shows.get(levelId);
+        const buildings = buildingShows.get(levelId);
         stageByCell.set(site.cellId, {
             levelId,
             ...(icons ? { firstPassRewardShow: icons } : {}),
+            ...(buildings ? { firstPassBuildingShow: buildings } : {}),
         });
     }
-    const cells = territoryStageRewardCells(map.sites, stageByCell);
-    assert.equal(cells.length, 44);
-    assert.equal(new Set(cells.map((cell) => cell.cellId)).size, 44, '每格最多展示 1 个奖励');
+    const display = territoryStageDisplayCells(map.sites, stageByCell);
+    const cells = display.rewards;
+    assert.equal(cells.length, 42);
+    assert.equal(new Set(cells.map((cell) => cell.cellId)).size, 42, '每格最多展示 1 个奖励');
+    assert.deepEqual(display.buildings, [
+        { cellId: 178, levelId: 20003, buildingId: 69022 },
+        { cellId: 269, levelId: 10003, buildingId: 69024 },
+        { cellId: 291, levelId: 10003, buildingId: 69025 },
+        { cellId: 373, levelId: 20001, buildingId: 69023 },
+    ]);
+    assert.deepEqual(
+        territoryStageRewardCells(map.sites, stageByCell),
+        cells,
+        '兼容包装只取奖励展示位（不含建筑格）',
+    );
+    const buildingCells = new Set(display.buildings.map((cell) => cell.cellId));
+    assert.equal(cells.some((cell) => buildingCells.has(cell.cellId)), false, '建筑格不能再落奖励图标');
+    // 异步据点 20001 / 20003：firstPassRewardShow 为空，不做奖励展示，只剩建筑格。
+    assert.equal(cells.some((cell) => cell.levelId === 20001 || cell.levelId === 20003), false);
+    assert.equal(cells.some((cell) => [392, 197, 217].includes(cell.cellId)), false);
     for (const cell of cells) {
         assert.equal(territoryStageRewardColorOf(cell.icon), territoryStageRewardColorOfQuality(cell.quality));
     }
+    // 10003：两个空格（269 / 291）全被建筑占满，不再有奖励展示位。
+    assert.equal(cells.some((cell) => cell.levelId === 10003), false);
+    assert.equal(cells.some((cell) => cell.cellId === 269 || cell.cellId === 291), false);
     // 1-1（10001）：firstPassRewardShow 为空，空格的奖励展示位不生成。
     const firstIds = map.sites
         .filter((site) => site.type === 'stage' && Number(site.configId) === 10001 && !(site.buildingId ?? '').trim())
@@ -204,6 +289,115 @@ test('首通奖励展示：按格号升序把图标分配到关卡空格（无 b
         secondIds.map((cellId) => cells.find((cell) => cell.cellId === cellId)?.icon),
         show,
     );
+});
+
+test('展示建筑占位规则：按格号升序前 N 格给建筑，剩余格从 show[0] 依序拿奖励，超额忽略', () => {
+    const sites = [
+        { cellId: 40, type: 'stage' },
+        { cellId: 30, type: 'stage' },
+        { cellId: 10, type: 'stage' },
+        { cellId: 20, type: 'stage' },
+        { cellId: 25, type: 'stage', buildingId: '69004' },
+        { cellId: 26, type: 'fixedResource' },
+    ];
+    const stageByCell = new Map<number, {
+        levelId: number;
+        firstPassRewardShow?: readonly string[];
+        firstPassBuildingShow?: readonly number[];
+    }>([
+        [10, { levelId: 1, firstPassBuildingShow: [69002, 69001], firstPassRewardShow: ['奖励_铜币_1档', '奖励_钻石_2档', '奖励_体力_1档'] }],
+        [20, { levelId: 1, firstPassBuildingShow: [69002, 69001], firstPassRewardShow: ['奖励_铜币_1档', '奖励_钻石_2档', '奖励_体力_1档'] }],
+        [30, { levelId: 1, firstPassBuildingShow: [69002, 69001], firstPassRewardShow: ['奖励_铜币_1档', '奖励_钻石_2档', '奖励_体力_1档'] }],
+        [40, { levelId: 2, firstPassBuildingShow: [69005, 69006], firstPassRewardShow: ['奖励_铜币_2档'] }],
+    ]);
+    const display = territoryStageDisplayCells(sites, stageByCell);
+    assert.deepEqual(display.buildings, [
+        { cellId: 10, levelId: 1, buildingId: 69002 },
+        { cellId: 20, levelId: 1, buildingId: 69001 },
+        { cellId: 40, levelId: 2, buildingId: 69005 },
+    ]);
+    assert.deepEqual(
+        display.rewards.map((cell) => ({ cellId: cell.cellId, levelId: cell.levelId, icon: cell.icon })),
+        [{ cellId: 30, levelId: 1, icon: '奖励_铜币_1档' }],
+        '建筑优先占前 N 格；剩余格从 show[0] 重新依序取图标；建筑/图标超额部分忽略',
+    );
+    assert.equal(display.rewards[0].quality, 3);
+});
+
+test('展示建筑渲染：沿用装饰建筑几何 / 动画 / 气泡，不带奖励位，通过后保留且点击不选关', () => {
+    const presentation = loadTerritoryStationPresentation();
+    const renderOf = presentation.stageBuildingStationRenderOf as (
+        site: unknown, buildingId: number, input: unknown, interactive?: boolean,
+    ) => Record<string, unknown>;
+    assert.equal(typeof renderOf, 'function', 'TerritoryStationPresentation 需导出 stageBuildingStationRenderOf');
+    const frame = { name: 'build' };
+    const beforeFrame = { name: 'before' };
+    const treeFrame = { name: 'tree' };
+    const seriesFrame = { name: 'series' };
+    const mowerFrame = { name: 'mower' };
+    const smokeFrames = [{ name: 'smoke' }];
+    const seriesPrefab = { name: 'seriesPrefab' };
+    const levelBubble = { name: 'levelBubble' };
+    const decorationBubble = { name: 'decorationBubble' };
+    const site = { cellId: 269, type: 'stage', configId: '10003', buildingId: '' };
+    const art = {
+        buildFrames: new Map<number, unknown>([
+            [69024, frame], [69004, frame], [69010, treeFrame], [69006, seriesFrame], [69023, mowerFrame],
+        ]),
+        buildBeforeFrames: new Map<number, unknown>([[69004, beforeFrame]]),
+        buildBubbles: new Map<number, unknown>([[69024, '战斗中穿过我的角色，会复制多1个']]),
+        buildScales: new Map<number, number>([[69024, 1.25]]),
+        seriesBuildings: new Map<number, unknown>([[69006, seriesPrefab]]),
+        mowerSmokeFrames: smokeFrames,
+        levelBubbleFrame: levelBubble,
+        decorationBubbleFrame: decorationBubble,
+    };
+    const inputOf = (cellState: { areaPassed: boolean; pending: boolean }) => ({
+        art,
+        stationStates: new Map([[269, cellState]]),
+    });
+    const active = inputOf({ areaPassed: false, pending: false });
+    const passed = inputOf({ areaPassed: true, pending: false });
+
+    const gate = renderOf(site, 69024, active);
+    assert.equal(gate.site, null, 'site=null ⇒ 点击只喂装饰动画 / 气泡，不派发选关意图');
+    assert.equal(gate.icon, frame);
+    assert.equal(gate.iconScale, 1.25, '沿用 buildSize 倍率');
+    assert.equal(gate.iconLift, 15, '69024 纵向微调 15');
+    assert.equal(gate.bottomAnchor, false);
+    assert.equal(gate.bubbleText, '战斗中穿过我的角色，会复制多1个');
+    assert.equal(gate.levelBubbleFrame, levelBubble);
+    assert.equal(gate.decorationBubbleFrame, decorationBubble);
+    assert.equal(gate.interactive, true);
+    assert.equal('aura' in gate, false, '展示建筑不带奖励光圈（无奖励/Aura 字段）');
+    assert.equal('quality' in gate, false);
+
+    // 通过后：装饰保留；69004 通过前用 before 变体，通过后回正式图。
+    assert.equal(renderOf(site, 69024, passed).icon, frame, '通过后装饰建筑保留');
+    assert.equal(renderOf(site, 69004, active).icon, beforeFrame);
+    assert.equal(renderOf(site, 69004, passed).icon, frame);
+
+    // 散落树 / 序列帧 / 割草机沿用既有动画口径。
+    const tree = renderOf(site, 69010, active);
+    assert.equal(tree.icon, treeFrame);
+    assert.ok(Array.isArray(tree.scatter) && tree.scatter.length > 0, '69010 走散落树');
+    const series = renderOf(site, 69006, active);
+    assert.equal(series.seriesPrefab, seriesPrefab);
+    assert.equal(series.seriesTapLoops, 2, '木马 69006 点一次 2 轮');
+    const mower = renderOf(site, 69023, active);
+    assert.equal(mower.mowerIdle, true);
+    assert.equal(mower.mowerSmokeFrames, smokeFrames);
+    assert.equal(mower.mowerIdle === true && 'seriesTapLoops' in mower, true);
+
+    // 无气泡照旧不给气泡帧；无帧不挂序列帧 / 气泡。
+    const noBubble = renderOf(site, 69010, active);
+    assert.equal(noBubble.bubbleText, '');
+    assert.equal(noBubble.levelBubbleFrame, null);
+    assert.equal(noBubble.decorationBubbleFrame, null);
+    assert.equal(renderOf(site, 69999, active).icon, null);
+    assert.equal(renderOf(site, 69006, active, false).interactive, false, '外部 interactive=false 透传');
+    assert.equal(renderOf(site, 69024, inputOf({ areaPassed: false, pending: true })).interactive, false,
+        'pending 时不可交互');
 });
 
 // ── 2026-12-18：未解锁关卡的首通奖励图标 50% 不透明度，光圈特效不变，激活后 100% ──

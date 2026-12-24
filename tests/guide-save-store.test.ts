@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isGuideEventStep, parseGuideSteps } from '../assets/script/app/guide/model/GuideStepConfig';
+import { isGuideEventStep, parseGuideSteps, resolveGuideMainChain } from '../assets/script/app/guide/model/GuideStepConfig';
 import { GuideProgress } from '../assets/script/app/guide/model/GuideProgress';
 import {
     createMemoryGuideStorage,
@@ -261,8 +261,24 @@ test('远端游标：按「最后已完成步」展开成完成前缀与下一�
     const middle = remoteCursorToData({ funcId: 1, step1: 5, step2: 3 }, STEPS);
     assert.ok(middle);
     assert.equal(middle.currentStepId, '6-1');
-    // 前缀长度 = 6-1 在表里的下标（表插过步，写死数字每次都要跟着改）。
-    assert.equal(middle.completedSteps.length, STEPS.findIndex((step) => step.stepId === '6-1'));
+    assert.equal(middle.completedSteps.length, resolveGuideMainChain(STEPS).findIndex((step) => step.stepId === '6-1'));
+});
+
+test('远端游标：按 nextStep 拓扑主链展开，不受物理行序与旁支插位影响，且拒绝旁支游标', () => {
+    const shuffled = [...STEPS].reverse();
+    const middle = remoteCursorToData({ funcId: 1, step1: 5, step2: 3 }, shuffled);
+    const mainChain = resolveGuideMainChain(STEPS);
+    const expectedPrefix = mainChain.slice(0, mainChain.findIndex((step) => step.stepId === '6-1')).map((step) => step.stepId);
+    assert.ok(middle);
+    assert.equal(middle.currentStepId, '6-1');
+    assert.deepEqual(middle.completedSteps, expectedPrefix);
+
+    const last = remoteCursorToData({ funcId: 1, step1: 8, step2: 2 }, shuffled);
+    assert.ok(last);
+    assert.equal(last.currentStepId, '');
+    assert.deepEqual(last.completedSteps, mainChain.map((step) => step.stepId));
+
+    assert.equal(remoteCursorToData({ funcId: 1, step1: 8, step2: 1 }, STEPS), null, '旁支游标不能误算为主链前缀');
 });
 
 test('远端游标：最后一步展开为已结束', () => {
@@ -311,7 +327,7 @@ test('远端校正：本地为空时用远端前缀恢复', () => {
     const saved = store.load();
     assert.ok(saved);
     assert.equal(saved.currentStepId, '6-1');
-    assert.equal(saved.completedSteps.length, STEPS.findIndex((step) => step.stepId === '6-1'));
+    assert.equal(saved.completedSteps.length, resolveGuideMainChain(STEPS).findIndex((step) => step.stepId === '6-1'));
     assert.equal(saved.startedAt, 500);
 });
 
@@ -468,4 +484,35 @@ test('在播旁支跨页落盘：pendingEventStepId 重读仍在旁支；远端�
     second.save(reloaded.toSave(), 3000);
     assert.equal(second.load()!.pendingEventStepId, '', '播完写空串清掉在播标记');
     assert.equal(second.load()!.playedEventSteps.includes('11-1'), true, '播过的旁支仍进 playedEventSteps');
+});
+
+test('GuideStorageAdapter：角色行缺 roleId 或 serverId 时退回安全内存态，不抛出未捕获异常', async () => {
+    const { loadTsModule } = await import('./helpers/cc-sandbox');
+    const storage = createMemoryGuideStorage();
+    let roleRow: Record<string, unknown> | null = { id: 1001, selectServerId: '' };
+    const mod = loadTsModule<{
+        readGuideSaveOwner(): { roleId: string; serverId: string } | null;
+        createGuidePersistence(owner?: { roleId: string; serverId: string } | null): {
+            store: GuideSaveStore;
+            ownerKey: string;
+        };
+    }>('assets/script/app/guide/application/GuideStorageAdapter.ts', {
+        modules: {
+            cc: { sys: { localStorage: storage } },
+            '/MainRoleRow': { readRoleRow: () => roleRow },
+            '/RequestGuard': { toIdString: (value: unknown) => (value == null ? '' : String(value)) },
+            '/GuideSaveStore': { GuideSaveStore },
+            '/GuideSyncOutbox': { GuideSyncOutbox: (await import('../assets/script/app/guide/model/GuideSyncOutbox')).GuideSyncOutbox },
+        },
+    });
+    assert.deepEqual(mod.unresolved, []);
+    assert.equal(mod.exports.readGuideSaveOwner(), null, '缺少区服身份时应返回 null');
+    const partial = mod.exports.createGuidePersistence({ roleId: '1001', serverId: '  ' });
+    assert.equal(partial.ownerKey, '');
+    assert.equal(partial.store.storageKey, `${GUIDE_SAVE_KEY_PREFIX}.preview`);
+
+    roleRow = { id: 1001, selectServerId: 2 };
+    assert.deepEqual({ ...mod.exports.readGuideSaveOwner() }, { roleId: '1001', serverId: '2' });
+    const full = mod.exports.createGuidePersistence();
+    assert.equal(full.ownerKey, '2:1001');
 });

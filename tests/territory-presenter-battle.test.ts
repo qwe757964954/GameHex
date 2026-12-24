@@ -955,7 +955,9 @@ test('battle return advances a newly completed chapter but manual review stays i
     gateway.gateway.fetchChapterCells = async (chapterId) => ({ ok: true, state: {
         levelChapter: chapterId, rewardState: 0, unlockCells: [1], passCells: chapterId === 1 ? [1] : [],
     } });
-    const h = createHarness({ loader, gateway, chapters: [1, 2] });
+    const h = createHarness({ loader, gateway, chapters: [1, 2], store: createFakeStore({ battle: {
+        chapterId: 1, cellId: 1, levelId: stage.levelId, status: 'victory', startedAt: Date.now(),
+    } }) });
     h.presenter.start();
     await flush();
     assert.equal(h.presenter.state.chapterId, 2, 'fresh return snapshot should advance automatically');
@@ -1409,4 +1411,37 @@ test('★点关卡/首领弹「关卡界面」：占据奖励取硬币、掉落�
     await flush();
     assert.equal(h.presenter.state.detail.levelInfo, null);
     assert.equal(h.presenter.state.detail.levelTip, null);
+});
+
+
+test('领地挂起后读取对局胜负且复用同一章节布局与美术，重复返回不再加载章节', async () => {
+    let passed = false;
+    const gateway = createFakeGateway();
+    gateway.gateway.fetchChapterCells = async () => ({ ok: true, state: {
+        levelChapter: 1, rewardState: 0, unlockCells: [0, 1], passCells: passed ? [0, 1] : [0],
+    } });
+    const store = createFakeStore();
+    const h = createHarness({ gateway, store });
+    h.presenter.start();
+    await flush();
+    const layout = h.presenter.state.layout;
+    const art = h.presenter.state.art;
+    for (let index = 0; index < 20; index += 1) {
+        assert.equal(h.presenter.suspendForBattle(), true);
+        const before = store.store.load(1, { silver: 10000, stamina: 100 });
+        const battle = { chapterId: 1, cellId: 1, levelId: stage.levelId,
+            startedAt: Date.now(), status: index === 0 ? 'victory' as const : 'defeat' as const };
+        store.store.saveProgress(1, before.progress, { ...before, battle });
+        passed = true;
+        h.presenter.resumeAfterBattle();
+        await flush();
+        assert.equal(h.presenter.state.layout, layout);
+        assert.equal(h.presenter.state.art, art);
+        assert.equal(h.presenter.state.detail.open, false);
+        assert.equal(h.presenter.state.progress?.isAreaPassed(1), true);
+        assert.equal(store.store.load(1, before.wallet).battle, undefined);
+    }
+    assert.deepEqual(h.loaderCalls, [1]);
+    assert.equal(h.storeCalls.clearBattle, 20);
+    h.presenter.dispose();
 });

@@ -1337,6 +1337,21 @@ type IRefitem_itemBox=any[]
 interface refGen{item:IRefitem}
 
 
+interface IRefitemBattleConfig extends IRefBase
+{
+battleId:number
+dungeonType:number
+dungeonOrder:number
+dungeonConId?:any
+}
+type IRefitemBattleConfig_battleId=number
+type IRefitemBattleConfig_dungeonType=number
+type IRefitemBattleConfig_dungeonOrder=number
+type IRefitemBattleConfig_dungeonConId=any
+
+interface refGen{itemBattleConfig:IRefitemBattleConfig}
+
+
 interface IRefitemBox extends IRefBase
 {
 boxResId:number
@@ -1388,7 +1403,8 @@ interface IRefleadLevel extends IRefBase
 {
 id:number
 level:number
-costGoldCnt:number
+costCoinsId:number
+costCoinCnt:number
 costItemID:number
 costItemNum:number
 attrList:any[]
@@ -1399,7 +1415,8 @@ Scale?:number
 }
 type IRefleadLevel_id=number
 type IRefleadLevel_level=number
-type IRefleadLevel_costGoldCnt=number
+type IRefleadLevel_costCoinsId=number
+type IRefleadLevel_costCoinCnt=number
 type IRefleadLevel_costItemID=number
 type IRefleadLevel_costItemNum=number
 type IRefleadLevel_attrList=any[]
@@ -1490,10 +1507,12 @@ interface IReflevelFirstPassReward extends IRefBase
 levelId:number
 firstPassReward:any[]
 firstPassRewardShow:any[]
+firstPassBuildingShow:any[]
 }
 type IReflevelFirstPassReward_levelId=number
 type IReflevelFirstPassReward_firstPassReward=any[]
 type IReflevelFirstPassReward_firstPassRewardShow=any[]
+type IReflevelFirstPassReward_firstPassBuildingShow=any[]
 
 interface refGen{levelFirstPassReward:IReflevelFirstPassReward}
 
@@ -2787,6 +2806,104 @@ type IRefqingShen_limit=number
 interface refGen{qingShen:IRefqingShen}
 
 
+interface IRefrallyBattleConfig extends IRefBase
+{
+cfgId:number
+teamSize:number
+rallyScope:number
+rallyCountdownSeconds:number
+allowImmediateBattle:number
+rallyDamageBonusPct:number
+manualJoinEnabled:number
+manualJoinFilterEnabled:number
+manualJoinListLimit:number
+autoJoinEnabled:number
+allowAutoJoinWhileInRallyTeam:number
+maxJoinQueues:number
+allowSameLineupMultiQueue:number
+autoJoinTypes:any[]
+autoJoinMaxCount:number
+autoJoinDurationHours:number
+autoJoinStaminaCap:number
+autoJoinRefundUnused:number
+staminaRefundBeforeStart:number
+autoJoinForbidFirstKill:number
+autoJoinForbidUnlock:number
+mercenaryAllowed:number
+leaderReward:any[]
+leaderRewardMinMembers:number
+matchTimeoutSeconds:number
+inviteTimeoutSeconds:number
+recruitCooldownSeconds:number
+recruitKeepSeconds:number
+autoJoinDevelopInterval:number
+soloFallback:number
+rewardMailId:number
+}
+type IRefrallyBattleConfig_cfgId=number
+type IRefrallyBattleConfig_teamSize=number
+type IRefrallyBattleConfig_rallyScope=number
+type IRefrallyBattleConfig_rallyCountdownSeconds=number
+type IRefrallyBattleConfig_allowImmediateBattle=number
+type IRefrallyBattleConfig_rallyDamageBonusPct=number
+type IRefrallyBattleConfig_manualJoinEnabled=number
+type IRefrallyBattleConfig_manualJoinFilterEnabled=number
+type IRefrallyBattleConfig_manualJoinListLimit=number
+type IRefrallyBattleConfig_autoJoinEnabled=number
+type IRefrallyBattleConfig_allowAutoJoinWhileInRallyTeam=number
+type IRefrallyBattleConfig_maxJoinQueues=number
+type IRefrallyBattleConfig_allowSameLineupMultiQueue=number
+type IRefrallyBattleConfig_autoJoinTypes=any[]
+type IRefrallyBattleConfig_autoJoinMaxCount=number
+type IRefrallyBattleConfig_autoJoinDurationHours=number
+type IRefrallyBattleConfig_autoJoinStaminaCap=number
+type IRefrallyBattleConfig_autoJoinRefundUnused=number
+type IRefrallyBattleConfig_staminaRefundBeforeStart=number
+type IRefrallyBattleConfig_autoJoinForbidFirstKill=number
+type IRefrallyBattleConfig_autoJoinForbidUnlock=number
+type IRefrallyBattleConfig_mercenaryAllowed=number
+type IRefrallyBattleConfig_leaderReward=any[]
+type IRefrallyBattleConfig_leaderRewardMinMembers=number
+type IRefrallyBattleConfig_matchTimeoutSeconds=number
+type IRefrallyBattleConfig_inviteTimeoutSeconds=number
+type IRefrallyBattleConfig_recruitCooldownSeconds=number
+type IRefrallyBattleConfig_recruitKeepSeconds=number
+type IRefrallyBattleConfig_autoJoinDevelopInterval=number
+type IRefrallyBattleConfig_soloFallback=number
+type IRefrallyBattleConfig_rewardMailId=number
+
+interface refGen{rallyBattleConfig:IRefrallyBattleConfig}
+
+
+interface IRefrallyBattleTarget extends IRefBase
+{
+targetId:number
+targetType:number
+openRally:number
+teamSize:number
+rallyCountdownSeconds:number
+allowAutoJoin:number
+allowManualJoin:number
+staminaCostOverride:number
+leaderReward:any[]
+extraReward:any[]
+mailId:number
+}
+type IRefrallyBattleTarget_targetId=number
+type IRefrallyBattleTarget_targetType=number
+type IRefrallyBattleTarget_openRally=number
+type IRefrallyBattleTarget_teamSize=number
+type IRefrallyBattleTarget_rallyCountdownSeconds=number
+type IRefrallyBattleTarget_allowAutoJoin=number
+type IRefrallyBattleTarget_allowManualJoin=number
+type IRefrallyBattleTarget_staminaCostOverride=number
+type IRefrallyBattleTarget_leaderReward=any[]
+type IRefrallyBattleTarget_extraReward=any[]
+type IRefrallyBattleTarget_mailId=number
+
+interface refGen{rallyBattleTarget:IRefrallyBattleTarget}
+
+
 interface IRefrankDailyReward extends IRefBase
 {
 id:number
@@ -2827,8 +2944,6 @@ seasonDays:number
 maxPoint:number
 minRankPoints:number
 rankShowCount:number
-dailyMailId:number
-seasonMailId:number
 dailyFreeChallenge:number
 challengeCostItem:number
 npcCacheSeconds:number
@@ -2850,8 +2965,6 @@ type IRefrankGlobal_seasonDays=number
 type IRefrankGlobal_maxPoint=number
 type IRefrankGlobal_minRankPoints=number
 type IRefrankGlobal_rankShowCount=number
-type IRefrankGlobal_dailyMailId=number
-type IRefrankGlobal_seasonMailId=number
 type IRefrankGlobal_dailyFreeChallenge=number
 type IRefrankGlobal_challengeCostItem=number
 type IRefrankGlobal_npcCacheSeconds=number
@@ -3454,6 +3567,29 @@ type IRefwall_istupo=number
 interface refGen{wall:IRefwall}
 
 
+interface IRefwallSkillBook extends IRefBase
+{
+id:number
+skillId:number
+level:number
+levelModify:any[]
+modifyDesc:string
+display:number
+tlShowAttr:any[]
+skillCd?:string
+}
+type IRefwallSkillBook_id=number
+type IRefwallSkillBook_skillId=number
+type IRefwallSkillBook_level=number
+type IRefwallSkillBook_levelModify=any[]
+type IRefwallSkillBook_modifyDesc=string
+type IRefwallSkillBook_display=number
+type IRefwallSkillBook_tlShowAttr=any[]
+type IRefwallSkillBook_skillCd=string
+
+interface refGen{wallSkillBook:IRefwallSkillBook}
+
+
 interface IRefwallType extends IRefBase
 {
 type:number
@@ -3511,7 +3647,7 @@ type IRefzcGuideParams_key=string
 type IRefzcGuideParams_value=string
 
 interface refGen{zcGuideParams:IRefzcGuideParams}
-type TRefName="activity.json"|"activityTab.json"|"ad.json"|"armySkillLevelUp.json"|"artifact.json"|"artifactLevel.json"|"audioConfig.json"|"baseBuilding.json"|"baseBuildingLevel.json"|"battleTokenConfig.json"|"battleTokenPlan.json"|"battleTokenReward.json"|"bfUnionRankAward.json"|"bigMapCamp.json"|"bigMapMonster.json"|"bigmapQueue.json"|"bigmapWorld.json"|"build.json"|"buildSkin.json"|"cardLevelUp.json"|"cardUiArtCamp.json"|"cardUiArtClass.json"|"cardUiArtRarity.json"|"cardUiArtType.json"|"celebrationConfig.json"|"celebrationRank.json"|"celebrationShop.json"|"celebrationTarget.json"|"chapterName.json"|"dayChallengeActTask.json"|"dayChallengeActTaskProgress.json"|"defenceModWave.json"|"equip.json"|"equipLevel.json"|"equipLib.json"|"equipRank.json"|"equipType.json"|"firstRechargeNew.json"|"fundPlan.json"|"fundReward.json"|"gameConfig.json"|"gem.json"|"gemAttribute.json"|"gemBox.json"|"gemQuality.json"|"generalStar.json"|"giftShop.json"|"goldShop.json"|"grade.json"|"guankaChapter.json"|"guankaGift.json"|"guankaReward.json"|"guideDialog.json"|"guideStep.json"|"head.json"|"icon.json"|"idConfig.json"|"interactReward.json"|"item.json"|"itemBox.json"|"itemBoxPro.json"|"itemType.json"|"leadLevel.json"|"leadSkin.json"|"leadSkinCollect.json"|"leadSkinStar.json"|"level.json"|"levelFirstPassReward.json"|"levelInfo.json"|"levelMapGrideReward.json"|"lottery.json"|"matchTips.json"|"mineLevelUp.json"|"mL.json"|"monster.json"|"monsterBox.json"|"monsterBoxRescue.json"|"monsterCard.json"|"monthCardActPlan.json"|"neutralEnhanceGate.json"|"neutralResourceGroup.json"|"newTreasureBoxConfig.json"|"newTreasureBoxQueueConfig.json"|"npcTeam.json"|"open.json"|"payChannel.json"|"plotCard.json"|"pvpArtifact.json"|"pvpAttrMap.json"|"pvpBond.json"|"pvpCard.json"|"pvpCounter.json"|"pvpGlobal.json"|"pvpModifierOverride.json"|"pvpPity.json"|"pvpQualityBonus.json"|"pvpSkill.json"|"pvpSkillBinding.json"|"pvpSkillPlan.json"|"pvpStatus.json"|"pvpTile.json"|"pvpTileGen.json"|"pvpTileGenParams.json"|"pvpTreasure.json"|"pvpTreasureLevel.json"|"pvpTreasureStar.json"|"pvpUnitGrowth.json"|"pvpWall.json"|"pvpWallSkillLevel.json"|"pvpWallType.json"|"qingShen.json"|"rankDailyReward.json"|"rankGlobal.json"|"rankGrade.json"|"rankSeasonReward.json"|"rechargeDaily.json"|"rechargeGiftActPlan.json"|"refToCodeEnum.json"|"resourceShop.json"|"roleProperty.json"|"sevenDayPoint.json"|"sevenDayShop.json"|"sevenDayTask.json"|"share.json"|"skillAttrModifier.json"|"skillType.json"|"taskMain.json"|"taskType.json"|"taskUnion.json"|"taskUnionProgress.json"|"territoryPreview.json"|"towerDefence.json"|"towerGrade.json"|"towerLevel.json"|"unionDiscount.json"|"unionLevel.json"|"unionOfficial.json"|"unionShop.json"|"viewtype.json"|"wall.json"|"wallType.json"|"zcGuide.json"|"zcGuideParams.json"
+type TRefName="activity.json"|"activityTab.json"|"ad.json"|"armySkillLevelUp.json"|"artifact.json"|"artifactLevel.json"|"audioConfig.json"|"baseBuilding.json"|"baseBuildingLevel.json"|"battleTokenConfig.json"|"battleTokenPlan.json"|"battleTokenReward.json"|"bfUnionRankAward.json"|"bigMapCamp.json"|"bigMapMonster.json"|"bigmapQueue.json"|"bigmapWorld.json"|"build.json"|"buildSkin.json"|"cardLevelUp.json"|"cardUiArtCamp.json"|"cardUiArtClass.json"|"cardUiArtRarity.json"|"cardUiArtType.json"|"celebrationConfig.json"|"celebrationRank.json"|"celebrationShop.json"|"celebrationTarget.json"|"chapterName.json"|"dayChallengeActTask.json"|"dayChallengeActTaskProgress.json"|"defenceModWave.json"|"equip.json"|"equipLevel.json"|"equipLib.json"|"equipRank.json"|"equipType.json"|"firstRechargeNew.json"|"fundPlan.json"|"fundReward.json"|"gameConfig.json"|"gem.json"|"gemAttribute.json"|"gemBox.json"|"gemQuality.json"|"generalStar.json"|"giftShop.json"|"goldShop.json"|"grade.json"|"guankaChapter.json"|"guankaGift.json"|"guankaReward.json"|"guideDialog.json"|"guideStep.json"|"head.json"|"icon.json"|"idConfig.json"|"interactReward.json"|"item.json"|"itemBattleConfig.json"|"itemBox.json"|"itemBoxPro.json"|"itemType.json"|"leadLevel.json"|"leadSkin.json"|"leadSkinCollect.json"|"leadSkinStar.json"|"level.json"|"levelFirstPassReward.json"|"levelInfo.json"|"levelMapGrideReward.json"|"lottery.json"|"matchTips.json"|"mineLevelUp.json"|"mL.json"|"monster.json"|"monsterBox.json"|"monsterBoxRescue.json"|"monsterCard.json"|"monthCardActPlan.json"|"neutralEnhanceGate.json"|"neutralResourceGroup.json"|"newTreasureBoxConfig.json"|"newTreasureBoxQueueConfig.json"|"npcTeam.json"|"open.json"|"payChannel.json"|"plotCard.json"|"pvpArtifact.json"|"pvpAttrMap.json"|"pvpBond.json"|"pvpCard.json"|"pvpCounter.json"|"pvpGlobal.json"|"pvpModifierOverride.json"|"pvpPity.json"|"pvpQualityBonus.json"|"pvpSkill.json"|"pvpSkillBinding.json"|"pvpSkillPlan.json"|"pvpStatus.json"|"pvpTile.json"|"pvpTileGen.json"|"pvpTileGenParams.json"|"pvpTreasure.json"|"pvpTreasureLevel.json"|"pvpTreasureStar.json"|"pvpUnitGrowth.json"|"pvpWall.json"|"pvpWallSkillLevel.json"|"pvpWallType.json"|"qingShen.json"|"rallyBattleConfig.json"|"rallyBattleTarget.json"|"rankDailyReward.json"|"rankGlobal.json"|"rankGrade.json"|"rankSeasonReward.json"|"rechargeDaily.json"|"rechargeGiftActPlan.json"|"refToCodeEnum.json"|"resourceShop.json"|"roleProperty.json"|"sevenDayPoint.json"|"sevenDayShop.json"|"sevenDayTask.json"|"share.json"|"skillAttrModifier.json"|"skillType.json"|"taskMain.json"|"taskType.json"|"taskUnion.json"|"taskUnionProgress.json"|"territoryPreview.json"|"towerDefence.json"|"towerGrade.json"|"towerLevel.json"|"unionDiscount.json"|"unionLevel.json"|"unionOfficial.json"|"unionShop.json"|"viewtype.json"|"wall.json"|"wallSkillBook.json"|"wallType.json"|"zcGuide.json"|"zcGuideParams.json"
 
-type TRefName2="activity"|"activityTab"|"ad"|"armySkillLevelUp"|"artifact"|"artifactLevel"|"audioConfig"|"baseBuilding"|"baseBuildingLevel"|"battleTokenConfig"|"battleTokenPlan"|"battleTokenReward"|"bfUnionRankAward"|"bigMapCamp"|"bigMapMonster"|"bigmapQueue"|"bigmapWorld"|"build"|"buildSkin"|"cardLevelUp"|"cardUiArtCamp"|"cardUiArtClass"|"cardUiArtRarity"|"cardUiArtType"|"celebrationConfig"|"celebrationRank"|"celebrationShop"|"celebrationTarget"|"chapterName"|"dayChallengeActTask"|"dayChallengeActTaskProgress"|"defenceModWave"|"equip"|"equipLevel"|"equipLib"|"equipRank"|"equipType"|"firstRechargeNew"|"fundPlan"|"fundReward"|"gameConfig"|"gem"|"gemAttribute"|"gemBox"|"gemQuality"|"generalStar"|"giftShop"|"goldShop"|"grade"|"guankaChapter"|"guankaGift"|"guankaReward"|"guideDialog"|"guideStep"|"head"|"icon"|"idConfig"|"interactReward"|"item"|"itemBox"|"itemBoxPro"|"itemType"|"leadLevel"|"leadSkin"|"leadSkinCollect"|"leadSkinStar"|"level"|"levelFirstPassReward"|"levelInfo"|"levelMapGrideReward"|"lottery"|"matchTips"|"mineLevelUp"|"mL"|"monster"|"monsterBox"|"monsterBoxRescue"|"monsterCard"|"monthCardActPlan"|"neutralEnhanceGate"|"neutralResourceGroup"|"newTreasureBoxConfig"|"newTreasureBoxQueueConfig"|"npcTeam"|"open"|"payChannel"|"plotCard"|"pvpArtifact"|"pvpAttrMap"|"pvpBond"|"pvpCard"|"pvpCounter"|"pvpGlobal"|"pvpModifierOverride"|"pvpPity"|"pvpQualityBonus"|"pvpSkill"|"pvpSkillBinding"|"pvpSkillPlan"|"pvpStatus"|"pvpTile"|"pvpTileGen"|"pvpTileGenParams"|"pvpTreasure"|"pvpTreasureLevel"|"pvpTreasureStar"|"pvpUnitGrowth"|"pvpWall"|"pvpWallSkillLevel"|"pvpWallType"|"qingShen"|"rankDailyReward"|"rankGlobal"|"rankGrade"|"rankSeasonReward"|"rechargeDaily"|"rechargeGiftActPlan"|"refToCodeEnum"|"resourceShop"|"roleProperty"|"sevenDayPoint"|"sevenDayShop"|"sevenDayTask"|"share"|"skillAttrModifier"|"skillType"|"taskMain"|"taskType"|"taskUnion"|"taskUnionProgress"|"territoryPreview"|"towerDefence"|"towerGrade"|"towerLevel"|"unionDiscount"|"unionLevel"|"unionOfficial"|"unionShop"|"viewtype"|"wall"|"wallType"|"zcGuide"|"zcGuideParams"
+type TRefName2="activity"|"activityTab"|"ad"|"armySkillLevelUp"|"artifact"|"artifactLevel"|"audioConfig"|"baseBuilding"|"baseBuildingLevel"|"battleTokenConfig"|"battleTokenPlan"|"battleTokenReward"|"bfUnionRankAward"|"bigMapCamp"|"bigMapMonster"|"bigmapQueue"|"bigmapWorld"|"build"|"buildSkin"|"cardLevelUp"|"cardUiArtCamp"|"cardUiArtClass"|"cardUiArtRarity"|"cardUiArtType"|"celebrationConfig"|"celebrationRank"|"celebrationShop"|"celebrationTarget"|"chapterName"|"dayChallengeActTask"|"dayChallengeActTaskProgress"|"defenceModWave"|"equip"|"equipLevel"|"equipLib"|"equipRank"|"equipType"|"firstRechargeNew"|"fundPlan"|"fundReward"|"gameConfig"|"gem"|"gemAttribute"|"gemBox"|"gemQuality"|"generalStar"|"giftShop"|"goldShop"|"grade"|"guankaChapter"|"guankaGift"|"guankaReward"|"guideDialog"|"guideStep"|"head"|"icon"|"idConfig"|"interactReward"|"item"|"itemBattleConfig"|"itemBox"|"itemBoxPro"|"itemType"|"leadLevel"|"leadSkin"|"leadSkinCollect"|"leadSkinStar"|"level"|"levelFirstPassReward"|"levelInfo"|"levelMapGrideReward"|"lottery"|"matchTips"|"mineLevelUp"|"mL"|"monster"|"monsterBox"|"monsterBoxRescue"|"monsterCard"|"monthCardActPlan"|"neutralEnhanceGate"|"neutralResourceGroup"|"newTreasureBoxConfig"|"newTreasureBoxQueueConfig"|"npcTeam"|"open"|"payChannel"|"plotCard"|"pvpArtifact"|"pvpAttrMap"|"pvpBond"|"pvpCard"|"pvpCounter"|"pvpGlobal"|"pvpModifierOverride"|"pvpPity"|"pvpQualityBonus"|"pvpSkill"|"pvpSkillBinding"|"pvpSkillPlan"|"pvpStatus"|"pvpTile"|"pvpTileGen"|"pvpTileGenParams"|"pvpTreasure"|"pvpTreasureLevel"|"pvpTreasureStar"|"pvpUnitGrowth"|"pvpWall"|"pvpWallSkillLevel"|"pvpWallType"|"qingShen"|"rallyBattleConfig"|"rallyBattleTarget"|"rankDailyReward"|"rankGlobal"|"rankGrade"|"rankSeasonReward"|"rechargeDaily"|"rechargeGiftActPlan"|"refToCodeEnum"|"resourceShop"|"roleProperty"|"sevenDayPoint"|"sevenDayShop"|"sevenDayTask"|"share"|"skillAttrModifier"|"skillType"|"taskMain"|"taskType"|"taskUnion"|"taskUnionProgress"|"territoryPreview"|"towerDefence"|"towerGrade"|"towerLevel"|"unionDiscount"|"unionLevel"|"unionOfficial"|"unionShop"|"viewtype"|"wall"|"wallSkillBook"|"wallType"|"zcGuide"|"zcGuideParams"
 

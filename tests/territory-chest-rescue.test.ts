@@ -226,7 +226,7 @@ test('★★图标：解锁主角那条改用角色头像 tx_01，不用 18001 �
     }
 });
 
-test('★真表：巡逻宝箱 1-1 的解锁展示项是 18001 × 1、标识 hero', () => {
+test('★真表：巡逻宝箱 1-1 的解锁展示项是 16014 × 1、标识 hero', () => {
     const table = JSON.parse(readFileSync('assets/remoteRef/monsterBoxRescue.json', 'utf8')) as {
         k: string[];
         v: unknown[][];
@@ -250,7 +250,7 @@ test('★真表：巡逻宝箱 1-1 的解锁展示项是 18001 × 1、标识 her
     assert.equal(record.unlockFeature, 'hero');
     // 用户 12-09：「数量改为 1」。改数量要同步这条用例（面板直接读它显示）。
     assert.deepEqual((record.addReward as { resId: number; number: number }[]).map((item) => [item.resId, item.number]),
-        [[18001, 1]]);
+        [[16014, 1]]);
     // 267 纯气泡行：只喊「救救我！」，不带开箱 / 对话 / 奖励 / 主角卡（女主走预告卡面 1001）。
     const bubbleOnly = table.v.find((row) => row[table.k.indexOf('cellId')] === 267);
     assert.ok(bubbleOnly, '救援宝箱表缺 267 女主气泡行');

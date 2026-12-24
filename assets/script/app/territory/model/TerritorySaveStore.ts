@@ -165,11 +165,21 @@ export class TerritorySaveStore {
     }
 
     loadOwnedCells(chapterId: number): readonly number[] {
+        return this.loadCellList(chapterId, 'ownedCells');
+    }
+
+    /** 本地存档里的「已解锁」格（随机资源格只解锁不过关，章节列表要一并算进已开格）。 */
+    loadUnlockedCells(chapterId: number): readonly number[] {
+        return this.loadCellList(chapterId, 'unlockedCells');
+    }
+
+    private loadCellList(chapterId: number, field: 'ownedCells' | 'unlockedCells'): readonly number[] {
         const save = this.readJson(this.key(chapterId));
         if (!save || typeof save !== 'object' || !('progress' in save)) return [];
         const progress = save.progress;
-        if (!progress || typeof progress !== 'object' || !('ownedCells' in progress)) return [];
-        return Array.isArray(progress.ownedCells) ? filterValidNonNegativeIntegers(progress.ownedCells) : [];
+        if (!progress || typeof progress !== 'object' || !(field in progress)) return [];
+        const cells = (progress as Record<string, unknown>)[field];
+        return Array.isArray(cells) ? filterValidNonNegativeIntegers(cells) : [];
     }
 
     load(

@@ -38,6 +38,10 @@ export function toPositiveInt(value: unknown): number | null {
     return Number.isSafeInteger(num) && num > 0 ? num : null;
 }
 
+export function isUInt32(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+}
+
 export function toText(value: unknown, fallback = ''): string {
     if (typeof value === 'string') return value;
     if (typeof value === 'number' && Number.isFinite(value)) return String(value);

@@ -7,8 +7,6 @@ export const HJ_TEXTS = {
 
     maxTimeHint: '当天最长征收8个小时',
 
-    levelHint: '征收最新2星及以上通关的关卡奖励',
-
     monthCardHint: '购买后征收不限次数',
 
     quickTitle: '快速征收',

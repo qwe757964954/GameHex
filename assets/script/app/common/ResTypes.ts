@@ -11,13 +11,19 @@ import type { IResGoodsInfo } from '../../core/types/Reward';
 
 export type { IResGoodsInfo };
 
-export const RES_BAR_MAX_SLOTS = 3;
+export const RES_BAR_MAX_SLOTS = 5;
 
 export enum ResBarEvent {
     SlotClick = 'ResBar.SlotClick',
+    /** 某资源不足（如领地银币不足）：对应那一格的数字闪红 + 跳动。 */
+    Shortage = 'ResBar.Shortage',
 }
 
 export interface IResBarSlotClickEvent {
+    readonly key: string;
+}
+
+export interface IResBarShortageEvent {
     readonly key: string;
 }
 
@@ -42,7 +48,7 @@ export const FALLBACK_RES_ICON_ART: Readonly<Record<string, string>> = Object.fr
     gold: '图标_铜币',
     gem: '图标_灵石',
     end: '图标_体力',
-    coin: '图标_幻灵玉',
+    coin: '图标_钻石',
     exp: '图标_经验值',
 });
 

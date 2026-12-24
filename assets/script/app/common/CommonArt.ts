@@ -1,6 +1,7 @@
 import {
     COMMON_ART_ROOT,
     SEVEN_DAY_ART_ROOT,
+    UI_PANEL_ART_ROOT,
 } from '../ArtPaths';
 
 export const COMMON_SPRITE_TYPE = {
@@ -14,10 +15,11 @@ export const COMMON_TINT = {
 } as const;
 
 export const COMMON_SHARED_ART = {
-    closeBtn: { root: COMMON_ART_ROOT, name: 'ui/close/cu_btn_close_01' },
+    closeBtn: { root: COMMON_ART_ROOT, name: 'ui/close/btn_close_red' },
     checkMark: { root: SEVEN_DAY_ART_ROOT, name: 'sd_check' },
     redDot: { root: COMMON_ART_ROOT, name: 'cm_red_dot' },
     redDotNum: { root: COMMON_ART_ROOT, name: 'cm_red_dot_num' },
-    redDotNew: { root: COMMON_ART_ROOT, name: 'cm_red_dot_new' },
-    panelTitleBrown: { root: COMMON_ART_ROOT, name: 'ui/panel/cu_title_brown' },
+    panelBg: { root: UI_PANEL_ART_ROOT, name: 'bg' },
+    panelTitle: { root: UI_PANEL_ART_ROOT, name: 'title' },
+    panelTitleBrown: { root: UI_PANEL_ART_ROOT, name: 'title' },
 } as const;

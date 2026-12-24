@@ -120,7 +120,7 @@
     "assets/script/app/hang/HangTable.ts": 18,
     "assets/script/app/hang/HangTexts.ts": 1,
     "assets/script/app/HeadArtModel.ts": 2,
-    "assets/script/app/itemdetail/ItemDetailArt.ts": 6,
+    "assets/script/app/itemdetail/ItemDetailArt.ts": 1,
     "assets/script/app/itemdetail/ItemDetailRepository.ts": 1,
     "assets/script/app/itemdetail/ItemDetailTable.ts": 6,
     "assets/script/app/itemdetail/ItemDetailTexts.ts": 1,
@@ -714,10 +714,6 @@
         "HJ_STAR_BITS"
       ],
       "assets/script/app/itemdetail/ItemDetailArt.ts": [
-        "ID_ART_DIR",
-        "ID_ART_SLICED",
-        "ID_ART_TILED",
-        "ID_TITLE_KEYS",
         "QUALITY_FRAME_ART_DIR"
       ],
       "assets/script/app/itemdetail/ItemDetailTable.ts": [
@@ -1672,12 +1668,6 @@
       ],
       "assets/script/app/bigmap/view/BigMapCityPopup.ts": [
         "const AVATAR_TINT = Object.freeze(new Color(255, 255, 255, 255));"
-      ],
-      "assets/script/app/bigmap/view/BigMapResourceFeedback.ts": [
-        "floatLabel.outlineColor = new Color(0, 0, 0, 255);",
-        "this.floatLabel.color = new Color(255, 255, 255, Math.round(255 * fx.alpha));",
-        "this.label.color = new Color(r, g, b, Math.round(this.baseA * fx.labelAlpha));",
-        "this.label.color = new Color(this.baseR, this.baseG, this.baseB, this.baseA);"
       ],
       "assets/script/app/bigmap/view/BigMapWorldView.ts": [
         "const fill = new Color(tint.r, tint.g, tint.b, fillAlpha);",

@@ -768,6 +768,24 @@ test('自动加入：设置态类型/次数/预扣/出战方案，开启后锁�
     } finally { h.dispose(); }
 });
 
+test('出战方案编辑只在设置态打开，清空阵容后不能继续使用旧方案', () => {
+    const h = createHarness({ stamina: 100, lineup: { roleId: '100', cards: [68001] } as CmdBattleRoleAttr });
+    try {
+        h.intent({ kind: rallyEvents.RallyIntent.OpenAutoJoin });
+        h.intent({ kind: rallyEvents.RallyIntent.EditAutoJoinLineup });
+        assert.equal(h.commands.at(-1)?.command.kind, rallyEvents.RallyViewCommand.EditLineup);
+        h.setLineup(null);
+        h.intent({ kind: rallyEvents.RallyIntent.RefreshAutoJoinLineup });
+        assert.equal(h.lastRender()?.autoJoin.hasLineup, false);
+        h.net.emit('CmdAutoJoinBroMsg', { reason: 3, state: autoState({
+            joinTypes: [{ typeId: 1, name: '精英野怪', staminaCost: 30, queueCount: 0, queueMax: 1 }],
+        }) });
+        assert.equal(h.lastRender()?.autoJoin.types[0].selected, true, '重连后排队数量为零的运行中类型仍展示');
+        h.intent({ kind: rallyEvents.RallyIntent.EditAutoJoinLineup });
+        assert.equal(h.notices().at(-1), rallyEvents.RallyNotice.LineupLocked);
+    } finally { h.dispose(); }
+});
+
 test('自动加入广播：参战/结算刷新行动力，关闭原因映射提示；未选类型不可开启', async () => {
     const h = createHarness({ stamina: 100, lineup: { roleId: '100', attrKeys: [], attrValues: [], cards: [], modifyList: [] } as CmdBattleRoleAttr });
     try {

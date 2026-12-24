@@ -54,7 +54,7 @@
 | `common_dengjidi.png` 36×39 | 同名 | `6b410c84-bd53-42d9-99e5-0bddc6d0ef75@f9941` | `LevelPlate` |
 | `common_label_01.png` 74×26 | 同名 | `ded508ed-2aaa-4c6d-9ebe-1e7355e1e36c@f9941` | `OnField` |
 | `common_jiantou.png` 30×32 | 同名 | `de09ec1f-9f66-48d4-be88-97b7acd958fe@f9941` | `UpgradeArrow` |
-| `common_img_pzk_01..04.png` 113×113 | 同名 | `048299e2…` / `761ec3c1…` / `5015c644…` / `cccc0fe8…` | 本页未引用，备用（见待确认 2） |
+| `common_img_pzk_01..04.png` 113×113 | 同名 | `048299e2…` / `761ec3c1…` / `5015c644…` / `cccc0fe8…` | 已删除（2026-12-24 统一复用 `resources/image/frame/common_img_pzk_01..04`，见待确认 2） |
 
 > 光效颜色实测（PNG 采样，alpha>200 的高饱和均值）：01 金 (248,191,10)、02 蓝 (55,132,247)、03 绿 (155,231,60)、04 紫 (189,80,238)。
 > 这与卡面品质框 `image/card/common_img_kp_01..04` 的实测主色（金 218,149,42 / 紫 173,112,221 / 绿 109,164,66 / 蓝 81,126,203）**是同一套色板** —— 所以光效一旦按职业取图，玩家就会读成品级。2026-11-23 已改按品级取图，见 §7。
@@ -181,7 +181,7 @@
 ## 6. 与效果图的差异 / 待确认
 
 1. **画布高度**：设计 720×1610，运行时 720×1280。当前按「顶部钉顶 + `CardGrid` 拉伸 + `TabBar` 钉底」映射；1280 高设备卡库只完整露出约 1 行，设计长屏约 2.5 行。需确认是否接受，或改为整页等比缩放 / 纵向滚动。
-2. **`common_img_pzk_01..04`（113×113）**：本页无节点引用，已导入 `image/card_lineup` 备用；是否替换全局品质框 `image/frame/common_img_pzk_*`（会影响首充/挂机/庆典/卡牌揭示/联盟/商店/角色等页面）需确认，本次未替换。
+2. **`common_img_pzk_01..04`（113×113）**：本页无节点引用，已导入 `image/card_lineup` 备用；是否替换全局品质框 `image/frame/common_img_pzk_*`（会影响首充/挂机/庆典/卡牌揭示/联盟/商店/角色等页面）需确认，本次未替换。→ **2026-12-24 已收口**：4 张 `card_lineup` 副本已删除，`TowerPage.prefab` / `EquipEvolve.prefab` 统一改引 `resources/image/frame/common_img_pzk_01..04`；本页仍不引用。
 3. **品质框落位**：`yx_kp_01..04` 覆盖到既有 `image/card/common_img_kp_01..04`（UUID 不变）。已核对：`face.*` 仅 `CardArtProvider.loadLineupCard` 使用，静态引用仅 `CardLineupCard.prefab`，因此不会影响其他页面；但这是共享文件名覆盖，需在版本库中知会。
 4. **新图集**：`image/card_lineup` 独立 `auto-atlas.pac`（1024×2048）。原因：`yx_bg` 720×1293 超过原 `image/card` 图集的 1024 高度，且原目录已有 `auto-atlas.pac`，子目录再放 pac 会触发父子目录重复打包守卫。总量约 1.80M 像素，预计 2 页。
 5. **字号**：按蓝湖文字 bounds 高度换算（品质 20、战力 24、统计条 26、Banner 标题 24/数值 32、卡等级 18、卡进度 16、出战 20、羁绊数字 20）。蓝湖接口未返回字体名称/字重，若美术指定字体需再对齐。

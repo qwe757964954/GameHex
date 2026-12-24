@@ -189,12 +189,13 @@ export const MAIL_REWARD_SLOT_COUNT = 8;
 
 export const MAIL_REWARD_LIST_WIDTH = 512;
 export const MAIL_REWARD_LIST_HEIGHT = 110;
-export const MAIL_REWARD_SLOT_SIZE = 108;
+/** 公共 `RewardItem.prefab` 的格子边长（列表走 itemPrefab 模式，尺寸由公共件决定）。 */
+export const MAIL_REWARD_SLOT_SIZE = 96;
 export const MAIL_REWARD_SLOT_GAP = 16;
 
 export const MAIL_LETTER_WIDTH = 530;
-export const MAIL_LETTER_HEIGHT_WITH_REWARD = 256;
-export const MAIL_LETTER_HEIGHT_NO_REWARD = 396;
+export const MAIL_LETTER_HEIGHT_WITH_REWARD = 254;
+export const MAIL_LETTER_HEIGHT_NO_REWARD = 394;
 
 export const MAIL_CONTENT_HEIGHT_WITH_REWARD = 192;
 export const MAIL_CONTENT_HEIGHT_NO_REWARD = 332;

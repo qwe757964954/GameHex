@@ -66,7 +66,9 @@ function md5OfFile(file) {
  *
  * @param {object} options
  * @param {string} options.srcRoot 原生构建数据根目录（含 src/assets/jsb-adapter）
- * @param {string} options.version 主版本号（客户端拿它与本地比较；本项目用 releaseId）
+ * @param {string} options.version 主版本号（客户端拿它与本地比较）。原生引擎按
+ *   `%d.%d.%d.%d` 解析，远端 release 必须传发布脚本转换后的 4 段数字版本
+ *   （如 `20261224.155021.0.0`），不能直接传带连字符的 releaseId。
  * @param {string} options.packageUrl 远端资源根地址，必须以 / 结尾（缺失会自动补）
  * @param {string} [options.remoteManifestUrl]
  * @param {string} [options.remoteVersionUrl]
@@ -133,7 +135,7 @@ function generateManifests(options) {
         // 随包清单要和远端清单"文件列表一致、地址/版本不同"：
         //   - 地址指向**渠道目录**（渠道目录才是可变指针），否则包一装上就锁死在某个 release 上；
         //   - 版本用**客户端版本号**（localVersion），不是 releaseId —— 它描述的是"打包进安装包的这份内容"，
-        //     而不是"远端某个 release"。两者都用 release-stamp 比较函数，语义上包内版本永远早于后续 release，
+        //     而不是"远端某个 release"。远端 release 用 4 段数字时间戳版本，包内 clientVersion 恒小于它，
         //     首次启动因此会正常进入文件级比对（内容一致时下载量为 0）。
         const localManifest = options.localPackageUrl || options.localVersion
             ? createManifest({
@@ -229,7 +231,7 @@ function printUsage() {
         '用法：node tools/hotupdate/hotupdate_manifest.js --src <构建数据根目录> --version <主版本号> --package-url <远端根地址> [--dest <输出目录>]',
         '',
         '  --src                  构建数据根目录（含 src/assets/jsb-adapter），如 build/android/data',
-        '  --version              主版本号，建议直接用 releaseId（客户端按“不相同即更新”处理）',
+        '  --version              主版本号；原生引擎按 %d.%d.%d.%d 解析，远端 release 应传 4 段数字版本',
         '  --package-url          远端资源根地址，须与本 release 目录一致，末尾 / 可省略',
         '  --dest                 清单输出目录（写 project.manifest + version.manifest）',
         '  --in-place             true 时额外把 project.manifest 写进 --src 根（随包发给客户端）',

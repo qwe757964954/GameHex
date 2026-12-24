@@ -9,59 +9,75 @@ import { GuideMaskType } from '../assets/script/app/guide/model/GuideStepConfig'
 
 // 执行真实定位方法，隔离引擎渲染；覆盖贴边按钮与滚动视口的裁剪判断。
 const VIEW_PATH = 'assets/script/app/guide/ui/GuideDialogView.ts';
+const PRESENTER_PATH = 'assets/script/app/guide/ui/GuidePortraitPresenter.ts';
+const OVERLAY_PATH = 'assets/script/app/guide/ui/GuideFocusOverlay.ts';
 const viewText = readFileSync(VIEW_PATH, 'utf8');
+const presenterText = readFileSync(PRESENTER_PATH, 'utf8');
+const overlayText = readFileSync(OVERLAY_PATH, 'utf8');
 const source = ts.createSourceFile('GuideDialogView.ts', viewText, ts.ScriptTarget.Latest, true);
 const view = source.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'GuideDialogView') as ts.ClassDeclaration;
 const methodOf = (name: string) =>
     view.members.find(node => ts.isMethodDeclaration(node) && node.name.getText(source) === name)!;
 const method = methodOf('placeFocusRing');
-// `placeFocusRing` 会把孔画出来 ⇒ 描边那个方法要一起搬进沙箱（尺寸没变不重画的逻辑也在里面）；
-// 附加节点（关卡编号气泡）的并集同理。
-const shapeMethod = methodOf('drawFocusShape');
 const unionMethod = methodOf('unionWithExtras');
-// 2026-12-09：手指落点从「光圈中心」改成「点名的那一块」（`focusHandNode`）⇒ `placeFocusRing`
-// 末尾调 `placeFocusHand`，它必须一起搬进沙箱（少搬一个方法＝这里全部用例 TypeError）。
 const handMethod = methodOf('placeFocusHand');
-// 第 19 条：整屏点击区与对话条的取舍统一走 `needsFullScreenBlock()`，`placeFocusRing` 要问它。
 const blockMethod = methodOf('needsFullScreenBlock');
-// 第 25 条：立绘挡不挡孔也在 `placeFocusRing` 末尾判（`hole` 步不再「一律藏立绘」）。
-// 判定要用到立绘的摆放公式，所以这一组方法得一起搬进来。
-// 第 27 条：对话条一关，立绘必须跟着收（`placeFocusRing` 里逐帧兜底）⇒ `hidePortrait` 也要搬。
-// 2026-11-25：`hole` 与 `holeThrough`（7-1 挖孔穿透）共用「挖孔形态」判据 ⇒ `usesFocusHole` 一起搬。
-// 2026-12-07：脚点公式里「对话条上沿」抽成了 `dialogTopY()`，一起搬进沙箱（`portraitFoot` 读它）。
-const portraitMethods = ['syncPortraitSuppression', 'usesFocusHole', 'applyPortraitPlacement', 'portraitHitsFocus',
-    'placePortrait', 'portraitFoot', 'portraitDropX', 'dialogTopY', 'choiceAnchorY', 'hidePortrait']
+const viewHelpers = ['usesFocusHole', 'dialogTopY', 'choiceAnchorY', 'hidePortrait']
     .map(methodOf).map(node => node.getText(source)).join(' ');
+const hintHelper = source.statements.find(
+    node => ts.isFunctionDeclaration(node) && node.name?.text === 'isFocusHintHidden',
+)!;
 
-// `placeFocusRing` 会把模块级常量直接读进来，沙箱里必须补上；从源码里抠真值，改口径时不会静默脱钩。
-function numberConst(name: string): number {
-    // 允许类型注解与负号：`PORTRAIT_DEFAULT_SIDE: 1 | -1 = -1` 这种也要抠得出来。
-    const hit = viewText.match(new RegExp(`const ${name}\\s*(?::[^=]+)?=\\s*(-?[\\d.]+)`));
-    if (!hit) throw new Error(`GuideDialogView 里找不到常量 ${name}`);
+function numberConst(text: string, name: string): number {
+    const hit = text.match(new RegExp(`const ${name}\\s*(?::[^=]+)?=\\s*(-?[\\d.]+)`));
+    if (!hit) throw new Error(`找不到常量 ${name}`);
     return Number(hit[1]);
 }
-function stringArrayConst(name: string): string[] {
-    const hit = viewText.match(new RegExp(`const ${name}\\s*=\\s*\\[([^\\]]*)\\]`));
-    if (!hit) throw new Error(`GuideDialogView 里找不到常量 ${name}`);
+function stringArrayConst(text: string, name: string): string[] {
+    const hit = text.match(new RegExp(`const ${name}\\s*=\\s*\\[([^\\]]*)\\]`));
+    if (!hit) throw new Error(`找不到常量 ${name}`);
     return [...hit[1].matchAll(/'([^']*)'/g)].map(match => match[1]);
 }
 
+const presenterExports: Record<string, any> = {};
+runInNewContext(ts.transpileModule(presenterText, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+}).outputText, {
+    exports: presenterExports,
+    console,
+    require: (path: string) => {
+        if (path === 'cc') return { UITransform: class {}, Sprite: { SizeMode: { CUSTOM: 0 } }, instantiate: () => ({}) };
+        if (path.endsWith('GuideDialogConfig')) return { getGuidePortraitAsset: () => null, getGuidePortraitSide: () => -1 };
+        if (path.endsWith('GuidePresentation')) return { fitGuidePortrait: () => ({ width: 0, height: 0 }), PORTRAIT_BOX_WIDTH_RATIO: 149 / 720 };
+        throw new Error(`Unexpected presenter import: ${path}`);
+    },
+});
+const RealGuidePortraitPresenter = presenterExports.GuidePortraitPresenter as new (nodes: Record<string, unknown>) => Record<string, any>;
+
+const overlayExports: Record<string, any> = {};
+runInNewContext(ts.transpileModule(overlayText, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+}).outputText, {
+    exports: overlayExports,
+    console,
+    require: (path: string) => {
+        if (path === 'cc') return { Button: { Transition: { NONE: 0 }, EventType: { CLICK: 'click' } }, Graphics: class {}, instantiate: () => ({}), Node: class {}, Sprite: class {}, UIOpacity: class {}, UITransform: class {}, Widget: class {} };
+        if (path.endsWith('GuidePresentation')) return { maskRectsAroundHoles: () => [] };
+        if (path.endsWith('GuideStepConfig')) return { GuideMaskType };
+        throw new Error(`Unexpected overlay import: ${path}`);
+    },
+});
+const RealGuideFocusOverlay = overlayExports.GuideFocusOverlay as new (host: Record<string, unknown>) => Record<string, any>;
+
 const exports: { Cls?: { prototype: object } } = {};
 runInNewContext(ts.transpileModule(
-    `exports.Cls = class { ${method.getText(source)} ${shapeMethod.getText(source)} ${unionMethod.getText(source)} ${handMethod.getText(source)} ${blockMethod.getText(source)} ${portraitMethods} };`, {
+    `${hintHelper.getText(source)}\nexports.Cls = class { ${method.getText(source)} ${unionMethod.getText(source)} ${handMethod.getText(source)} ${blockMethod.getText(source)} ${viewHelpers} };`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
 }).outputText, {
     exports, HEX_GRID_CONTENT_LIFT: 0, GuideMaskType, guideDialogBottom, unionGuideFocusRects,
-    PORTRAIT_FOCUS_GAP: numberConst('PORTRAIT_FOCUS_GAP'),
-    // 立绘摆放公式也读这几个（贴边留白 / 脚点下沉比例 / 默认站哪一侧）。
-    PORTRAIT_SIDE_INSET: numberConst('PORTRAIT_SIDE_INSET'),
-    PORTRAIT_SINK_RATIO: numberConst('PORTRAIT_SINK_RATIO'),
-    PORTRAIT_DEFAULT_SIDE: numberConst('PORTRAIT_DEFAULT_SIDE'),
-    // `unionWithExtras` 会 `node.getComponent(UITransform)`；沙箱里只要一个可用的类型令牌。
     UITransform: class {},
-    HINT_ABOVE_FOCUS: numberConst('HINT_ABOVE_FOCUS'),
-    HINT_HIDDEN_PREFIXES: stringArrayConst('HINT_HIDDEN_PREFIXES'),
-    // `placeFocusRing` 里「没有附加孔」走的是这个共享空数组（`focusHoleNodes` 为空时的默认值）。
+    HINT_ABOVE_FOCUS: numberConst(viewText, 'HINT_ABOVE_FOCUS'),
+    HINT_HIDDEN_PREFIXES: stringArrayConst(viewText, 'HINT_HIDDEN_PREFIXES'),
     NO_FOCUS_RECTS: [],
 });
 
@@ -102,65 +118,101 @@ function fixture(x: number, y: number) {
     const masks: number[][] = [];
     // 立绘宿主桩：所有立绘方法共用这一个节点（`portraitNode` / `portraitSprite.node`）。
     const portraitHost = node();
+    const hostTransform = { width: 720, height: 1560, convertToNodeSpaceAR: (p: object, out: object) => Object.assign(out, p) };
+    const dialogTransform = { width: 660, height: 184 };
+    const dialogWidget = { bottom: 168 };
+    const portraitSprite = { spriteFrame: {} as unknown, node: portraitHost, enabled: true };
+    const focusGraphics = { clear() {}, stroke() {}, moveTo() {}, lineTo() {}, close() {}, roundRect() {} };
+    const focusRing = node();
+    const focusHand = node();
+    const mapHint = node();
+    const focusMasks = [node(), node(), node(), node()];
+    const presenterNodes = {
+        portraitNode: portraitHost,
+        portraitSprite,
+        portraitTransform: { setContentSize() {} },
+        hostTransform,
+        dialogTransform,
+        dialogWidget,
+        namePlateTransform: null as null | { height: number; anchorY: number; node: { position: { x: number; y: number } } },
+        nameLabelNode: node(),
+        portraitHeight: 233,
+    };
+    const portraitPresenter = new RealGuidePortraitPresenter(presenterNodes);
+    const focusOverlay = new RealGuideFocusOverlay({
+        owner: {},
+        rootNode: node(),
+        hostTransform,
+        portraitNode: portraitHost,
+        focusRing,
+        focusHand,
+        mapHint,
+        focusGraphics,
+        focusMasks,
+        focusMaskSprites: [],
+        maskButtons: [],
+        maskTransforms: [],
+        onHoleTap() {},
+        onMaskSwallow() {},
+    });
+    focusOverlay.layoutSingleHoleMasks = (mx: number, my: number, mw: number, mh: number) => {
+        masks.push([mx, my, mw, mh]);
+    };
+    focusOverlay.syncHoleCatchers = () => {};
+    focusOverlay.syncExtraHoleRings = () => {};
+    focusOverlay.isPopupFocusNode = () => false;
+    focusOverlay.syncIndicatorLayerOrder = () => {};
+
     const host = {
         focusTarget: { shape: 'rect', node: { isValid: true, activeInHierarchy: true } }, focusTransform: transform,
-        hostTransform: { width: 720, height: 1560, convertToNodeSpaceAR: (p: object, out: object) => Object.assign(out, p) },
-        // `focusWidth/Height` 是「描边画多大」（会被附加节点撑大），`focusBase*` 是地块自身的逻辑尺寸
-        // —— 四角的屏幕尺寸只能按 base 推，否则第二帧会拿上一帧的并集尺寸越滚越大。
+        hostTransform,
         focusWidth: 108, focusHeight: 160, focusBaseWidth: 108, focusBaseHeight: 160,
         focusClips: [] as object[], focusKey: 'Main/CardEntry',
-        // 第 17 条：焦点可以带附加节点（关卡编号气泡），并集要用得到这几个临时向量。
-        focusExtra: [] as object[], extraWorld: point(), extraCornerWorld: point(), extraCornerLocal: point(),
-        focusGraphics: { clear() {}, stroke() {}, moveTo() {}, lineTo() {}, close() {}, roundRect() {} },
-        focusShapeHex: false, focusShapeDrawn: false, focusShapeDrawnHex: false, focusShapeWidth: 0, focusShapeHeight: 0,
+        focusExtra: [] as object[], focusHoleNodes: [] as object[], extraWorld: point(), extraCornerWorld: point(), extraCornerLocal: point(),
+        focusGraphics,
+        focusShapeHex: false,
         focusCorner: point(), focusWorld: point(), focusLocal: point(), focusEdgeWorld: point(), clipCenter: point(), clipCorner: point(),
-        // 手指落点（默认跟主焦点；多孔步由 `focusHandNode` 指定「要点的那个孔」）。
         focusHandLocal: point(), focusHandNode: null as null | object, focusHandHidden: false,
-        // 2026-12-21：巡逻宝箱只出手指、不画橙色描边（Opacity 打到 0）。
         focusRingHidden: false, ringOpacity: { opacity: 255 },
-        // 2026-12-16：弱引导（none）点击后收起光圈 / 手指；同一步重画不恢复，换步才由 render 复位。
         hintDismissed: false,
-        focusRing: node(), focusHand: node(), mapHint: node(), dimNode: node(), dialogBox: node(), blockerNode: node(),
-        // 气泡显隐：真实组件由 `applyHints` 按文案是否为空写入，这里假定这一步有专用文案。
+        lastFocusDirty: true, lastFocusVisible: false, lastFocusX: Number.NaN, lastFocusY: Number.NaN,
+        lastFocusHalfW: -1, lastFocusHalfH: -1, lastHostW: -1, lastHostH: -1, lastDialogClosed: false, lastHintDismissed: false,
+        focusRing, focusHand, mapHint, dimNode: node(), dialogBox: node(), blockerNode: node(),
         hintTextVisible: true,
-        // 立绘宿主与它身上的 Sprite 必须是**同一个节点**（真实组件也是这么绑的）：
-        // `hidePortrait` 关的是 `portraitSprite.node`，只关 `npcNode` 的话宿主还亮着。
         portraitNode: portraitHost,
-        portraitSprite: { spriteFrame: {} as unknown, node: portraitHost, enabled: true },
-        npcNode: null as unknown,
-        focusMasks: [node(), node(), node(), node()], hintTransform: { width: 250 }, dialogTransform: { width: 660, height: 184 },
-        dialogWidget: { bottom: 168 }, defaultDialogBottom: 168, beats: [{}], currentMaskType: GuideMaskType.Full,
+        portraitSprite,
+        portraitPresenter,
+        focusOverlay,
+        focusMasks, hintTransform: { width: 250 }, dialogTransform,
+        dialogWidget, defaultDialogBottom: 168, beats: [{}], currentMaskType: GuideMaskType.Full,
         canAdvance: false, dialogClosed: false,
-        // 第 24 条：`placeFocusRing` 里「光圈等到了才开口」的待播标记；这里的桩默认不在等待态，
-        // 需要覆盖时由用例自己置真。`playLine` 只记次数，验证「只在光圈可见那一帧放第一句」。
         narrationPending: false, narrationLines: [] as number[],
         playLine(index: number) { host.narrationLines.push(index); },
-        // 第 25 条：立绘遮挡判定。默认 `portraitShown: false`（这一句没配立绘）⇒ 判定直接短路，
-        // 既有用例的节点状态不该被它改动。`portraitSide` 是「站哪一侧」（-1 左 = 默认 / 1 右），
-        // `portraitHomeSide` 是说话人固有侧（艾莉丝/豌豆游侠左 -1，冒险家右 1）。
-        portraitShown: false, portraitSuppressed: false, portraitSide: -1 as 1 | -1, portraitHomeSide: -1 as 1 | -1,
-        // 名字底板（`DialogBox/NamePlate`）：默认没有 ⇒ 选项按钮按对话条框体上沿排。
-        namePlateTransform: null as null | { height: number; anchorY: number; node: { position: { x: number; y: number } } },
-        portraitDisplayWidth: 0, portraitDisplayHeight: 0,
-        layoutFocusMasks(x: number, y: number, w: number, h: number) { masks.push([x, y, w, h]); },
-        // 孔上的透明点击区（12-08）：这一段只关心几何，点击区由 `guide-mask-click` 另测。
-        syncHoleCatchers() {},
-        // `placePortrait` 用沙箱里的真实现（第 25 条要验它摆到哪一侧），桩里不能留空壳 ——
-        // Proxy 优先取 host 自己的键，留个空函数会把真方法整个遮掉。
+        get portraitShown(): boolean { return portraitPresenter.shown; },
+        set portraitShown(value: boolean) { portraitPresenter.shown = value; },
+        get portraitSuppressed(): boolean { return portraitPresenter.suppressed; },
+        set portraitSuppressed(value: boolean) { portraitPresenter.suppressed = value; },
+        get portraitSide(): 1 | -1 { return portraitPresenter.side; },
+        set portraitSide(value: 1 | -1) { portraitPresenter.side = value; },
+        get portraitHomeSide(): 1 | -1 { return portraitPresenter.homeSide; },
+        set portraitHomeSide(value: 1 | -1) { portraitPresenter.homeSide = value; },
+        get portraitDisplayWidth(): number { return portraitPresenter.displayWidth; },
+        set portraitDisplayWidth(value: number) { portraitPresenter.displayWidth = value; },
+        get portraitDisplayHeight(): number { return portraitPresenter.displayHeight; },
+        set portraitDisplayHeight(value: number) { portraitPresenter.displayHeight = value; },
+        get namePlateTransform() { return presenterNodes.namePlateTransform; },
+        set namePlateTransform(value) { presenterNodes.namePlateTransform = value; },
         layoutBlocker() {},
     };
-    // 视图实例整个 fixture 只建一次（真实组件是同一实例逐帧跑），字段经 Proxy 代理到 host。
     const view = viewOf(host);
     return { host, masks, place: () => { view.placeFocusRing(); },
-        // 第 25 条：直接驱动「立绘避让」决策（绕开 `placeFocusRing` 里对话框为焦点让位那一层，
-        // 否则焦点一挪，对话框就把立绘一起抬走，永远测不到「挡」）。
-        // 只摆立绘位置（不动对话框留白），给「避让决策」用例打底。
-        layout: () => { (view as unknown as { placePortrait(): void }).placePortrait(); },
-        // 选项按钮的立足线（名字底板比对话条框体高，按钮要按前者往上排）。
+        layout: () => { portraitPresenter.placePortrait(); },
         choiceAnchor: () => (view as unknown as { choiceAnchorY(): number }).choiceAnchorY(),
         sync: (visible: boolean, halfWidth: number, halfHeight: number) => {
-            (view as unknown as { syncPortraitSuppression(v: boolean, w: number, h: number): void })
-                .syncPortraitSuppression(visible, halfWidth, halfHeight);
+            const usesHole = host.currentMaskType === GuideMaskType.Hole
+                || host.currentMaskType === GuideMaskType.HoleThrough
+                || host.currentMaskType === GuideMaskType.HoleLock;
+            portraitPresenter.syncPortraitSuppression(visible, usesHole, host.focusLocal.x, host.focusLocal.y, halfWidth, halfHeight);
         } };
 }
 
@@ -459,11 +511,15 @@ test('选项按钮立足线：名字底板凸出多少就抬多少，没有底�
     assert.equal(f.choiceAnchor(), dialogTop, '底板没凸出就按框体上沿，不许把按钮压进对话条');
 });
 
-// 2026-11-16「手指呼吸卡顿」：焦点静止时每帧重设遮罩尺寸会让 Sprite 重建顶点缓冲。
-// 抽出真实的 placeMask，锁住「值没变就不写」这条。
-const maskMethod = view.members.find(node => ts.isMethodDeclaration(node) && node.name.getText(source) === 'placeMask')!;
+const overlaySource = ts.createSourceFile('GuideFocusOverlay.ts', overlayText, ts.ScriptTarget.Latest, true);
+const overlayClass = overlaySource.statements.find(
+    node => ts.isClassDeclaration(node) && node.name?.text === 'GuideFocusOverlay',
+) as ts.ClassDeclaration;
+const maskMethod = overlayClass.members.find(
+    node => ts.isMethodDeclaration(node) && node.name.getText(overlaySource) === 'placeMask',
+)!;
 const maskExports: { place?: (this: object, index: number, x: number, y: number, width: number, height: number) => void } = {};
-runInNewContext(ts.transpileModule(`exports.place = class { ${maskMethod.getText(source)} }.prototype.placeMask;`, {
+runInNewContext(ts.transpileModule(`exports.place = class { ${maskMethod.getText(overlaySource)} }.prototype.placeMask;`, {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
 }).outputText, { exports: maskExports });
 
@@ -475,7 +531,6 @@ function maskFixture() {
     };
     const size = {
         width: 300, height: 400,
-        // 与 UITransform 一致，同尺寸时在引擎内早退，不触发尺寸写入或 SIZE_CHANGED。
         setContentSize(width: number, height: number) {
             if (width === this.width && height === this.height) return;
             sizeWrites++;
@@ -483,7 +538,7 @@ function maskFixture() {
             this.height = height;
         },
     };
-    const host = { focusMasks: [node], maskTransforms: [size] };
+    const host = { host: { focusMasks: [node], maskTransforms: [size] } };
     return { host, place: (x: number, y: number, w: number, h: number) => maskExports.place!.call(host, 0, x, y, w, h),
         writes: () => ({ posWrites, sizeWrites }) };
 }

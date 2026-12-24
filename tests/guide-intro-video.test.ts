@@ -174,7 +174,7 @@ test('Bundle 视频源：原生本地 Bundle 保持相对地址，并兼容 file
 
 test('开场配置表：Bundle 资源字段完整、可播放', () => {
     assert.equal(config.enabled, true);
-    assert.equal(config.videoVersion, 'v1');
+    assert.equal(config.videoVersion, 'v2');
     assert.equal(config.videoAsset, 'video/guide/guide_intro_v1');
     assert.equal(resolveGuideIntroVideoAsset(config), 'video/guide/guide_intro_v1');
     assert.equal(config.videoUrl, '');
@@ -1072,6 +1072,7 @@ test('切图加载：按下态拒绝时保留正常图，正常图缺失时允�
             cc: { SpriteFrame: class {} },
             '/RefUtil': {},
             '/ArtPaths': { spriteFramePathOf: (path: string) => path },
+            '/GuideIntroVideo': guideIntroCore,
             '/GuideIntroVideoConfig': { GUIDE_INTRO_SKIP_NORMAL_FRAME: 'normal', GUIDE_INTRO_SKIP_PRESSED_FRAME: 'pressed' },
             '/GuideDialogConfig': {},
             '/GuideStepConfig': {},
@@ -1086,4 +1087,9 @@ test('切图加载：按下态拒绝时保留正常图，正常图缺失时允�
     assert.equal(frames?.normal, normal);
     assert.equal(frames?.pressed, normal);
     assert.equal(await mod.exports.loadGuideIntroSkipFrames({ assets: { load: async () => null } }), null);
+});
+
+test('抖音离屏视频动态 Sprite 关闭 trim，避免 CUSTOM 尺寸下裁边偏移', () => {
+    const source = readFileSync('assets/script/platform/guide/GuideIntroDouyinPlayer.ts', 'utf8');
+    assert.match(source, /sprite\.sizeMode = Sprite\.SizeMode\.CUSTOM;\r?\n\s*sprite\.trim = false;/);
 });

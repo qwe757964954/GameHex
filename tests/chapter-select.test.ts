@@ -21,14 +21,15 @@ import ts from 'typescript';
 import * as requestGuard from '../assets/script/app/net/RequestGuard';
 import { sendGameRequest } from '../assets/script/app/net/RequestGuard';
 import * as chapterSelectRows from '../assets/script/app/territory/model/ChapterSelectRows';
+import * as chapterCollect from '../assets/script/app/territory/model/TerritoryChapterCollectProgress';
 import * as chapterTitleReward from '../assets/script/app/territory/model/ChapterTitleReward';
 import {
-    CHAPTER_SELECT_CHEST_TIERS,
+    CHAPTER_SELECT_CHEST_COUNT,
     CHAPTER_SELECT_STATE,
     buildChapterSelectRows,
     chapterChestClaimable,
-    chapterChestGlowIndex,
     chapterChestLevelOf,
+    chapterClaimableIndexes,
     chapterClearedOf,
     chapterPassedCount,
     chapterPercentOf,
@@ -38,8 +39,9 @@ import {
     normalizeChapterTitleRewardIndexList,
     readChapterTitleRewardGetRsp,
 } from '../assets/script/app/territory/model/ChapterTitleReward';
-import type { IChapterSelectMapInfo } from '../assets/script/app/territory/model/ChapterSelectRows';
+import type { IChapterSelectCellState, IChapterSelectMapInfo } from '../assets/script/app/territory/model/ChapterSelectRows';
 import { configureTerritoryMap, TERRITORY_SITE_TYPE } from '../assets/script/app/territory/model/TerritoryMapConfig';
+import { collectTerritoryOpenableCells } from '../assets/script/app/territory/model/TerritoryOpenedProgress';
 import { TerritorySaveStore, type ITerritorySaveOwner, type ITerritoryStorage } from '../assets/script/app/territory/model/TerritorySaveStore';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -124,54 +126,73 @@ function loadModule(relative: string, require: (name: string) => unknown): Recor
 // 纯逻辑
 // ============================================================
 
-const MAP: IChapterSelectMapInfo = { name: '第一章', siteCells: [11, 12, 13, 14] };
+const MAP: IChapterSelectMapInfo = { name: '第一章', openableCells: [11, 12, 13, 14] };
 
-test('chapterPercentOf：只数站点格，非站点格不算', () => {
-    assert.equal(chapterPercentOf(MAP, []), 0);
-    assert.equal(chapterPercentOf(MAP, [11, 12]), 50);
-    assert.equal(chapterPercentOf(MAP, [11, 12, 13, 14]), 100);
-    // 99 / 100 不是站点格（资源点扩散、旧档残留），不该把完成度推到 100%
-    assert.equal(chapterPercentOf(MAP, [11, 99, 100]), 25);
+function cells(passedCells: readonly number[]): IChapterSelectCellState {
+    return { passedCells };
+}
+
+const chapterCollectReward = [20, 45, 70, 95].map(process => ({ process, rewardId: 18011, rewardNum: 3 }));
+
+test('chapterPercentOf：只数可开格，可开格以外的格子不算', () => {
+    assert.equal(chapterPercentOf(MAP, cells([])), 0);
+    assert.equal(chapterPercentOf(MAP, cells([11, 12])), 50);
+    assert.equal(chapterPercentOf(MAP, cells([11, 12, 13, 14])), 100);
+    // 99 / 100 不是可开格（旧档残留、地图改版后的编号），不该把完成度推到 100%
+    assert.equal(chapterPercentOf(MAP, cells([11, 99, 100])), 25);
 });
 
-test('chapterPercentOf：没有地图 / 空站点时给 0，不给 NaN', () => {
-    assert.equal(chapterPercentOf(null, [11]), 0);
-    assert.equal(chapterPercentOf({ name: 'x', siteCells: [] }, [11]), 0);
+test('chapterPercentOf：没有地图 / 空可开格时给 0，不给 NaN', () => {
+    assert.equal(chapterPercentOf(null, cells([11])), 0);
+    assert.equal(chapterPercentOf({ name: 'x', openableCells: [] }, cells([11])), 0);
 });
 
-// 2026-11-05 用户口径：「章节完成度指的是章节内的所有格子已经都是通关状态，
-// 计算已通过的格子数和占据总格子数的比例」。
-// ⇒ 分子按**格子外观的同一判据**数（自己通了，或同一片战斗区域里有一格通了）。
-// 否则地图上每一格都显示"已通关"，完成度却停在 6 成（chapter_01 有 15 组区域、多出 60 格）。
+test('★★★collectTerritoryOpenableCells：站点 footprint ∪ 随机资源候选格，起始格不算', () => {
+    const openable = collectTerritoryOpenableCells({
+        sites: [{ footprint: [11, 12] }, { footprint: [13] }],
+        randomSites: { candidateCells: [21, 22, 21] },
+        startCellId: 12,
+    });
+    assert.deepEqual(Array.from(openable).sort((a, b) => a - b), [11, 13, 21, 22]);
+});
 
-test('★★★chapterPercentOf：同一片战斗区域打一格 ⇒ 整片都算通关（与地图外观同口径）', () => {
-    // 一个关卡占多格（chapter_01 的 boss 10005 占 7 格），打任意一格整片都变已通关外观。
-    const map: IChapterSelectMapInfo = { name: '第一章', siteCells: [11, 12, 13], areaGroups: [[11, 12, 13]] };
-    assert.equal(chapterPercentOf(map, [13]), 100, '一片区域打一格，三格全算通关');
-    assert.equal(chapterPercentOf(map, []), 0);
+test('★★★chapterPercentOf / chapterPassedCount：随机资源格算进通关格数', () => {
+    const map: IChapterSelectMapInfo = { name: '第一章', openableCells: [11, 12, 21, 22] };
+    // 11 是站点格、21/22 是随机资源格：都开了就该算 3 格，而不是只认 11。
+    assert.equal(chapterPassedCount(map, cells([11, 21, 22])), 3);
+    assert.equal(chapterPercentOf(map, cells([11, 21, 22])), 75);
+});
 
-    const pair: IChapterSelectMapInfo = { name: '第一章', siteCells: [11, 12, 13, 14], areaGroups: [[11, 12]] };
-    assert.equal(chapterPercentOf(pair, [12]), 50, '组内任一格通 ⇒ 11、12 都算 ⇒ 2/4');
-    assert.equal(chapterPercentOf(pair, [12, 13]), 75);
-    assert.equal(chapterPercentOf(pair, [13]), 25, '组外格不跟着扩散');
-    // 分母仍是**全部**格子：组外那两格永远要单独打通。
-    assert.equal(chapterPercentOf({ ...pair, areaGroups: [] }, [12]), 25);
+test('通关格数按服务端全部格子去重，不按本地站点过滤，未满时不显示 100%', () => {
+    const map = { name: '一', openableCells: [11, 12] };
+    assert.equal(chapterPassedCount(map, { passedCells: [11, 11, 99], serverConfirmed: true }), 2);
+    const all = Array.from({ length: 261 }, (_, i) => i);
+    assert.equal(chapterPercentOf({ ...map, openableCells: all }, cells(all.slice(1))), 99);
+});
+
+test('★★★chapterClearedOf：开格但没打完的首领不算通关', () => {
+    const map: IChapterSelectMapInfo = { name: '第一章', openableCells: [11, 12], finalBossCells: [12] };
+    assert.equal(chapterClearedOf(map, [11]), false, '只拿通关格判首领');
+    assert.equal(chapterClearedOf(map, [12]), true);
+    const rows = buildChapterSelectRows([1], 1, new Map([[1, map]]),
+        new Map([[1, cells([11])]]), new Map(), 1);
+    assert.equal(rows[0].count, 1, '仅统计通关格');
+    assert.equal(rows[0].state, CHAPTER_SELECT_STATE.Progress, '金牌仍按通关格判');
 });
 
 test('★★★chapterPercentOf：资源据点的同 configId 多格不参与扩散', () => {
     // chapter_01 的 `fixedResource_173` 占 173/195/174 —— 它们是三个独立据点。
-    // 扩散组只由加载器按战斗类型构建（见 `buildAreaGroups`），这里给定空组 = 不扩散。
-    const map: IChapterSelectMapInfo = { name: '第一章', siteCells: [173, 195, 174], areaGroups: [] };
-    assert.equal(chapterPercentOf(map, [173]), 33, '只占一个资源据点 ⇒ 只算一格');
-    assert.equal(chapterPercentOf(map, [173, 195, 174]), 100);
+    const map: IChapterSelectMapInfo = { name: '第一章', openableCells: [173, 195, 174] };
+    assert.equal(chapterPercentOf(map, cells([173])), 33, '只占一个资源据点 ⇒ 只算一格');
+    assert.equal(chapterPercentOf(map, cells([173, 195, 174])), 100);
 });
 
 // 2026-11-04 用户口径：「章节通关条件，通过该章节的最后 1 个 boss 关卡」（异步据点不参与）
 // ⇒ 弹窗的金牌（`cleared`）必须和 HUD 的 `nextEnabled` 同源，不能再按占领率 100% 判。
 
 test('★★★chapterClearedOf：只打通首领就算通关（占领率才 25%）', () => {
-    const map: IChapterSelectMapInfo = { name: '第一章', siteCells: [11, 12, 13, 14], finalBossCells: [14] };
-    assert.equal(chapterPercentOf(map, [14]), 25);
+    const map: IChapterSelectMapInfo = { name: '第一章', openableCells: [11, 12, 13, 14], finalBossCells: [14] };
+    assert.equal(chapterPercentOf(map, cells([14])), 25);
     assert.equal(chapterClearedOf(map, [14]), true, '首领通了就是通关，别看占领率');
     // 同区域的另一格也算（服务端只下发区域里的某一格时不许判成"没通"）。
     assert.equal(chapterClearedOf({ ...map, finalBossCells: [13, 14] }, [13]), true);
@@ -190,20 +211,20 @@ test('★★★chapterClearedOf：判不出首领格时退回「占领率 100%�
 
 test('★★★buildChapterSelectRows：金牌行可以不是 100%（占领率只喂进度数字）', () => {
     const maps = new Map<number, IChapterSelectMapInfo>([
-        [1, { name: '第一章', siteCells: [11, 12, 13, 14], finalBossCells: [14] }],
+        [1, { name: '第一章', openableCells: [11, 12, 13, 14], finalBossCells: [14] }],
     ]);
-    const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, [14]]]), new Map(), 1);
+    const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, cells([14])]]), new Map(), 1);
     assert.equal(rows[0].percent, 25, '进度数字仍是占领率');
     assert.equal(rows[0].state, CHAPTER_SELECT_STATE.Cleared, '状态走首领判据');
 });
 
 test('buildChapterSelectRows：展示全部章节，未解锁一律锁定', () => {
     const maps = new Map<number, IChapterSelectMapInfo>([
-        [1, { name: '第一章', siteCells: [1, 2] }],
-        [2, { name: '笑脸章', siteCells: [3, 4] }],
-        [3, { name: '飞机章', siteCells: [5, 6] }],
+        [1, { name: '第一章', openableCells: [1, 2] }],
+        [2, { name: '笑脸章', openableCells: [3, 4] }],
+        [3, { name: '飞机章', openableCells: [5, 6] }],
     ]);
-    const owned = new Map<number, readonly number[]>([[1, [1, 2]], [2, [3]]]);
+    const owned = new Map<number, IChapterSelectCellState>([[1, cells([1, 2])], [2, cells([3])]]);
     // 配表定义 4 章全集：1、2 可切，3、4 未解锁也占行并锁定。
     const rows = buildChapterSelectRows([1, 2], 2, maps, owned, new Map(), 4);
 
@@ -222,9 +243,9 @@ test('buildChapterSelectRows：展示全部章节，未解锁一律锁定', () =
 });
 
 test('buildChapterSelectRows：没有地图的未解锁章节仍占行（锁定）', () => {
-    const maps = new Map<number, IChapterSelectMapInfo>([[1, { name: '第一章', siteCells: [1] }]]);
+    const maps = new Map<number, IChapterSelectMapInfo>([[1, { name: '第一章', openableCells: [1] }]]);
     // 第 2、3 章没有地图也没解锁：不再跳过，显示为锁定行。
-    const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, [1]]]), new Map(), 3);
+    const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, cells([1])]]), new Map(), 3);
     assert.equal(rows.length, 3, '没有地图的未解锁章节也占行');
     assert.deepEqual(rows.map((row) => row.state), [
         CHAPTER_SELECT_STATE.Cleared,
@@ -244,7 +265,7 @@ test('buildChapterSelectRows：服务端空列表也至少给第 1 章', () => {
 test('buildChapterSelectRows：按章节 ID 使用配表名称，保留进度、锁定和缺项兜底', () => {
     const maps = new Map<number, IChapterSelectMapInfo>([[1, MAP], [2, MAP], [3, MAP]]);
     const names = new Map([[2, '僵笑面具'], [1, '枯菌穹顶'], [4, '尚未开放']]);
-    const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, [11, 12]]]), names);
+    const rows = buildChapterSelectRows([1], 1, maps, new Map([[1, cells([11, 12])]]), names);
     assert.deepEqual(rows.map(row => row.title), ['枯菌穹顶', '僵笑面具']);
     assert.deepEqual(rows.map(row => row.percent), [50, 0]);
     assert.deepEqual(rows.map(row => row.state), ['progress', 'locked']);
@@ -262,6 +283,11 @@ async function runChapterSelectLoader(options: {
     levelRows?: readonly Record<string, unknown>[];
     sites?: ReadonlyArray<{ cellId: number; configId?: string; type?: string }>;
     ownedCells?: readonly number[];
+    unlockedCells?: readonly number[];
+    cellSource?: { hasChapter(chapter: number): boolean; readCells(chapter: number): {
+        readonly unlocked: readonly number[];
+        readonly passed: readonly number[];
+    } | null };
     archive?: { owner: ITerritorySaveOwner; storage: ITerritoryStorage };
     availableChapters?: readonly number[];
     currentChapterId?: number;
@@ -275,7 +301,10 @@ async function runChapterSelectLoader(options: {
             readTerritorySaveOwner: () => options.archive?.owner ?? null,
             createTerritorySaveStore: (owner: ITerritorySaveOwner | null) => options.archive
                 ? new TerritorySaveStore(owner, options.archive.storage)
-                : { loadOwnedCells: () => options.ownedCells ?? [11] },
+                : {
+                    loadOwnedCells: () => options.ownedCells ?? [11],
+                    loadUnlockedCells: () => options.unlockedCells ?? [],
+                },
         },
         '../../main/MainRoleRow': { readRoleRow: () => null },
         '../../net/RequestGuard': { toIdString: String },
@@ -283,7 +312,9 @@ async function runChapterSelectLoader(options: {
             configureTerritoryMap: options.archive ? configureTerritoryMap : (value: unknown) => value,
             TERRITORY_SITE_TYPE,
         },
-        '../model/ChapterSelectRows': { buildChapterSelectRows },
+        '../model/TerritoryOpenedProgress': { collectTerritoryOpenableCells },
+        '../model/ChapterSelectRows': chapterSelectRows,
+        '../model/TerritoryChapterCollectProgress': chapterCollect,
         './TerritoryChapterInfoRepository': {
             TerritoryChapterInfoRepository: { instance: { availableChapters: options.availableChapters ?? [1] } },
         },
@@ -303,7 +334,13 @@ async function runChapterSelectLoader(options: {
             load: async (name: string) => ({
                 json: options.archive
                     ? JSON.parse(readFileSync(path.join(ROOT, 'assets/resources/config/territory-maps', name + '.json'), 'utf8'))
-                    : { name: '旧地图标题', sites: options.sites ?? [{ cellId: 11 }, { cellId: 12 }] },
+                    : {
+                        name: '旧地图标题',
+                        startCellId: -1,
+                        // 假地图也要带 footprint：可开格口径按 footprint 并集算（真地图由 configureTerritoryMap 归一）。
+                        sites: (options.sites ?? [{ cellId: 11 }, { cellId: 12 }])
+                            .map(site => ({ footprint: [site.cellId], ...site })),
+                    },
             }),
         },
         // 除 chapterName / levelInfo 之外的配表一律给空表。
@@ -315,7 +352,8 @@ async function runChapterSelectLoader(options: {
                 return [];
             },
         },
-    }, options.currentChapterId ?? 1, { availableChapters: options.availableChapters ?? [1] });
+    }, options.currentChapterId ?? 1, { availableChapters: options.availableChapters ?? [1] },
+    options.cellSource ?? null);
     return { rows, requested };
 }
 
@@ -332,10 +370,10 @@ test('章节选择从角色持久存档重读通关格子与宝箱，浏览其�
     )));
     const cells = map.sites.filter(site => site.type === TERRITORY_SITE_TYPE.FixedResource).map(site => site.cellId);
     const open = (user = owner) => runChapterSelectLoader({
-        chapterConfigs: [{ chapterId: 1 }, { chapterId: 2 }, { chapterId: 3 }],
+        chapterConfigs: [1, 2, 3].map(chapterId => ({ chapterId, chapterCollectReward })),
         availableChapters: [1, 2], currentChapterId: 2, archive: { owner: user, storage },
     });
-    for (const [count, level] of [[24, 0], [25, 1], [40, 2], [60, 3]]) {
+    for (const [count, level] of [[24, 0], [52, 0], [53, 1], [60, 1]]) {
         writer.saveProgress(1, { ownedCells: cells.slice(0, count) });
         const { rows } = await open();
         assert.equal(rows[0].count, count);
@@ -346,7 +384,7 @@ test('章节选择从角色持久存档重读通关格子与宝箱，浏览其�
     writer.saveProgress(1, { ownedCells: map.sites.map(site => site.cellId) });
     const { rows } = await open();
     assert.equal(rows[0].count, map.sites.length);
-    assert.equal(rows[0].chestLevel, 4);
+    assert.equal(rows[0].chestLevel, 2);
     assert.equal(data.size, 1, '不能因浏览章节写入空存档，覆盖进章时的钱包初值');
     const second = configureTerritoryMap(JSON.parse(readFileSync(
         path.join(ROOT, 'assets/resources/config/territory-maps/chapter_02.json'), 'utf8',
@@ -357,7 +395,7 @@ test('章节选择从角色持久存档重读通关格子与宝箱，浏览其�
     assert.equal(refreshed[0].count, map.sites.length);
     assert.equal(refreshed[1].current, true);
     assert.equal(refreshed[1].count, 42);
-    assert.equal(refreshed[1].chestLevel, 2);
+    assert.equal(refreshed[1].chestLevel, 0);
     for (const other of [{ ...owner, serverId: '2' }, { ...owner, roleId: 'other' }]) {
         const isolated = (await open(other)).rows;
         assert.equal(isolated[0].count, 0);
@@ -416,7 +454,7 @@ test('★★★loadChapterSelectRows：从 levelInfo 认出「本章最后一个
         '没打首领就不发金牌（哪怕占了别的格）');
 });
 
-test('★★★loadChapterSelectRows：区域关占多格 ⇒ 完成度按整片算，地图全通才 100%', async () => {
+test('★★★loadChapterSelectRows：区域关逐格计数，地图全通才 100%', async () => {
     const chapterConfigs = [{ chapterId: 1, chapterName: '枯菌穹顶' }];
     const sites = [
         // 同一关占两格（整片区域一起变已通关外观）
@@ -426,53 +464,103 @@ test('★★★loadChapterSelectRows：区域关占多格 ⇒ 完成度按整片
         // 资源据点的同 configId 多格是**各自独立**的据点，不扩散
         { cellId: 14, configId: 'fixedResource_9', type: 'fixedResource' },
     ];
-    // 只打了 12（整片 {11,12} 都变通）⇒ 2/4，不是 1/4。
     const partial = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [12] });
-    assert.equal(partial.rows[0].percent, 50, '同区域打一格 ⇒ 11、12 都算通关');
+    assert.equal(partial.rows[0].percent, 25, '同区域仅算已通过的格子');
     // 每一格（含资源据点）都通了 ⇒ 才是 100%。
-    const all = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [11, 13, 14] });
+    const all = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [11, 12, 13, 14] });
     assert.equal(all.rows[0].percent, 100);
     assert.equal(all.rows[0].state, CHAPTER_SELECT_STATE.Cleared);
     // 资源据点没占 ⇒ 差一格，不许四舍五入成 100%。
-    const missingResource = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [11, 13] });
+    const missingResource = await runChapterSelectLoader({ chapterConfigs, sites, ownedCells: [11, 12, 13] });
     assert.equal(missingResource.rows[0].percent, 75);
+});
+
+test('服务端通关 10 格、解锁 12 格时列表只显示 10，随机格通关也计入', async () => {
+    const chapterConfigs = [{ chapterId: 1, chapterName: '枯菌穹顶', chapterCollectReward }];
+    const map = configureTerritoryMap(JSON.parse(readFileSync(
+        path.join(ROOT, 'assets/resources/config/territory-maps/chapter_01.json'), 'utf8',
+    )));
+    const siteCells = map.sites
+        .filter(site => site.type === TERRITORY_SITE_TYPE.FixedResource)
+        .slice(0, 14)
+        .map(site => site.cellId);
+    const randomCells = (map.randomSites?.candidateCells ?? []).slice(0, 16);
+    const opened = [...siteCells, ...randomCells];
+    assert.equal(siteCells.length, 14);
+    assert.equal(randomCells.length, 16);
+
+    const data = new Map<string, string>();
+    const storage: ITerritoryStorage = {
+        getItem: key => data.get(key) ?? null,
+        setItem: (key, value) => data.set(key, value),
+    };
+    const owner = { roleId: 'server-cells', serverId: '1' };
+
+    // 只有服务端格子（换设备 / 清缓存后本地没存档）：以前这里直接显示 0。
+    const fromServer = await runChapterSelectLoader({
+        chapterConfigs,
+        archive: { owner, storage },
+        cellSource: {
+            hasChapter: () => true,
+            readCells: () => ({ unlocked: opened, passed: opened }),
+        },
+    });
+    assert.equal(fromServer.rows[0].count, 30, '服务端 30 格全部计入');
+    assert.equal(fromServer.rows[0].total, 261, '分母 = 可开格并集（站点 footprint ∪ 随机候选，不含起始格）');
+    assert.equal(fromServer.rows[0].percent, 11, '30 / 261 ≈ 11%');
+    assert.deepEqual([...fromServer.rows[0].chestTargets], [53, 118, 183, 248]);
+    assert.equal(fromServer.rows[0].chestLevel, 0);
+
+    const writer = new TerritorySaveStore(owner, storage);
+    writer.saveProgress(1, { ownedCells: siteCells, unlockedCells: opened });
+    const fromLocal = await runChapterSelectLoader({ chapterConfigs, archive: { owner, storage } });
+    assert.equal(fromLocal.rows[0].count, 14);
+    for (const count of [0, 10]) {
+        const result = await runChapterSelectLoader({
+            chapterConfigs, archive: { owner, storage },
+            cellSource: {
+                hasChapter: () => true,
+                readCells: () => ({ unlocked: opened.slice(0, 12), passed: opened.slice(0, count) }),
+            },
+        });
+        assert.equal(result.rows[0].count, count);
+        assert.equal(result.rows[0].percent, count === 10 ? 4 : 0);
+    }
 });
 
 // ============================================================
 // 逻辑：宝箱刻度（2026-12-14 效果图改版）
 // ============================================================
 
-test('★chapterChestLevelOf：25/40/60/80 四档阶梯，边界值算达成', () => {
-    assert.equal(chapterChestLevelOf(0), 0);
-    assert.equal(chapterChestLevelOf(24), 0);
-    assert.equal(chapterChestLevelOf(25), 1, '25 格点亮第 1 个');
-    assert.equal(chapterChestLevelOf(39), 1);
-    assert.equal(chapterChestLevelOf(40), 2);
-    assert.equal(chapterChestLevelOf(75), 3, '效果图里的 75 落在第 3 档');
-    assert.equal(chapterChestLevelOf(80), 4);
-    assert.equal(chapterChestLevelOf(177), 4, '超过最后一档仍停在最后一档');
-    assert.equal(CHAPTER_SELECT_CHEST_TIERS.length, 4);
+test('宝箱按配置换算的目标格数逐档点亮', () => {
+    const targets = [53, 118, 183, 248];
+    assert.equal(chapterChestLevelOf(52, targets), 0);
+    assert.equal(chapterChestLevelOf(53, targets), 1);
+    assert.equal(chapterChestLevelOf(118, targets), 2);
+    assert.equal(chapterChestLevelOf(247, targets), 3);
+    assert.equal(chapterChestLevelOf(261, targets), 4);
+    assert.equal(chapterChestLevelOf(261, []), 0);
 });
 
-test('★chapterPassedCount：「当前数量」数与区域扩散同口径', () => {
-    const map: IChapterSelectMapInfo = { name: '第一章', siteCells: [11, 12, 13, 14], areaGroups: [[11, 12]] };
-    assert.equal(chapterPassedCount(map, []), 0);
-    assert.equal(chapterPassedCount(map, [11]), 2, '整片区域算通');
-    assert.equal(chapterPassedCount(map, [11, 13]), 3);
-    assert.equal(chapterPassedCount(map, [11, 12, 13, 14]), 4);
-    assert.equal(chapterPassedCount(null, [11]), 0);
+test('通关格数逐格去重', () => {
+    const map: IChapterSelectMapInfo = { name: '第一章', openableCells: [11, 12, 13, 14] };
+    assert.equal(chapterPassedCount(map, cells([])), 0);
+    assert.equal(chapterPassedCount(map, cells([11, 11])), 1);
+    assert.equal(chapterPassedCount(map, cells([11, 13])), 2);
+    assert.equal(chapterPassedCount(map, cells([11, 12, 13, 14])), 4);
+    assert.equal(chapterPassedCount(null, cells([11])), 0);
 });
 
 test('★buildChapterSelectRows：行里带数量 / 总量 / 宝箱档位与「已开放」标记', () => {
     const maps = new Map<number, IChapterSelectMapInfo>([
-        [1, { name: '第一章', siteCells: [1, 2, 3, 4] }],
-        [2, { name: '第二章', siteCells: [5, 6, 7, 8] }],
+        [1, { name: '第一章', openableCells: [1, 2, 3, 4] }],
+        [2, { name: '第二章', openableCells: [5, 6, 7, 8] }],
     ]);
-    const owned = new Map<number, readonly number[]>([[1, [1, 2, 3]]]);
+    const owned = new Map<number, IChapterSelectCellState>([[1, cells([1, 2, 3])]]);
     const rows = buildChapterSelectRows([1], 1, maps, owned, new Map(), 2);
     assert.equal(rows[0].count, 3, '第 1 章通了 3 格');
     assert.equal(rows[0].total, 4);
-    assert.equal(rows[0].chestLevel, 0, '3 格还没到 25 档');
+    assert.equal(rows[0].chestLevel, 0, '无配置不点亮');
     assert.equal(rows[0].reached, true, '可切的章节算已抵达');
     assert.equal(rows[1].count, 0, '锁定行不数残留存档');
     assert.equal(rows[1].chestLevel, 0);
@@ -480,11 +568,11 @@ test('★buildChapterSelectRows：行里带数量 / 总量 / 宝箱档位与「�
 });
 
 test('★buildChapterSelectRows：25 格以上的章节按格数点亮宝箱', () => {
-    const cells: number[] = [];
-    for (let i = 0; i < 45; i++) cells.push(100 + i);
-    const maps = new Map<number, IChapterSelectMapInfo>([[1, { name: '第一章', siteCells: cells }]]);
-    const owned = new Map<number, readonly number[]>([[1, cells.slice(0, 26)]]);
-    const rows = buildChapterSelectRows([1], 1, maps, owned, new Map(), 1);
+    const openableCells: number[] = [];
+    for (let i = 0; i < 45; i++) openableCells.push(100 + i);
+    const maps = new Map<number, IChapterSelectMapInfo>([[1, { name: '第一章', openableCells, chestTargets: [25, 30, 35, 40] }]]);
+    const opened = new Map<number, IChapterSelectCellState>([[1, cells(openableCells.slice(0, 26))]]);
+    const rows = buildChapterSelectRows([1], 1, maps, opened, new Map(), 1);
     assert.equal(rows[0].count, 26);
     assert.equal(rows[0].total, 45);
     assert.equal(rows[0].chestLevel, 1, '26 格只点亮 25 这一档');
@@ -495,21 +583,39 @@ test('★buildChapterSelectRows：25 格以上的章节按格数点亮宝箱', (
 // 逻辑：章节宝箱领取（后端 Info / Get）
 // ============================================================
 
-test('★chapterChestClaimable / chapterChestGlowIndex：只点亮已达成且未领取的档位', () => {
+test('★chapterChestClaimable：已达成且未领取的档位可领/发光，已领取与未达成的都不发光', () => {
     assert.equal(chapterChestClaimable(2, [], 1), true);
     assert.equal(chapterChestClaimable(2, [], 2), true);
-    assert.equal(chapterChestClaimable(2, [], 3), false, '未达成的档位不可领');
-    assert.equal(chapterChestClaimable(2, [2], 2), false, '已领取的档位不可重复领');
-    assert.equal(chapterChestClaimable(2, [2], 1), true);
+    assert.equal(chapterChestClaimable(2, [], 3), false, '未达成的档位不可领也不发光');
+    assert.equal(chapterChestClaimable(2, [2], 2), false, '已领取的档位不可重复领也不发光');
+    assert.equal(chapterChestClaimable(2, [2], 1), true, '已领最高档不影响更低未领档发光');
+    assert.equal(chapterChestClaimable(4, [2, 4], 1), true, '已领 2/4 档时未领的 1 档仍发光');
+    assert.equal(chapterChestClaimable(4, [2, 4], 2), false, '已领 2 档不发光');
+    assert.equal(chapterChestClaimable(4, [2, 4], 3), true, '已领 2/4 档时未领的 3 档仍发光');
+    assert.equal(chapterChestClaimable(4, [2, 4], 4), false, '已领 4 档不发光');
     assert.equal(chapterChestClaimable(0, [], 1), false);
     assert.equal(chapterChestClaimable(2, [], 0), false);
     assert.equal(chapterChestClaimable(2, [], 5), false);
+});
 
-    assert.equal(chapterChestGlowIndex(0, []), 0, '没有达成档位不发光');
-    assert.equal(chapterChestGlowIndex(2, []), 2, '最高达成档发光');
-    assert.equal(chapterChestGlowIndex(2, [2]), 1, '最高档领了 ⇒ 光效落到剩下可领的最高档');
-    assert.equal(chapterChestGlowIndex(2, [1, 2]), 0, '全部领完不再发光');
-    assert.equal(chapterChestGlowIndex(4, [2, 4]), 3, '跳过已领档位找最高可领档');
+test('★chapterClaimableIndexes：奖励框一次领取该章全部可领档位（升序、已领排除）', () => {
+    assert.deepEqual(chapterClaimableIndexes(0, []), [], '一档未达成不返回可领');
+    assert.deepEqual(chapterClaimableIndexes(2, []), [1, 2], '达成 2 档且未领 ⇒ 两档都可领');
+    assert.deepEqual(chapterClaimableIndexes(4, [2, 4]), [1, 3], '已领档位排除、按档位升序');
+    assert.deepEqual(chapterClaimableIndexes(4, [1, 2, 3, 4]), [], '全部领完返回空');
+    assert.deepEqual(chapterClaimableIndexes(9, []), [1, 2, 3, 4], '超出档位上限按 4 档封顶');
+});
+
+test('列表显示期间收到通关推送时更新进度、宝箱和首领状态，保留领取记录', () => {
+    const map = { ...MAP, chestTargets: [1, 2, 3, 4], finalBossCells: [14] };
+    const rows = buildChapterSelectRows([1], 1, new Map([[1, map]]), new Map([[1, cells([11])]]), new Map(), 2);
+    const [first, locked] = withChapterClaimedIndexes(rows, 1, [1]);
+    const next = chapterSelectRows.withChapterPassedCells(first, [11, 14, 14]);
+    assert.deepEqual([next.count, next.percent, next.chestLevel, next.state], [2, 50, 2, CHAPTER_SELECT_STATE.Cleared]);
+    assert.deepEqual(next.claimedIndexes, [1]);
+    assert.equal(chapterSelectRows.withChapterPassedCells(next, [11, 14]), next);
+    assert.equal(chapterSelectRows.withChapterPassedCells(locked, [11]), locked);
+    assert.equal(first.count, 1);
 });
 
 test('★withChapterClaimedIndexes：按章节写入已领下标，过滤非法值并排序去重', () => {
@@ -522,7 +628,7 @@ test('★withChapterClaimedIndexes：按章节写入已领下标，过滤非法�
 });
 
 test('★normalizeChapterTitleRewardIndexList / readChapterTitleRewardGetRsp：解析后端已领列表与领取回包', () => {
-    const max = CHAPTER_SELECT_CHEST_TIERS.length;
+    const max = CHAPTER_SELECT_CHEST_COUNT;
     assert.deepEqual(normalizeChapterTitleRewardIndexList([4, 2, 0, 5, 2, '3'], max), [2, 3, 4]);
     assert.deepEqual(normalizeChapterTitleRewardIndexList(null, max), [], '空列表按未领取处理');
     assert.deepEqual(normalizeChapterTitleRewardIndexList('bad', max), []);
@@ -730,8 +836,12 @@ test('ChapterSelectPanel.prefab：模板可在编辑器预览，装饰节点默�
     assert.equal(data[nodeIndexOf(data, 'Lock')]._active, false);
     for (let i = 1; i <= 4; i++) {
         assert.equal(data[nodeIndexOf(data, `Glow${i}`)]._active, false, `Glow${i} 默认不发光`);
-        assert.equal(componentOf(data, `Chest${i}`, 'cc.Sprite')._spriteFrame?.__uuid__,
+        const chestSprite = componentOf(data, `Chest${i}`, 'cc.Sprite');
+        assert.equal(chestSprite._spriteFrame?.__uuid__,
             imageUuid('chest_off'), `Chest${i} 默认必须是关着的箱子`);
+        assert.equal(chestSprite._sizeMode, 1, `Chest${i} 必须用 TRIMMED 原始尺寸，避免固定框拉伸变形`);
+        const chestSize = componentOf(data, `Chest${i}`, 'cc.UITransform')._contentSize as { width: number; height: number };
+        assert.deepEqual([chestSize.width, chestSize.height], [53, 48], `Chest${i} 默认尺寸应贴合 chest_off`);
     }
 });
 
@@ -748,6 +858,11 @@ test('ChapterSelectPanel.prefab：弹窗与行脚本都挂在正确节点上', (
     const sceneButton = componentOf(data, 'Scene', 'cc.Button');
     assert.equal(sceneButton._transition, 0);
     assert.equal(sceneButton._target, null);
+    // 奖励框整框点击：Card 挂按钮，四个宝箱本身不再各自挂按钮
+    assert.ok(types('Card').includes('cc.Button'), 'Card（奖励框）缺 cc.Button');
+    for (let i = 1; i <= 4; i++) {
+        assert.ok(!types(`Chest${i}`).includes('cc.Button'), `Chest${i} 不应再挂独立领奖按钮`);
+    }
 });
 
 test('ChapterSelectPanel.prefab：@property 引用形态正确（Sprite/Label 不能存成 Node）', () => {
@@ -784,17 +899,16 @@ test('ChapterSelectPanel.prefab：@property 引用形态正确（Sprite/Label �
     assert.equal(data[(item.selectButton as { __id__: number }).__id__], componentOf(data, 'Scene', 'cc.Button'));
     assert.equal(targetType(item.axis), 'cc.UITransform');
     assert.equal(targetType(item.axisFill), 'cc.UITransform');
-    for (const list of ['chestSprites', 'chestGlows', 'chestButtons', 'trackDots', 'tierLabels']) {
+    for (const list of ['chestSprites', 'chestGlows', 'trackDots', 'tierLabels']) {
         const value = item[list] as Array<{ __id__: number }>;
         assert.equal(value.length, 4, `${list} 必须正好 4 个`);
     }
-    const chestButtons = item.chestButtons as Array<{ __id__: number }>;
-    for (let i = 0; i < chestButtons.length; i++) {
-        const button = data[chestButtons[i].__id__];
-        assert.equal(button, componentOf(data, `Chest${i + 1}`, 'cc.Button'), `chestButtons[${i}] 要指向 Chest${i + 1}`);
-        assert.equal(button._transition, 0, '宝箱按钮不用过渡态');
-        assert.equal(button._target, null, '宝箱按钮 target 必须为 null');
-    }
+    assert.equal(item.chestButtons, undefined, '宝箱按钮数组已下线，改由奖励框整框点击');
+    const rewardBoxButton = item.rewardBoxButton as { __id__: number };
+    const cardButton = componentOf(data, 'Card', 'cc.Button');
+    assert.equal(data[rewardBoxButton.__id__], cardButton, 'rewardBoxButton 要指向 Card 上的 cc.Button');
+    assert.equal(cardButton._transition, 0, '奖励框按钮不用过渡态');
+    assert.equal(cardButton._target, null, '奖励框按钮 target 必须为 null');
     const frameFields = ['dotOnFrame', 'dotOffFrame', 'chestOnFrame', 'chestOffFrame',
         'trackDotOnFrame', 'trackDotOffFrame'];
     for (const field of frameFields) {
@@ -857,13 +971,25 @@ test('ChapterSelectPanel.prefab：Content 不许挂 cc.Layout（会每帧覆盖�
     assert.deepEqual(children, ['Item']);
 });
 
-test('ChapterSelectPanel 接线：打开拉 Info、点击宝箱调 Get、回包展示奖励', () => {
+test('ChapterSelectPanel 接线：打开拉 Info、点奖励框一次领完该章可领档位、统一飘奖', () => {
     const panel = readFileSync(path.join(ROOT, 'assets/script/app/main/ChapterSelectPanel.ts'), 'utf8');
     assert.ok(panel.includes('fetchClaimedIndexes'), '打开面板要查已领档位');
-    assert.ok(panel.includes('this.rewards.claim('), '点宝箱要走后端领取');
-    assert.ok(panel.includes('showRewardQueued(claim.goods)'), '领取回包要展示奖励');
-    assert.ok(panel.includes('item.onClaim = this.claimChest'), '行内宝箱点击要回到面板');
+    assert.ok(panel.includes('const indexes = chapterClaimableIndexes(row.chestLevel, row.claimedIndexes)'),
+        '奖励框一次领取要取该章全部可领档位');
+    assert.ok(panel.includes('for (let i = 0; i < indexes.length; i++)'), '多档可领要逐档领取');
+    assert.ok(panel.includes('this.rewards.claim(chapterId, indexes[i], this)'), '逐档调 Get 领取');
+    assert.ok(panel.includes('showRewardQueued(goods)'), '全部领完后一次性展示奖励');
+    assert.ok(panel.includes('item.onClaim = this.claimAllRewards'), '奖励框点击要回到面板');
     const item = readFileSync(path.join(ROOT, 'assets/script/app/main/ChapterSelectItem.ts'), 'utf8');
-    assert.ok(item.includes('Button.EventType.CLICK, this.claimChest'), '宝箱按钮必须在 onLoad 绑具名点击方法');
-    assert.ok(item.includes('button.interactable = claimable'), '可领状态决定宝箱按钮是否可点');
+    assert.ok(item.includes('Button.EventType.CLICK, this.claimRewardBox'), '奖励框按钮必须在 onLoad 绑具名点击方法');
+    assert.ok(item.includes('this.rewardBoxButton.interactable = !pending'),
+        '整框按钮仅在可领且未在领奖时可点');
+    assert.ok(item.includes('chapterClaimableIndexes(level, row.claimedIndexes).length > 0'),
+        '无任何可领档位时奖励框不可点');
+    assert.ok(item.includes('this.chestGlows[i].active = chapterChestClaimable(level, row.claimedIndexes, index)'),
+        '已达成且未领的档位才发光，已领取的奖励 icon 无背景光');
+    assert.ok(item.includes('const claimed = row.claimedIndexes.includes(index)'),
+        '宝箱开/关按是否已领取判定');
+    assert.ok(item.includes('this.chestSprites[i].spriteFrame = claimed ? this.chestOnFrame : this.chestOffFrame'),
+        '仅领取后显示开箱，可领取状态仍显示关箱');
 });

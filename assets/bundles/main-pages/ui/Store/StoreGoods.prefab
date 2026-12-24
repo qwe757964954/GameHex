@@ -2154,6 +2154,9 @@
     "itemIcon": {
       "__id__": 45
     },
+    "itemIconSize": {
+      "__id__": 43
+    },
     "itemCount": {
       "__id__": 50
     },
@@ -2848,7 +2851,7 @@
       "b": 250,
       "a": 255
     },
-    "_string": "随机兵种卷轴",
+    "_string": "随机卡牌碎片",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -2995,7 +2998,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "97feac0b-00e3-4686-89c7-92e1b2650576@f9941",
+      "__uuid__": "33a98814-05bd-4c78-941f-3baf151fac42@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -3889,6 +3892,9 @@
     "itemIcon": {
       "__id__": 107
     },
+    "itemIconSize": {
+      "__id__": 105
+    },
     "itemCount": {
       "__id__": 112
     },
@@ -4583,7 +4589,7 @@
       "b": 250,
       "a": 255
     },
-    "_string": "民兵",
+    "_string": "天赋石",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -4730,7 +4736,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "b64132cb-c7c6-4aa2-90bd-ce8f0cca515c@f9941",
+      "__uuid__": "998ef010-e6ed-40da-b33a-4d454588e8fe@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -5623,6 +5629,9 @@
     },
     "itemIcon": {
       "__id__": 169
+    },
+    "itemIconSize": {
+      "__id__": 167
     },
     "itemCount": {
       "__id__": 174
@@ -7359,6 +7368,9 @@
     "itemIcon": {
       "__id__": 231
     },
+    "itemIconSize": {
+      "__id__": 229
+    },
     "itemCount": {
       "__id__": 236
     },
@@ -9094,6 +9106,9 @@
     "itemIcon": {
       "__id__": 293
     },
+    "itemIconSize": {
+      "__id__": 291
+    },
     "itemCount": {
       "__id__": 298
     },
@@ -9788,7 +9803,7 @@
       "b": 250,
       "a": 255
     },
-    "_string": "啤酒",
+    "_string": "守卫塔芯片",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -10829,6 +10844,9 @@
     "itemIcon": {
       "__id__": 355
     },
+    "itemIconSize": {
+      "__id__": 353
+    },
     "itemCount": {
       "__id__": 360
     },
@@ -11523,7 +11541,7 @@
       "b": 250,
       "a": 255
     },
-    "_string": "禁军升级卷轴",
+    "_string": "守卫塔升级图纸",
     "_horizontalAlign": 1,
     "_verticalAlign": 1,
     "_actualFontSize": 23,
@@ -12563,6 +12581,9 @@
     },
     "itemIcon": {
       "__id__": 417
+    },
+    "itemIconSize": {
+      "__id__": 415
     },
     "itemCount": {
       "__id__": 422

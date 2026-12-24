@@ -136,7 +136,6 @@ export interface ITerritoryStationRender {
     readonly levelBubbleAnchorFrame?: SpriteFrame | null;
     readonly levelBubbleAnchorHeight?: number;
     readonly levelBubbleTextColor?: Color;
-    readonly chapterEntry?: boolean;
     readonly interactive: boolean;
     readonly isLoading?: boolean;
     readonly hidden?: boolean;
@@ -252,7 +251,6 @@ export class TerritoryStationView extends Component {
     conditionChestOpacity: UIOpacity = null!;
 
     private site: TerritoryStationTarget | null = null;
-    private chapterEntry = false;
     private clickable = true;
     private localOffsets: Readonly<{
         icon: Vec3;
@@ -916,7 +914,6 @@ export class TerritoryStationView extends Component {
         if (this.silverChestPopCellId !== null && contentCellId !== this.silverChestPopCellId) {
             this.resetSilverChestPop();
         }
-        this.chapterEntry = content.chapterEntry === true;
         this.lastContent = content;
         this.conditionMode = isCondition;
         this.iconSizeScale = content.iconScale && content.iconScale > 0 ? content.iconScale : 1;
@@ -1287,7 +1284,7 @@ export class TerritoryStationView extends Component {
             this.toggleDecorationBubble();
             return;
         }
-        if (this.chapterEntry || this.site) {
+        if (this.site) {
             EventMgr.instance.emit(TERRITORY_EVENTS.STATION_TAP, { target: this.site });
         }
     };

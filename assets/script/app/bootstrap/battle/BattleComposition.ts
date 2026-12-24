@@ -8,6 +8,7 @@ import type { ProcedurePreloadContext } from '../../../framework/procedure/Proce
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
 import { GAME_AUDIO } from '../../ResConst';
 import { BattleResultService } from '../../battle/BattleResultService';
+import { ZC_BATTLE_TYPE_ITEM_BATTLE } from '../../battle/BattleStartModel';
 import { BATTLE_RESULT_LOSE, BATTLE_RESULT_WIN, finishBattle } from '../../battle/BattleStartService';
 import { Toast } from '../../common/Toast';
 import { reportBattleGuideSettled } from '../../guide/application/GuideEvents';
@@ -156,7 +157,7 @@ export class BattleComposition extends ControllerBase {
         popups: BattlePopupHost,
     ): ZCBattleSettlementController {
         return new ZCBattleSettlementController(this.context, this.createSettlementServices(resources, popups),
-            { hasPveContext: !!entry.pveContext });
+            { hasPveContext: !!entry.pveContext && entry.battleType !== ZC_BATTLE_TYPE_ITEM_BATTLE });
     }
 
     private createSettlementServices(

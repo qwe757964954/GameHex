@@ -357,7 +357,8 @@ test('★★★条目预制体：13 个引用全绑、Info 是横排 Layout、�
     // 名字样式：字号 / 左对齐 / 不换行；**占位文字必须空**
     // （虚拟列表在 `render` 之前就实例化条目，占位会漏出首帧）
     const nameLabel = itemComps(itemNode('NameText')!).find((c) => c.__type__ === 'cc.Label')!;
-    assert.equal(nameLabel._fontSize, 24, '★名字按蓝湖多队伍效果图使用 24px');
+    assert.equal(nameLabel._fontSize, 36.75, '★玩家名字号 ×1.5（24.5 → 36.75，框 238.5×33 + lh 57 同步放大）');
+    assert.equal(nameLabel._actualFontSize, 21, '★SHRINK 下实际字号 1.5× 基线 14 → 21');
     assert.equal(nameLabel._horizontalAlign, 0, '★名字左对齐');
     assert.equal(nameLabel._enableWrapText, false, '★名字不换行');
     assert.equal(nameLabel._string, '', '★名字占位必须空');

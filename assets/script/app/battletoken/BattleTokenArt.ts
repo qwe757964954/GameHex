@@ -1,4 +1,4 @@
-import { COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
+import { COMMON_ART_ROOT, TABBAR_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import type { IItemIconRef } from '../common/RewardIcon';
 import { COMMON_SPRITE_TYPE } from '../common/CommonArt';
 
@@ -6,8 +6,8 @@ const BT_ART_ROOT = 'image/battletoken';
 
 export const BT_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     bg: 'bt_bg',
-    panelBg: 'ui/panel/cu_tybg',
-    titleBg: 'ui/panel/titlebg',
+    panelBg: 'ui/panel/bg',
+    titleBg: 'ui/panel/title',
     qipao: 'bt_qipao',
     rowBg2: 'bt_row_bg_2',
     rowBg3: 'bt_row_bg_3',
@@ -44,16 +44,16 @@ export function btPageArtPath(artKey: string, part: BTPageArtPart): string {
 }
 
 export function btArtPath(key: string): string | null {
-    if (key === 'panelBg') return spriteFramePath(COMMON_ART_ROOT, 'ui/panel/cu_tybg');
-    if (key === 'titleBg') return spriteFramePath(COMMON_ART_ROOT, 'ui/panel/titlebg');
+    if (key === 'panelBg') return spriteFramePath(COMMON_ART_ROOT, 'ui/panel/bg');
+    if (key === 'titleBg') return spriteFramePath(COMMON_ART_ROOT, 'ui/panel/title');
     const name = BT_ART_NAMES[key];
     if (!name) return null;
     return spriteFramePath(BT_ART_ROOT, name);
 }
 
-export const BT_SHARED_BOTTOM_BAR = { root: COMMON_ART_ROOT, name: 'cu_diban_bg' } as const;
+export const BT_SHARED_BOTTOM_BAR = { root: TABBAR_ART_ROOT, name: 'tabbar_bg' } as const;
 
-export const BT_SHARED_BACK = { root: COMMON_ART_ROOT, name: 'ui/button/cu_btn_fan_hui' } as const;
+export const BT_SHARED_BACK = { root: COMMON_ART_ROOT, name: 'ui/button/btn_back' } as const;
 
 export const BT_SHARED_LOCK_MASK = { root: 'image/sevenDay', name: 'sd_bb24' } as const;
 
@@ -71,7 +71,6 @@ export const BT_ART_SLICED: ReadonlySet<string> = new Set<string>([
     BT_ART_NAMES.lineBg,
     BT_ART_NAMES.bg,
     BT_ART_NAMES.panelBg,
-    BT_ART_NAMES.titleBg,
     BT_ART_NAMES.qipao,
 ]);
 

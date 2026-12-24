@@ -125,7 +125,7 @@ export class TowerRecruitController extends ControllerBase {
             case RecruitAction.Help:
                 this.dialog = {
                     title: '招募说明',
-                    body: '单次招募消耗 1 杯啤酒，十连消耗 10 杯。\n点击塔卡可查看碎片进度，选择不影响掉落。\n\n集齐碎片后，可在防御塔页激活或升星。',
+                    body: '单次招募消耗 1 个守卫塔芯片，十连消耗 10 个。\n点击塔卡可查看碎片进度，选择不影响掉落。\n\n集齐碎片后，可在防御塔页激活或升星。',
                 };
                 break;
             case RecruitAction.Detail:
@@ -156,9 +156,9 @@ export class TowerRecruitController extends ControllerBase {
 
     private showSupply(missing: number): void {
         this.dialog = {
-            title: missing ? '啤酒不足' : '获取啤酒',
+            title: missing ? '守卫塔芯片不足' : '获取守卫塔芯片',
             supply: true,
-            body: (missing ? `还差 ${missing} 杯啤酒\n\n` : '') + '可在资源商店兑换，\n也可从部分关卡奖励中获得。',
+            body: (missing ? `还差 ${missing} 个守卫塔芯片\n\n` : '') + '可在资源商店兑换，\n也可从部分关卡奖励中获得。',
         };
     }
 

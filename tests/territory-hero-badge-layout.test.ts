@@ -4,8 +4,8 @@
  *
  * 本文件锁两件事：
  * ① 触发口径回到 11-10 的 `detectTerritoryHeroBadges`（仅本次新达成，长满 100% + 刷光）；
- * ② 版面（2026-12-08 用户口径）：整条换成战斗里「点地块翻出来的小卡牌」——
- *    品级卡框 103×126 + 碎片图标当卡面，**卡名那条深色横带换成进度**（88×18 居中），
+ * ② 版面（2026-12-23 品质框换新）：整条换成战斗里「点地块翻出来的小卡牌」——
+ *    品级方框 113×113 + 碎片图标 98×98 居中当卡面，进度条（88×18）压在方框底部内侧，
  *    卡牌底边贴在底栏「卡牌」图标顶边（`LiftAnchor.y = 0`，旧口径是再上抬 10px）。
  */
 import assert from 'node:assert/strict';
@@ -167,16 +167,16 @@ test('视图：每场都长满 ⇒ 每场都刷光，白字百分比、不补挂
 });
 
 // ============================================================
-// ③ 版面：战斗里那张小卡牌（品级框 103×126 + 卡面，卡名横带换成进度）
+// ③ 版面：战斗里那张小卡牌（品级方框 113×113 + 卡面，进度压在方框底部内侧）
 // ============================================================
 
-test('★ prefab：卡框 103×126 打底、卡面 98×98 落在图案区，且卡框排在卡面之前', () => {
+test('★ prefab：卡框 113×113 打底、卡面 98×98 居中，且卡框排在卡面之前', () => {
     const all = objects();
     const root = all[1];
     const card = named(all, 'BadgeCard');
     assert.equal(card._parent?.__id__, 1, '卡框挂在根节点下');
-    assert.equal(transformOf(all, card)._contentSize?.width, 103, '与 ZCGameCardReveal 的 Frame 同尺寸');
-    assert.equal(transformOf(all, card)._contentSize?.height, 126);
+    assert.equal(transformOf(all, card)._contentSize?.width, 113, '与 ZCGameCardReveal 的 Frame 同尺寸');
+    assert.equal(transformOf(all, card)._contentSize?.height, 113);
     const types = (card._components ?? []).map((ref) => all[ref.__id__]?.__type__);
     assert.ok(types.includes('cc.Sprite'), '卡框是美术图（Sprite），不是画出来的');
 
@@ -184,30 +184,30 @@ test('★ prefab：卡框 103×126 打底、卡面 98×98 落在图案区，且�
     assert.equal(transformOf(all, icon)._contentSize?.width, 98);
     assert.equal(transformOf(all, icon)._contentSize?.height, 98);
     assert.equal(icon._lpos?.x, 0, '卡面水平居中');
-    assert.equal(icon._lpos?.y, 13.5, '卡面贴着底部横带顶沿（与战斗那张卡同一条）');
+    assert.equal(icon._lpos?.y, 0, '卡面在方形框内居中（与战斗那张卡同一条）');
 
     const children = (root._children ?? []).map((child) => all[child.__id__]?._name);
     assert.ok(children.indexOf('BadgeCard') < children.indexOf('BadgeIcon'),
         '渲染序：卡框在卡面下面');
 });
 
-test('★ prefab：进度搬进卡名横带 —— 88×18 居中，百分比压在条正中且不出横带', () => {
+test('★ prefab：进度压在卡框底部内侧 —— 88×18 居中，百分比压在条正中且不出框', () => {
     const all = objects();
     const bar = named(all, 'BadgeBarBg');
     const fill = named(all, 'BadgeBarFill');
     const percent = named(all, 'BadgePercent');
     assert.equal(transformOf(all, bar)._contentSize?.width, 88);
     assert.equal(transformOf(all, bar)._contentSize?.height, 18);
-    // 卡框底部横带：局部 y -36 ~ -61（中心 -48.5，26px 高）
+    // 新方框 113×113，边框约 4px，内容区局部 y -52.5 ~ 52.5；进度条贴底内沿居中
     assert.equal(bar._lpos?.x, 0, '条水平居中（旧版靠 x=23 与碎片图并排）');
-    assert.equal(bar._lpos?.y, -48.5);
+    assert.equal(bar._lpos?.y, -43.5);
     assert.equal(fill._lpos?.x, bar._lpos?.x, '填充与槽底对齐');
     assert.equal(fill._lpos?.y, bar._lpos?.y);
     assert.equal(percent._lpos?.x, bar._lpos?.x, '百分比与进度条同一中心');
     assert.equal(percent._lpos?.y, bar._lpos?.y);
     const half = 9;
-    assert.ok((bar._lpos?.y ?? 0) + half <= -36 && (bar._lpos?.y ?? 0) - half >= -61,
-        '进度条必须整体落在横带里（啃到卡框描边就说明横带没量对）');
+    assert.ok((bar._lpos?.y ?? 0) + half <= -34.5 && (bar._lpos?.y ?? 0) - half >= -52.5,
+        '进度条必须整体落在方框内沿里（啃到描边就说明底部内距没量对）');
 });
 
 test('★ 位置：卡牌底边贴底栏卡牌图标顶边（LiftAnchor 0），中心再抬自身半高', () => {
@@ -229,8 +229,8 @@ test('prefab：根节点 = 卡框尺寸，BadgePercent 的 Label 版面，五个
     const root = all[1];
     assert.equal(root?._name, 'HeroFragmentBadge');
     const rootTransform = transformOf(all, root);
-    assert.equal(rootTransform._contentSize?.width, 103);
-    assert.equal(rootTransform._contentSize?.height, 126);
+    assert.equal(rootTransform._contentSize?.width, 113);
+    assert.equal(rootTransform._contentSize?.height, 113);
     const percent = named(all, 'BadgePercent');
     const index = all.indexOf(percent);
     assert.ok(root._children?.some((child) => child.__id__ === index), '必须挂在根节点下');
@@ -238,7 +238,7 @@ test('prefab：根节点 = 卡框尺寸，BadgePercent 的 Label 版面，五个
     assert.deepEqual(componentTypes, ['cc.UITransform', 'cc.Label']);
     const label = all[(percent._components ?? [])[1].__id__];
     assert.equal(label?._string, '0%');
-    assert.equal(label?._fontSize, 14, '横带只有 26px，字号跟着收');
+    assert.equal(label?._fontSize, 14, '进度条只有 18px 高，字号跟着收');
     assert.equal(label?._lineHeight, 18);
     assert.equal(label?._isSystemFontUsed, true);
     assert.equal(label?._font, null);

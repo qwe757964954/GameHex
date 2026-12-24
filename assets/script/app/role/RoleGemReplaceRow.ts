@@ -29,22 +29,22 @@ export class RoleGemReplaceRow extends Component {
     valueLabel: Label = null!;
 
     @property(Color)
-    private normalBackground = Color.WHITE;
+    private normalBackground: Color = Color.WHITE.clone();
 
     @property(Color)
-    private selectedBackground = Color.WHITE;
+    private selectedBackground: Color = Color.WHITE.clone();
 
     @property(Color)
-    private normalKeyword = Color.WHITE;
+    private normalKeyword: Color = Color.WHITE.clone();
 
     @property(Color)
-    private normalValue = Color.WHITE;
+    private normalValue: Color = Color.WHITE.clone();
 
     @property(Color)
-    private selectedKeyword = Color.WHITE;
+    private selectedKeyword: Color = Color.WHITE.clone();
 
     @property(Color)
-    private selectedValue = Color.WHITE;
+    private selectedValue: Color = Color.WHITE.clone();
 
     setSelected(selected: boolean): void {
         this.background.color = selected ? this.selectedBackground : this.normalBackground;

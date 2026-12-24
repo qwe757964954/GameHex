@@ -369,20 +369,20 @@ test('B3 大页签在 prefab 上绑定主页同款金色选中底板', () => {
 });
 
 test('B4 `roleProperty` 资源档图标映射（`8` 洗炼石 2026-09-29 补图）', () => {
-    assert.equal(GIFT_RES_ICON_ART[10], '图标_幻灵玉', 'coin 的图标是幻灵玉，别再叫元宝');
+    assert.equal(GIFT_RES_ICON_ART[10], '图标_钻石', 'coin 的图标是钻石，别再叫元宝');
     // ⚠️ 2026-09-29：`icons/resource/图标_洗炼石.png` 已存在（旧断言「整工程没有这张图」过时），
     //    8 不再降级成「只画品质框」。映射真源 = `roleProperty.json` 的 `icon` 列。
     assert.equal(GIFT_RES_ICON_ART[8], '图标_洗炼石');
 
     // 目录统一到 `icons/resource`（真源 `roleProperty.icon`，与 `resolveRewardIconRef` 同源）
-    assert.deepEqual(giftResIconRef(10), { root: 'icons/resource', name: '图标_幻灵玉' });
+    assert.deepEqual(giftResIconRef(10), { root: 'icons/resource', name: '图标_钻石' });
     assert.ok(giftResIconRef(6), '6 灵石有图');
     assert.ok(giftResIconRef(7), '7 铜币有图');
     assert.ok(giftResIconRef(9), '9 体力有图');
     assert.deepEqual(giftResIconRef(8), { root: 'icons/resource', name: '图标_洗炼石' }, '洗炼石已补图，不再降级');
     assert.equal(giftResIconRef(10992), null, '道具 id 走 item 表，不走这条路径');
 
-    assert.equal(giftCurrencyIconRef().name, '图标_幻灵玉');
+    assert.equal(giftCurrencyIconRef().name, '图标_钻石');
 });
 
 test('B5 ⚠️ 奖励图标两级兜底：`item.icon` 优先，查不到（或老格式裸名）才走 resbar', () => {
@@ -392,11 +392,11 @@ test('B5 ⚠️ 奖励图标两级兜底：`item.icon` 优先，查不到（或�
         { root: 'icons/item', name: '图标_兵书随机' },
     );
     // ② item 表查不到（roleProperty 货币档）⇒ resbar
-    assert.deepEqual(resolveGiftIconRef(undefined, 10), { root: 'icons/resource', name: '图标_幻灵玉' });
+    assert.deepEqual(resolveGiftIconRef(undefined, 10), { root: 'icons/resource', name: '图标_钻石' });
     // ③ item.icon 是老格式裸组件名（解析不出）⇒ **继续往下兜底**，不能返回 null
     assert.deepEqual(
         resolveGiftIconRef({ icon: '图标_图纸_帽子' }, 10),
-        { root: 'icons/resource', name: '图标_幻灵玉' },
+        { root: 'icons/resource', name: '图标_钻石' },
         '裸名必须返 null（否则会拿组件名当路径去 load），然后兜底到货币图',
     );
     // ④ 两边都没有 ⇒ null
@@ -404,20 +404,19 @@ test('B5 ⚠️ 奖励图标两级兜底：`item.icon` 优先，查不到（或�
     assert.equal(resolveGiftIconRef({ icon: '' }, 99999), null);
 });
 
-test('B6 品质框：`clamp(quality − 1, 1, 4)` —— 与七日狂欢**同算法**（不是 `quality` 直接当档）', () => {
-    // `item.quality` 实测 1~7，而 `image/frame/` 只有 4 张框 ⇒ 必须压档。
-    // 算法是 `Math.floor(quality) - 1` 再 clamp 到 1..4（见 `GiftArt.qualityFrameLevel`，
-    // 与 `SevenDayArt.qualityFrameLevel` 逐字一致）——
-    // ⇒ **q1/q2 → 框1**、q3 → 框2、q4 → 框3、q5 及以上 → 框4。
-    // 别「顺手修正」成 q2 → 框2：那样礼包和七日的同一件道具会长得不一样。
-    assert.equal(qualityFrameName(1), 'common_img_pzk_01');
-    assert.equal(qualityFrameName(2), 'common_img_pzk_01', 'q1/q2 同档（算法是 quality-1）');
-    assert.equal(qualityFrameName(3), 'common_img_pzk_02');
-    assert.equal(qualityFrameName(4), 'common_img_pzk_03');
-    assert.equal(qualityFrameName(5), 'common_img_pzk_04');
-    assert.equal(qualityFrameName(99), 'common_img_pzk_04', '超上限收敛到 4');
-    assert.equal(qualityFrameName(0), 'common_img_pzk_01', '下限收敛到 1');
-    assert.equal(qualityFrameName(Number.NaN), 'common_img_pzk_01', 'NaN 也收敛到 1，别产出 pzk_0NaN');
+test('B6 品质框：按品质颜色映射 7 档（灰白 / 绿 / 蓝 / 紫 / 金 / 红 / 彩）', () => {
+    // `item.quality` 实测 1~7，蓝湖切图按颜色编号（01 金 / 02 紫 / 03 绿 / 04 蓝 /
+    // 05 灰白 / 06 红 / 07 彩），与礼包 / 七日 / 活动 / 首充 / 战令共用同一套 `qualityFrameName`。
+    assert.equal(qualityFrameName(1), 'common_img_pzk_05');
+    assert.equal(qualityFrameName(2), 'common_img_pzk_03');
+    assert.equal(qualityFrameName(3), 'common_img_pzk_04');
+    assert.equal(qualityFrameName(4), 'common_img_pzk_02');
+    assert.equal(qualityFrameName(5), 'common_img_pzk_01');
+    assert.equal(qualityFrameName(6), 'common_img_pzk_06');
+    assert.equal(qualityFrameName(7), 'common_img_pzk_07');
+    assert.equal(qualityFrameName(99), 'common_img_pzk_07', '超上限收敛到 7');
+    assert.equal(qualityFrameName(0), 'common_img_pzk_05', '下限收敛到 1');
+    assert.equal(qualityFrameName(Number.NaN), 'common_img_pzk_05', 'NaN 也收敛到 1，别产出 pzk_0NaN');
 });
 
 // ============================================================

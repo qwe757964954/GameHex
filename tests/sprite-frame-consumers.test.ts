@@ -63,19 +63,16 @@ test('商城保留资源路径与释放入口', async () => {
     assert.equal(frames[0].refs, 0);
 });
 
-test('物品的 image 相对路径与完整图标路径不混用，peek 和 reset 保持可用', async () => {
+test('物品图标与品质框共用会话缓存，reset 后释放引用', async () => {
     const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/itemdetail/ItemDetailArtLoader')>('itemdetail/ItemDetailArtLoader');
-    const key = Object.keys(ItemDetailArt.ID_ART_NAMES)[0];
-    const rel = ItemDetailArt.ID_ART_NAMES[key];
-    const first = await api.loadIdArt(key);
-    assert.equal(api.peekIdArt(key), first);
-    assert.equal(await api.loadIdArtByRel(rel), first);
-    await api.loadItemIconArt('icons/item/a');
-    assert.deepEqual(paths, [`image/${rel}/spriteFrame`, 'icons/item/a/spriteFrame']);
+    const icon = await api.loadItemIconArt('icons/item/a');
+    assert.equal(await api.loadItemIconArt('icons/item/a'), icon);
+    const frame = await api.loadItemQualityFrame(3);
+    assert.notEqual(frame, icon);
+    assert.deepEqual(paths, ['icons/item/a/spriteFrame', 'image/frame/common_img_pzk_04/spriteFrame']);
     api.resetIdArtCacheForTest();
-    assert.equal(api.peekIdArt(key), null);
     disposeSession();
-    assert.ok(frames.every((frame) => frame.refs === 0));
+    assert.ok(frames.every((item) => item.refs === 0));
 });
 
 test('角色键经原路径解析，背包按类型分目录；reset 同时释放两类图', async () => {
@@ -93,6 +90,26 @@ test('角色键经原路径解析，背包按类型分目录；reset 同时释�
     assert.equal(api.peekRoleArt(key), null);
     disposeSession();
     assert.ok(frames.every((frame) => frame.refs === 0));
+});
+
+test('角色品质框复用 RewardItem 同一套通用品质框（frame/common_img_pzk_0N），不再加载 role/rl_bag_quality_* 副本', async () => {
+    const item = fixture<typeof import('../assets/script/app/itemdetail/ItemDetailArtLoader')>('itemdetail/ItemDetailArtLoader');
+    const role = fixture<typeof import('../assets/script/app/role/RoleArtLoader')>('role/RoleArtLoader', {
+        '../itemdetail/ItemDetailArtLoader': item.api,
+    });
+    const [roleFrame, rewardFrame] = await Promise.all([
+        role.api.loadRoleQualityFrame(4),
+        item.api.loadItemQualityFrame(4),
+    ]);
+    assert.ok(roleFrame);
+    assert.equal(roleFrame, rewardFrame, '角色页品质框与 RewardItem 必须命中同一份 SpriteFrame');
+    assert.deepEqual(item.paths, ['image/frame/common_img_pzk_02/spriteFrame']);
+    assert.deepEqual(role.paths, [], '不得再加载角色包内的独立品质框副本');
+    role.api.resetRoleArtCacheForTest();
+    item.api.resetIdArtCacheForTest();
+    role.disposeSession();
+    item.disposeSession();
+    assert.ok(item.frames.every((frame) => frame.refs === 0));
 });
 
 test('头像按原目录并发去重，reset 释放图片', async () => {

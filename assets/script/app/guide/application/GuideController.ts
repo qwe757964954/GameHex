@@ -281,7 +281,7 @@ export class GuideController extends ControllerBase {
         if (!progress) return;
         const completed = new Set(progress.completedSteps);
         let lastCompleted = '';
-        for (const step of this.options.steps) {
+        for (const step of progress.mainChainSteps) {
             if (completed.has(step.stepId)) lastCompleted = step.stepId;
         }
         if (!lastCompleted) return;

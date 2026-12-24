@@ -117,15 +117,20 @@ test('提示文案不会被「第 N 关 → 第 C-S 关」的改写规则咬到'
     assert.equal(formatStageLevelTip(tip, lookup), tip);
 });
 
-test('三个副本无论推到哪里都锁着，提示「暂未开放」', () => {
-    const closed = [
-        FEATURE_URL.DungeonEquip, FEATURE_URL.DungeonWall, FEATURE_URL.DungeonGold,
-    ];
-    for (const url of closed) {
-        const lock = lockOf(url, VETERAN);
-        assert.equal(lock.locked, true, `${url} 还没实现 ⇒ 必须锁着（表里配 close）`);
-        assert.equal(lock.tip, '暂未开放');
+test('三个材料副本卡片开放，挑战页签仍按领地进度解锁', () => {
+    const dungeons = [
+        [FEATURE_URL.DungeonEquip, 708],
+        [FEATURE_URL.DungeonWall, 709],
+        [FEATURE_URL.DungeonGold, 710],
+    ] as const;
+    for (const [url, refId] of dungeons) {
+        const row = findOpenRowByUrl(OPEN_ROWS, url);
+        assert.equal(row?.refId, refId);
+        assert.deepEqual(row.condition, []);
+        assert.deepEqual(lockOf(url, ACTIVATED_1_7), { locked: false, tip: '' });
+        assert.deepEqual(lockOf(url, VETERAN), { locked: false, tip: '' });
     }
+    assert.equal(lockOf(FEATURE_URL.Challenge, NEWBIE).locked, true);
 });
 
 test('排位赛卡片在主工程本地开放，挑战页签仍按领地进度解锁', () => {

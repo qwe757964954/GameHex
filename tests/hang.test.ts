@@ -74,7 +74,6 @@ import {
     HJ_SHARED_PANEL_BG,
     HJ_SHARED_PANEL_TITLE,
     HJ_SHARED_RED_DOT,
-    HJ_SHARED_RED_DOT_NEW,
     HJ_SHARED_RED_DOT_NUM,
     QUALITY_FRAME_NAMES,
     hjArtPath,
@@ -283,7 +282,6 @@ test('⚠️ `HJ_PERFECT_STAR = 3` 是**掩码**门槛 ⇒ 实际语义「2 星�
     // 2 星（mask=3）应当「达标」—— 如果谁把它改成「星数 >= 3」，这条立刻红
     assert.ok(3 >= HJ_PERFECT_STAR, 'mask=3（2 星）必须算达标');
     assert.ok(levelStarCount(3) < 3, 'mask=3 的星数只有 2 —— 门槛比的不是星数');
-    assert.equal(HJ_TEXTS.levelHint, '征收最新2星及以上通关的关卡奖励', '文案门槛与代码门槛是同一个');
 });
 
 test('normalizeRewards：坏条目直接丢（表里 `idleRewards` 允许为空数组）', () => {
@@ -787,17 +785,16 @@ test('`image/hang` 目录只留蓝湖稿切图 + 3 张旧图（旧 FGUI 切图�
     assert.deepEqual(onDisk.sort(), expected);
 });
 
-test('跨模块复用的 9 张全部落盘（不另存第二份，md5 同源）', () => {
+test('跨模块复用的 8 张全部落盘（不另存第二份，md5 同源）', () => {
     const shared: ReadonlyArray<readonly [{ root: string; name: string }, string]> = [
-        [HJ_SHARED_PANEL_BG, '弹窗底板 626×903'],
-        [HJ_SHARED_PANEL_TITLE, '弹窗标题底条 344×81'],
-        [HJ_SHARED_BTN_SWEEP, '快速征收底图（**非**九宫）'],
-        [HJ_SHARED_BTN_GOLD, '领取按钮底图（颜色=1 橙）'],
+        [HJ_SHARED_PANEL_BG, '弹窗底板（公共九宫 bg）'],
+        [HJ_SHARED_PANEL_TITLE, '弹窗标题木牌（公共 title）'],
+        [HJ_SHARED_BTN_SWEEP, '快速征收底图（公共九宫按钮 btn_secondary_green）'],
+        [HJ_SHARED_BTN_GOLD, '领取按钮底图（公共九宫按钮 btn_primary_yellow）'],
         [HJ_SHARED_BTN_DARK, '领取按钮底图（颜色=0 蓝，本轮备用）'],
-        [HJ_SHARED_CLOSE, '弹窗关闭键 60×60'],
+        [HJ_SHARED_CLOSE, '弹窗关闭键（公共红色圆 X btn_close_red）'],
         [HJ_SHARED_RED_DOT, '普通红点'],
         [HJ_SHARED_RED_DOT_NUM, '数字红点'],
-        [HJ_SHARED_RED_DOT_NEW, '「新」角标红点'],
     ];
     for (const [ref, why] of shared) {
         assert.ok(
@@ -805,29 +802,33 @@ test('跨模块复用的 9 张全部落盘（不另存第二份，md5 同源）'
             `缺复用图：${ref.root}/${ref.name}（${why}）`,
         );
     }
-    // ⚠️ 公共 `cu_ty_btn23`（原 `fd_tab_off` / TY_btn23）**不是**九宫 —— FGUI `package.xml` 里没有 `scale9grid`，
-    //    按印象抄 TY_btn06 的 `14,11,4,12` 会让按钮文字被拉伸变形
-    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/button/cu_ty_btn23').border, [0, 0, 0, 0]);
-    // 反向：公共 `cu_title_brown`（弹窗标题底条）**是**九宫（171,20,157,21）
-    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/panel/cu_title_brown').border, [171, 20, 157, 21]);
+    // 公共三色按钮为极简九宫母图：24/20/40/44 四边 border 必须保持
+    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/button/btn_secondary_green').border, [40, 24, 44, 20]);
+    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/button/btn_primary_yellow').border, [40, 24, 44, 20]);
+    // 新公共面板母图：`bg` 九宫 48/73/49/49、`frame_tan` 九宫 18/16/18/18
+    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/panel/bg').border, [48, 73, 49, 49]);
+    assert.deepEqual(spriteMeta(assetPath('image/common'), 'ui/panel/frame_tan').border, [18, 16, 18, 18]);
 });
 
-test('品质框：4 档，**必须与七日 / 礼包 / 活动 / 首充 / 战令同算法**（跨 5 个模块的约定）', () => {
+test('品质框：7 档颜色映射，**预加载集合与七日 / 礼包 / 活动 / 首充 / 战令同源**（跨 5 个模块的约定）', () => {
     assert.equal(FRAME_ART_ROOT, 'image/frame');
-    assert.deepEqual([...QUALITY_FRAME_NAMES], ['common_img_pzk_01', 'common_img_pzk_02', 'common_img_pzk_03', 'common_img_pzk_04']);
+    assert.deepEqual([...QUALITY_FRAME_NAMES], [
+        'common_img_pzk_01', 'common_img_pzk_02', 'common_img_pzk_03', 'common_img_pzk_04',
+        'common_img_pzk_05', 'common_img_pzk_06', 'common_img_pzk_07',
+    ]);
     for (const name of QUALITY_FRAME_NAMES) {
         // ⚠️ `FRAME_ART_ROOT` 是相对 `resources` 的（`image/frame`），落盘检查要补 `assets/resources/`
         assert.ok(existsSync(assetPath(`${FRAME_ART_ROOT}/${name}.png`)), `缺品质框：${name}`);
     }
     assert.equal(qualityFrameLevel(1), 1);
-    assert.equal(qualityFrameLevel(3), 2);
-    assert.equal(qualityFrameLevel(4), 3);
-    assert.equal(qualityFrameLevel(6), 4);
-    assert.equal(qualityFrameName(3), 'common_img_pzk_02');
-    // ⚠️ 征收的 5 条产出：前 4 条品质 3（档 2）、第 5 条品质 1（档 1）⇒ 设计图上「4 蓝 + 1 灰」
-    assert.equal(qualityFrameLevel(3), 2);
+    assert.equal(qualityFrameLevel(3), 3);
+    assert.equal(qualityFrameLevel(4), 4);
+    assert.equal(qualityFrameLevel(6), 6);
+    assert.equal(qualityFrameName(3), 'common_img_pzk_04');
+    // ⚠️ 征收的 5 条产出：前 4 条品质 3（蓝框 04）、第 5 条品质 1（灰白框 05）⇒ 设计图上「4 蓝 + 1 灰」
+    assert.equal(qualityFrameLevel(3), 3);
     assert.equal(qualityFrameLevel(1), 1);
-    assert.equal(qualityFramePath(1), 'image/frame/common_img_pzk_01/spriteFrame');
+    assert.equal(qualityFramePath(1), 'image/frame/common_img_pzk_05/spriteFrame');
 });
 
 test('⚠️ 体力图标（`roleProperty.resId = 9` 的 `图标_体力`）必须落盘 —— 整条链上没有第二处守卫', () => {
@@ -974,8 +975,8 @@ test('prefab 存在，根节点是第一个 `cc.Node` 且 `cc.Prefab.data` 指�
     assert.equal(PREFAB_NODES[0]!._name, 'Hang');
     assert.equal(PREFAB_NODES[0]!._parent as unknown, null, '根节点没有父节点');
     assert.deepEqual(transformOf('Hang'), { w: 720, h: 1280, ax: 0.5, ay: 0.5 });
-    // 61 = 原蓝湖稿 57 个视觉节点 + 快速征收 / 领取 / 倍率 / 月卡购买各 1 个独立点击热区
-    assert.equal(PREFAB_NODES.length, 61, '节点数变了先确认结构（编辑器往返不会改数量）');
+    // 60 = 原蓝湖稿 57 个视觉节点 + 快速征收 / 领取 / 倍率 / 月卡购买各 1 个独立点击热区（LevelHint 已删除）
+    assert.equal(PREFAB_NODES.length, 60, '节点数变了先确认结构（编辑器往返不会改数量）');
 });
 
 test('hang › ⚠️ 所有节点的 `_layer` 都是 UI_2D（落在 DEFAULT 会让整棵子树不渲染）', () => {
@@ -1085,7 +1086,6 @@ test('⚠️ 层序铁律：`Dim` 压底、`PopBg` 紧随其后（弹窗底板�
         'SweepHitArea',
         'ClaimBtn',
         'ClaimHitArea',
-        'LevelHint',
         'AdCountText',
         'GearSwitch',
         'GearSwitchHitArea',
@@ -1151,7 +1151,6 @@ test('⚠️ 几何逐条对蓝湖设计稿（720×1280，localY = 773.5 − des
         ['Hang/GearSwitch', 128, 905.5, 42, 42],
         ['Hang/GearSwitch/Bg', 128, 905.5, 42, 42],
         ['Hang/GearSwitch/TimesText', 152, 922.5, 42, 24],
-        ['Hang/LevelHint', 206.5, 1019.5, 300, 20],
         ['Hang/AdCountText', 133, 982.5, 180, 26],
         // —— 月卡条 / 连接扣 ——
         ['Hang/MonthCardBar', 35, 1084.5, 651, 158],
@@ -1290,7 +1289,7 @@ test('⚠️ 进度条：`Fill` 必须是 FILLED 条图（裁切）+ `_totalLeng
     );
 });
 
-test('⚠️ 新设计切图：业务专图 SIMPLE、公共底板与主次按钮 SLICED、只有 `Fill` 是 FILLED', () => {
+test('⚠️ 新设计切图：业务专图 SIMPLE、公共底板/主次按钮/面板底图 SLICED、只有 `Fill` 是 FILLED', () => {
     const commonPanelDir = assetPath('image/common/ui/panel');
     const commonBtnDir = assetPath('image/common/ui/button');
     const artOf: ReadonlyArray<readonly [string, string, string, number]> = [
@@ -1301,14 +1300,15 @@ test('⚠️ 新设计切图：业务专图 SIMPLE、公共底板与主次按钮
         ['Hang/HeadBg', HJ_ART_DIR, 'hj_ui_hero', 0],
         ['Hang/SweepBar/Bg', HJ_ART_DIR, 'hj_ui_progress_track', 0],
         ['Hang/SweepBar/Fill', HJ_ART_DIR, 'hj_ui_progress_fill', 3],
-        ['Hang/RewardFrame', HJ_ART_DIR, 'hj_ui_reward_panel', 0],
+        // 两张纯色圆角面板底图 2026-12-24 起改九宫格母图（不再按设计整图尺寸进包）
+        ['Hang/RewardFrame', HJ_ART_DIR, 'hj_ui_reward_panel', 1],
         ['Hang/DividerL', HJ_ART_DIR, 'hj_ui_divider', 0],
         ['Hang/DividerR', HJ_ART_DIR, 'hj_ui_divider', 0],
         ['Hang/Gain1/ChipBg', HJ_ART_DIR, 'hj_ui_chip', 0],
         ['Hang/Gain2/ChipBg', HJ_ART_DIR, 'hj_ui_chip', 0],
         ['Hang/SweepBtn', commonBtnDir, 'btn_secondary_green', 1],
         ['Hang/ClaimBtn', commonBtnDir, 'btn_primary_yellow', 1],
-        ['Hang/MonthCardBar/Bg', HJ_ART_DIR, 'hj_ui_month_panel', 0],
+        ['Hang/MonthCardBar/Bg', HJ_ART_DIR, 'hj_ui_month_panel', 1],
         ['Hang/MonthCardBar/Deco', HJ_ART_DIR, 'hj_ui_month_card', 0],
         ['Hang/MonthCardBar/BuyBtn', commonBtnDir, 'btn_primary_yellow', 1],
         ['Hang/GearSwitch/Bg', assetPath('icons/resource'), '图标_联盟金币', 0],
@@ -1322,14 +1322,24 @@ test('⚠️ 新设计切图：业务专图 SIMPLE、公共底板与主次按钮
         assert.equal(actual, expected, `${path} 应当用 ${name}`);
         assert.equal(sprite._type, expectedType, `${path} 的 Sprite 类型不对`);
     }
-    // 只有收敛到 common/ui 的底板与三色按钮走九宫（`_type = 1`），其余业务专图保持非九宫
+    // 只有收敛到 common/ui 的底板/三色按钮与两张面板底图走九宫（`_type = 1`），其余业务专图保持非九宫
     const slicedNodes = [...NODE_BY_PATH.keys()].filter((path) => {
         if (path === 'Hang') return false;
         return hasCompType(path, 'cc.Sprite') && compOfType(path, 'cc.Sprite')._type === 1;
     }).sort();
     assert.deepEqual(slicedNodes, [
-        'Hang/ClaimBtn', 'Hang/MonthCardBar/BuyBtn', 'Hang/PopBg/Bg', 'Hang/SweepBtn',
+        'Hang/ClaimBtn', 'Hang/MonthCardBar/Bg', 'Hang/MonthCardBar/BuyBtn',
+        'Hang/PopBg/Bg', 'Hang/RewardFrame', 'Hang/SweepBtn',
     ], `非预期节点被设成九宫了：${slicedNodes.join(', ')}`);
+});
+
+test('面板底图九宫格母图已缩到最小（56×56/38×38），border 覆盖圆角与描边', () => {
+    const month = spriteMeta(HJ_ART_DIR, 'hj_ui_month_panel');
+    assert.deepEqual([month.width, month.height], [56, 56], '月卡底图母图缩到 56×56（原 651×158）');
+    assert.deepEqual(month.border, [26, 26, 26, 26], '26px 四边覆盖外描边 + 圆角');
+    const reward = spriteMeta(HJ_ART_DIR, 'hj_ui_reward_panel');
+    assert.deepEqual([reward.width, reward.height], [38, 38], '奖励区底图母图缩到 38×38（原 563×260）');
+    assert.deepEqual(reward.border, [17, 17, 17, 17], '17px 四边覆盖 2px 透明边 + 描边 + 圆角');
 });
 
 test('★ RewardGrid 是四列 VirtualScrollView（Mask + 公共 RewardItem 预制体），不是 8 格静态数组', () => {
@@ -1389,11 +1399,11 @@ test('★ 奖励格统一使用公共 RewardItem.prefab（96×96，品质框/图
     assert.match(page, /if \(button\) button\.interactable = false;/);
 });
 
-test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[2,1,2,2,2,1]`', () => {
+test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[3,1,3,3,3,1]`', () => {
     // 判据全部来自真表（`item` / `roleProperty` 两支分流 + `qualityFrameLevel`），不是烘焙值：
-    //   resId 7    → roleProperty，quality 3 ⇒ 档 2
+    //   resId 7    → roleProperty，quality 3 ⇒ 档 3
     //   resId 18001 → item，quality 1 ⇒ 档 1
-    //   resId 10012/10011 → item，quality 3 ⇒ 档 2
+    //   resId 10012/10011 → item，quality 3 ⇒ 档 3
     //   resId 10013 → item，quality **1** ⇒ 档 1
     const itemRows = readRefRows('item');
     const roleRows = readRefRows('roleProperty');
@@ -1412,7 +1422,7 @@ test('⚠️ 品质 → 框的**真实**映射：lv1 六条产出算出来是 `[
     );
     assert.deepEqual(
         lv1.idleRewards.map((r) => qualityFrameLevel(qualityOf(r.resId))),
-        [2, 1, 2, 2, 2, 1],
+        [3, 1, 3, 3, 3, 1],
         '公共 RewardItemView 按 itemQualityFrameOf 选帧；这条钉住真实品质序列',
     );
     // 两支分流都要有（全落 `item` 或全落 `roleProperty` 都说明分流写错了）
@@ -1544,7 +1554,6 @@ test('⚠️ 三个按钮的文案都落在**子 Label** 上（FGUI 的 `icon` �
     assert.equal(compOfType('Hang/Title', 'cc.Label')._string, '征收奖励');
     assert.equal(compOfType('Hang/MonthCardBar/MonthTitle', 'cc.Label')._string, '福利月卡');
     assert.equal(compOfType('Hang/MonthCardBar/BuyBtn/Price', 'cc.Label')._string, '30元');
-    assert.equal(compOfType('Hang/LevelHint', 'cc.Label')._string, '征收最新2星及以上通关的关卡奖励');
     assert.equal(compOfType('Hang/MonthCardBar/Hint', 'cc.Label')._string, '购买后征收不限次数');
     assert.equal(compOfType('Hang/MaxTimeText', 'cc.Label')._string, '当天最长征收8个小时');
     assert.equal(compOfType('Hang/RewardTitle', 'cc.Label')._string, '征收奖励');
@@ -2079,7 +2088,6 @@ test('`HJ_TEXTS`：蓝湖稿静态文案与 `mL.json` 原文逐条对上', () =>
     assert.equal(HJ_TEXTS.quickTitle, '快速征收');
     assert.equal(HJ_TEXTS.claimTitle, '领取');
     assert.equal(HJ_TEXTS.monthCardPriceFallback, '30元');
-    assert.equal(HJ_TEXTS.levelHint, '征收最新2星及以上通关的关卡奖励');
     assert.equal(HJ_TEXTS.monthCardHint, '购买后征收不限次数');
     assert.equal(HJ_TEXTS.maxTimeHint, '当天最长征收8个小时');
     assert.equal(HJ_TEXTS.monthCardLabel, '月卡');
@@ -2128,7 +2136,7 @@ test('文案表的键集合稳定（增删键要让每条用途都还有人用�
     const keys = Object.keys(HJ_TEXTS);
     // 至少覆盖这些用途
     for (const key of [
-        'title', 'barLabel', 'rewardTitle', 'maxTimeHint', 'levelHint', 'monthCardHint',
+        'title', 'barLabel', 'rewardTitle', 'maxTimeHint', 'monthCardHint',
         'quickTitle', 'claimTitle', 'monthCardPriceFallback', 'priceTemplate',
         'dayLeftTime', 'dayWatchTime', 'unlimitedTime', 'fullOneHour', 'claimSuccess',
         'monthCardInEffect', 'monthCardLockTip', 'adConfirmContent', 'adConfirmWatch',

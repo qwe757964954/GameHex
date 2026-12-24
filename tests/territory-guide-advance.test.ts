@@ -76,6 +76,9 @@ function loadPageClass(): any {
             // `previewGuideHomeCell`。零 `cc` 的纯模块 ⇒ 给真模块，空壳会返回 `undefined`，
             // 镜头落点整个变成「undefined 格」。
             if (name === './TerritoryPreviewGuideConfig') return previewGuideConfig;
+            if (name === '../../framework/ui/PopupManager') {
+                return { PopupManager: { inst: { openedPopups: [], get: () => null, closeByClass() {} } } };
+            }
             if (name === '../../framework/event/EventMgr') {
                 return { EventMgr: { instance: { emit() {}, on() {}, offTarget() {} } } };
             }

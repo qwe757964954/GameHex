@@ -4531,6 +4531,7 @@ message CmdDefenceTowerInfo {
 }
 
 // 请求战斗信息
+//1007 材料副本 [类型(int),等级(int)]
 message CmdStartBattleInfo {
      required uint32 battleType    = 1;//战斗类型
      repeated string battleParams  = 2;//战斗参数(业务指定)
@@ -4561,6 +4562,17 @@ message CmdSlgMonsterBattleResultInfo {
 message CmdSlgCampBattleResultInfo {
   optional uint32 warScore = 1;//本次获得的战功积分
   repeated CmdGoods cmdGoods = 2;//道具奖励
+}
+
+// slg玩家基地战斗结果信息(1005)
+message CmdSlgBaseBattleResultInfo {
+  required uint32 win = 1;//是否胜利 1=胜 0=负
+  repeated CmdGoods cmdGoods = 2;//掠夺资源(后续)
+}
+
+// 战斗通用的基础信息(1007)
+message CmdBaseBattleResultInfo {
+  repeated CmdGoods cmdGoods = 1;//道具奖励
 }
 
 // 战斗帧信息
@@ -4637,7 +4649,7 @@ message CmdFinishBattleRspMsg {
 message CmdBattleResultBroMsg {
   required uint32 battleType = 1;//战斗类型
   required uint32 code       = 2;//1胜 2负
-  required bytes  dataBytes  = 3;//结算数据(1001->CmdPveBattleResultInfo,)
+  required bytes  dataBytes  = 3;//结算数据(1001->CmdPveBattleResultInfo,1002->CmdChapterBattleResultInfo,1003->CmdSlgMonsterBattleResultInfo,1004->CmdSlgCampBattleResultInfo,1005->CmdSlgBaseBattleResultInfo,1006->CmdRankMatchBattleResultInfo,1007->CmdBaseBattleResultInfo)
 }
 
 // 占城 章节信息
@@ -5604,6 +5616,26 @@ message CmdAutoJoinBroMsg {
   optional AutoJoinStateInfo state = 2; // 自动加入状态
 }
 
+// 单个材料副本信息
+message CmdItemBattleInfo {
+  required uint32 type  = 1; // 副本类型(对应 itemBattleConfig.dungeonType)
+  required uint32 level = 2; // 副本等级(对应 itemBattleConfig.dungeonOrder)
+}
+
+// 前端请求自身材料副本信息
+message CmdItemBattleInfoReqMsg {
+}
+
+// 响应自身材料副本信息
+message CmdItemBattleInfoRspMsg {
+  repeated CmdItemBattleInfo items = 1; // 玩家自身的材料副本信息列表
+}
+
+// 同步单个材料副本信息(服务端推送)
+message CmdItemBattleSyncBroMsg {
+  required CmdItemBattleInfo info = 1; // 发生变化的单个副本信息
+}
+
 // 游戏接口ID类型枚举
 enum MessageId {
 	CmdTakeDayChallengeActRewardRspMsg = 1731012380; //领取每日挑战活动奖励
@@ -5753,6 +5785,7 @@ enum MessageId {
 	CmdHeroOpenRspMsg = 1722636353; //打开界面
 	CmdHeroUnlockGetInfoRspMsg = 647497073; //打开英雄解锁界面
 	CmdHeroUnlockRewardRspMsg = 2024711478; //领取英雄
+    CmdItemBattleInfoRspMsg = 1572442986; //前端请求自身材料副本信息
 	CmdItemUseRspMsg = 486417821; //使用物品
 	CmdItemBoxUseRspMsg = 522720460; //使用宝箱
     CmdItemComposRspMsg = 1879302909; //合成物品(碎片合成)
@@ -5943,6 +5976,7 @@ enum MessageId {
 	CmdFriendAgreeOneKeyBroMsg = 831238063; //一键同意好友广播
 	CmdFriendRefuseOneKeyBroMsg = 1287890183; //一键拒绝好友广播
 	CmdGranaryUpdateBroMsg = 789546177; //粮仓列表更新
+    CmdItemBattleSyncBroMsg = 901577634; //同步单个材料副本信息(服务端推送)
     CmdItemRewardBroMsg = 283150558; //道具奖励广播
 	CmdRefreshLimitedTimeBundleBroMsg = 1678727286; //刷新限时礼包广播
 	CmdBuyLimitedTimeBundleBroMsg = 937248641; //购买限时礼包广播

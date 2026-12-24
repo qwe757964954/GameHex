@@ -1,198 +1,315 @@
+/**
+ * 大地图资源栏反馈（原 `BigMapResourceFeedback` 已并入共享的 `MainResBarSlot`）。
+ *
+ * 顶栏资源栏改成 `HudTopBar` 公共件后，大地图不再维护自己的数值/飘字/闪白实现；
+ * 它只把 `IResBarEntry`（含 `formatAmount` K 缩写与 `amountKnown` 未知态）交给 `ResBar.renderEntries`。
+ * 这里把 `MainResBarSlot` 的真代码放进沙箱，验证：
+ *  - `playHitOnGain=true`（大地图实例）时数值增加会钉回旧值再滚到新值；
+ *  - `playHitOnGain=false`（领地默认）时直接写新值；
+ *  - 扣减仍走白闪 + 飘字（不依赖 `playHitOnGain`）；
+ *  - `formatAmount`（体力 `/上限`）在滚动中保持后缀；
+ *  - `amountKnown:false` 只写 `valueText`，不播反馈并中止进行中的动画。
+ */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import * as feedbackReal from '../assets/script/app/main/MainResBarFeedback';
-import * as topHudTypes from '../assets/script/app/bigmap/view/BigMapTopHudTypes';
-import * as bigMapTypes from '../assets/script/app/bigmap/model/BigMapTypes';
+import * as feedback from '../assets/script/app/main/MainResBarFeedback';
+import { formatResBarAmountText } from '../assets/script/app/main/MainResBarTypes';
+import { formatBigMapResourceAmount } from '../assets/script/core/math/CompactNumber';
 
-class Vec { constructor(public x = 0, public y = 0, public z = 0) {} }
-class MockNode {
-    name = '';
-    layer = 0;
-    active = true;
-    parent: MockNode | null = null;
-    children: MockNode[] = [];
-    components = new Map<unknown, any>();
-    position = new Vec();
-    scale = new Vec(1, 1, 1);
-    constructor(name = '') { this.name = name; }
-    addComponent(Ctor: any) { const c = new Ctor(); c.node = this; this.components.set(Ctor, c); return c; }
-    getComponent(Ctor: any) { return this.components.get(Ctor); }
-    setParent(parent: MockNode) { this.parent = parent; parent.children.push(this); }
-    getChildByName(name: string) { return this.children.find((child) => child.name === name) ?? null; }
-    setPosition(x: number, y: number, z = 0) { this.position = new Vec(x, y, z); }
-    setScale(x: number, y: number, z = 1) { this.scale = new Vec(x, y, z); }
+class FakeColor {
+    r: number;
+    g: number;
+    b: number;
+    a: number;
+    constructor(r = 0, g = 0, b = 0, a = 255) {
+        this.r = r;
+        this.g = g;
+        this.b = b;
+        this.a = a;
+    }
+    set(other: number | { r: number; g: number; b: number; a: number }, g?: number, b?: number, a?: number): FakeColor {
+        if (typeof other === 'number') {
+            this.r = other;
+            this.g = g ?? 0;
+            this.b = b ?? 0;
+            this.a = a ?? 255;
+            return this;
+        }
+        this.r = other.r;
+        this.g = other.g;
+        this.b = other.b;
+        this.a = other.a;
+        return this;
+    }
+    clone(): FakeColor {
+        return new FakeColor(this.r, this.g, this.b, this.a);
+    }
 }
-class Transform {
-    node!: MockNode;
-    width = 0;
-    height = 0;
+
+class FakeNode {
+    name: string;
+    active = true;
+    layer = 0;
+    isValid = true;
+    children: FakeNode[] = [];
+    position = { x: 0, y: 0, z: 0 };
+    scale = { x: 1, y: 1, z: 1 };
+    readonly components: FakeComponent[] = [];
+    private attachedTo: FakeNode | null = null;
+    constructor(name = '') {
+        this.name = name;
+    }
+    get parent(): FakeNode | null {
+        return this.attachedTo;
+    }
+    set parent(value: FakeNode | null) {
+        this.attachedTo = value;
+        if (value && !value.children.includes(this)) value.children.push(this);
+    }
+    setScale(x: number, y: number, z = 1): void {
+        this.scale = { x, y, z };
+    }
+    setParent(value: FakeNode | null): void {
+        this.parent = value;
+    }
+    setPosition(x: number, y: number, z = 0): void {
+        this.position = { x, y, z };
+    }
+    destroy(): void {
+        this.isValid = false;
+    }
+    addComponent<T extends FakeComponent>(Type: new () => T): T {
+        const component = new Type();
+        component.node = this;
+        this.components.push(component);
+        return component;
+    }
+    getComponent<T extends FakeComponent>(Type: new () => T): T | null {
+        return (this.components.find((item) => item instanceof Type) as T | undefined) ?? null;
+    }
+    on(_event: string, _callback: unknown, _target?: unknown): void {}
+}
+
+class FakeComponent {
+    node!: FakeNode;
+    isValid = true;
+}
+
+class FakeUITransform extends FakeComponent {
+    width = 132;
+    height = 40;
     anchorX = 0.5;
     anchorY = 0.5;
-    setAnchorPoint(x: number, y: number) { this.anchorX = x; this.anchorY = y; }
-    setContentSize(w: number, h: number) { this.width = w; this.height = h; }
+    setAnchorPoint(x: number, y: number): void {
+        this.anchorX = x;
+        this.anchorY = y;
+    }
 }
-class MockLabel {
-    static Overflow = { NONE: 0 };
-    static HorizontalAlign = { CENTER: 1 };
-    static VerticalAlign = { CENTER: 1 };
-    node!: MockNode;
+
+class FakeLabelOutline extends FakeComponent {
+    color = new FakeColor(0, 0, 0, 255);
+    width = 0;
+}
+
+class FakeLabel extends FakeComponent {
+    static Overflow = { NONE: 0, CLAMP: 1, SHRINK: 2, RESIZE_HEIGHT: 3 };
     string = '';
-    color = { r: 238, g: 235, b: 214, a: 255 };
-    fontSize = 22;
-    lineHeight = 29;
+    color = new FakeColor(255, 255, 255, 255);
     useSystemFont = true;
-    fontFamily = 'Arial';
     font: unknown = null;
+    fontFamily = 'Arial';
+    fontSize = 22;
+    lineHeight = 24;
     isBold = false;
     isItalic = false;
-    horizontalAlign = 1;
+    horizontalAlign = 2;
     verticalAlign = 1;
     enableWrapText = false;
-    overflow = 0;
-    enableOutline = false;
-    outlineColor = { r: 0, g: 0, b: 0, a: 255 };
-    outlineWidth = 0;
-}
-class MockColor {
-    constructor(public r = 255, public g = 255, public b = 255, public a = 255) {}
+    overflow = 2;
 }
 
-function loadFeedback(): any {
-    const exports: any = {};
-    const code = ts.transpileModule(readFileSync('assets/script/app/bigmap/view/BigMapResourceFeedback.ts', 'utf8'), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+class FakeSprite extends FakeComponent {
+    static SizeMode = { CUSTOM: 0 };
+    trim = true;
+    sizeMode = 0;
+    spriteFrame: unknown = null;
+}
+
+const SLOT = 'assets/script/app/main/MainResBarSlot.ts';
+
+type SlotEntry = {
+    key: string;
+    iconArt: string;
+    amount: number;
+    cap: number;
+    valueText: string;
+    amountKnown: boolean;
+    showPlus: boolean;
+    formatAmount?: (amount: number, cap: number) => string;
+};
+
+/** 大地图口径：K 缩写 + 体力 `/上限` 后缀，与 `BigMapTopHud.buildEntries` 同口径。 */
+function entryOf(key: string, amount: number, cap = 0, over: Partial<SlotEntry> = {}): SlotEntry {
+    const withCap = (value: number, valueCap: number): string => formatBigMapResourceAmount(value)
+        + (key === 'stamina' && Number.isFinite(valueCap) && valueCap > 0 ? `/${Math.floor(valueCap)}` : '');
+    const known = over.amountKnown !== false;
+    return {
+        key,
+        iconArt: '',
+        amount,
+        cap,
+        valueText: known ? withCap(amount, cap) : '—',
+        amountKnown: known,
+        showPlus: false,
+        formatAmount: known ? withCap : undefined,
+        ...over,
+    };
+}
+
+/** 把 `MainResBarSlot.ts` 转译后塞进沙箱（真代码，只有 `cc` 与取图那一层是桩）。 */
+function loadSlotClass(): new () => {
+    node: FakeNode;
+    icon: FakeSprite;
+    valueLabel: FakeLabel;
+    plus: null;
+    playHitOnGain: boolean;
+    onLoad(): void;
+    render(slot: SlotEntry | null): void;
+    step(dt: number): boolean;
+    playHitFeedback(amount: number, next?: SlotEntry | null): void;
+    spendDeltaOf(amount: number): number;
+    cancelFeedback(): void;
+    readonly isFeedbackPlaying: boolean;
+} {
+    const code = ts.transpileModule(readFileSync(SLOT, 'utf8'), {
+        compilerOptions: {
+            experimentalDecorators: true,
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2020,
+        },
     }).outputText;
-    runInNewContext(code, { exports, require: (id: string) => {
-        if (id === 'cc') return { Color: MockColor, Label: MockLabel, Node: MockNode, UITransform: Transform };
-        if (id.endsWith('/MainResBarFeedback')) return feedbackReal;
-        // 金额格式化已从反馈类搬到纯函数模块；这里加载真实实现，避免测试里再抄一份口径。
-        if (id.endsWith('/BigMapTopHudTypes')) return topHudTypes;
-        if (id.endsWith('/BigMapTypes')) return bigMapTypes;
-        return {};
-    } });
-    return exports;
+    const exports: Record<string, unknown> = {};
+    runInNewContext(code, {
+        exports,
+        require: (id: string) => {
+            if (id === 'cc') {
+                return {
+                    _decorator: { ccclass: () => (target: unknown) => target, property: () => () => undefined },
+                    Button: { EventType: { CLICK: 'click' } },
+                    Color: FakeColor,
+                    Component: FakeComponent,
+                    Label: FakeLabel,
+                    Prefab: class {},
+                    instantiate: (prefab: { make: () => FakeNode }) => prefab.make(),
+                    LabelOutline: FakeLabelOutline,
+                    Node: FakeNode,
+                    Sprite: FakeSprite,
+                    SpriteFrame: class {},
+                    UITransform: FakeUITransform,
+                };
+            }
+            if (id.endsWith('/EventMgr')) return { EventMgr: { instance: { emit: () => undefined } } };
+            if (id.endsWith('/ResTypes')) return { ResBarEvent: { SlotClick: 'ResBar.SlotClick' } };
+            if (id.endsWith('/MainResBarFeedback')) return feedback;
+            if (id.endsWith('/MainResBarTypes')) return { formatResBarAmountText };
+            if (id.endsWith('/MainResBarArt')) return { loadResBarSprite: () => Promise.resolve(null) };
+            throw new Error(`Unexpected dependency: ${id}`);
+        },
+    });
+    return exports.MainResBarSlot as never;
 }
 
-const { BigMapResourceFeedback } = loadFeedback();
-
-function makeFeedback() {
-    const host = new MockNode('ResourceItem');
-    const valueNode = new MockNode('Value');
-    valueNode.setParent(host);
-    valueNode.addComponent(Transform).setContentSize(71, 30);
-    const label = valueNode.addComponent(MockLabel);
-    // prefab 预置的飘字节点：挂在 Value 下，默认隐藏，带 UITransform + Label。
-    const floatNode = new MockNode('SpendFloat');
-    floatNode.active = false;
-    floatNode.setParent(valueNode);
-    floatNode.addComponent(Transform);
-    floatNode.addComponent(MockLabel);
-    const feedback = new BigMapResourceFeedback(label);
-    return { host, valueNode, label, floatNode, feedback };
+function makeSlot(playHitOnGain: boolean, initial: SlotEntry = entryOf('grain', 1000)) {
+    const SlotClass = loadSlotClass();
+    const slot = new SlotClass();
+    slot.playHitOnGain = playHitOnGain;
+    slot.node = new FakeNode('Res0');
+    slot.node.addComponent(FakeUITransform);
+    slot.icon = new FakeSprite();
+    slot.icon.node = new FakeNode('Icon');
+    slot.valueLabel = new FakeLabel();
+    slot.valueLabel.node = new FakeNode('Value');
+    slot.valueLabel.node.position = { x: 7.5, y: 0, z: 0 };
+    slot.onLoad();
+    slot.render(initial);
+    return { slot, label: slot.valueLabel, icon: slot.icon };
 }
 
-const resourceView = (over: Record<string, unknown> = {}) => ({
-    type: 'grain', name: '粮食', amount: 1000, cap: 0, pending: 0, amountKnown: true, ...over,
-});
-
-test('首帧只建立基线，不触发反馈、不改 Label', () => {
-    const { feedback, label } = makeFeedback();
-    assert.equal(feedback.sync(resourceView()), false);
-    assert.equal(feedback.isPlaying, false);
-    assert.equal(label.string, '');
-});
-
-test('扣 300 立即把数字钉回旧值并白闪，随后滚动到新值，结束复原', () => {
-    const { feedback, valueNode, label } = makeFeedback();
-    feedback.sync(resourceView({ amount: 1000 }));
-    assert.equal(feedback.sync(resourceView({ amount: 700 })), true);
-    // 起播瞬间 countRatio=0：钉回旧值 1000（按 K 规则显示 1.0K）。
+test('首帧只建立基线：写入 valueText，不触发增减反馈', () => {
+    const { slot, label } = makeSlot(true);
     assert.equal(label.string, '1.0K');
-    // 白闪在 0.05s 后到峰值：字色混向纯白，玩家立刻看到反馈。
-    feedback.step(0.1);
-    assert.equal(label.string, '1.0K', '前 0.34s 数字钉住不动（先跳再扣）');
-    assert.ok(label.color.r > 238, '白闪窗口内字色应变白，实际 r=' + label.color.r);
-    // 0.34s 之后数字才开始向新值滚动。
-    feedback.step(0.6);
-    const mid = parseInt(label.string, 10);
-    assert.ok(mid > 700 && mid < 1000, '中段应在旧值与新值之间滚动，实际 ' + label.string);
-    feedback.step(1);
-    assert.equal(feedback.isPlaying, false);
-    assert.equal(label.string, '700');
-    assert.equal(valueNode.scale.x, 1);
-    assert.deepEqual([label.color.r, label.color.g, label.color.b], [238, 235, 214]);
+    assert.equal(slot.isFeedbackPlaying, false);
+    assert.equal(slot.spendDeltaOf(1000), 0, '同值不是扣除');
 });
 
-test('扣除时启用 prefab 预置的上方飘字显示 -N，反馈结束后隐藏', () => {
-    const { feedback, floatNode } = makeFeedback();
-    feedback.sync(resourceView({ amount: 1000 }));
-    feedback.sync(resourceView({ amount: 700 }));
-    assert.ok(floatNode, '应存在预置飘字节点');
-    assert.equal(floatNode.active, true);
-    const floatLabel = floatNode.getComponent(MockLabel);
-    assert.equal(floatLabel.string, '-300');
-    assert.equal(floatLabel.enableOutline, true);
-    feedback.step(1);
-    assert.equal(floatNode.active, false);
-});
-
-test('增加走命中反馈：钉回旧值后滚动到新值', () => {
-    const { feedback, label } = makeFeedback();
-    feedback.sync(resourceView({ amount: 1000 }));
-    assert.equal(feedback.sync(resourceView({ amount: 1300 })), true);
-    assert.equal(label.string, '1.0K');
-    feedback.step(0.2);
+test('playHitOnGain=true（大地图）：数值增加钉回旧值，随后滚动到新值', () => {
+    const { slot, label } = makeSlot(true);
+    slot.render(entryOf('grain', 1300));
+    assert.equal(label.string, '1.0K', '起播瞬间钉回旧值');
+    assert.equal(slot.isFeedbackPlaying, true);
+    // 先在 0.2s 处抽一帧，再在 1s 处收尾，确保 mid-state 也走的是 formatAmount，不是短路。
+    slot.step(0.2);
     assert.notEqual(label.string, '1.0K');
     assert.notEqual(label.string, '1.3K');
-    feedback.step(1);
-    assert.equal(feedback.isPlaying, false);
+    slot.step(1);
+    assert.equal(slot.isFeedbackPlaying, false);
+    assert.equal(label.string, '1.3K');
+    assert.equal(label.node.scale.x, 1, '收尾缩放回 1');
+    assert.equal(label.node.position.y, 0, '命中反馈不动位置');
+});
+
+test('playHitOnGain=false（领地默认）：增加直接写新值，不播反馈', () => {
+    const { slot, label } = makeSlot(false);
+    slot.render(entryOf('grain', 1300));
+    assert.equal(slot.isFeedbackPlaying, false);
     assert.equal(label.string, '1.3K');
 });
 
-test('体力扣除保留 /上限 后缀，K 值滚动正确', () => {
-    const { feedback, label } = makeFeedback();
-    const stamina = (amount: number) => resourceView({ type: 'stamina', amount, cap: 100 });
-    feedback.sync(stamina(1200));
-    feedback.sync(stamina(1000));
+test('扣减不受 playHitOnGain 影响：钉回扣前值滚动后再落到扣后值', () => {
+    const { slot, label } = makeSlot(false, entryOf('grain', 1000));
+    slot.render(entryOf('grain', 700));
+    assert.equal(slot.spendDeltaOf(700), 0, '基线已更新到 700');
+    assert.equal(label.string, '1.0K', '扣除起手钉回扣前值');
+    assert.equal(slot.isFeedbackPlaying, true);
+    slot.step(2);
+    assert.equal(slot.isFeedbackPlaying, false);
+    assert.equal(label.string, '700');
+});
+
+test('formatAmount 保留体力 `/上限` 后缀，滚动中也不丢', () => {
+    const { slot, label } = makeSlot(false, entryOf('stamina', 1200, 100));
     assert.equal(label.string, '1.2K/100');
-    feedback.step(1);
+    slot.render(entryOf('stamina', 1000, 100));
+    assert.equal(label.string, '1.2K/100', '先钉住扣前值');
+    slot.step(2);
     assert.equal(label.string, '1.0K/100');
 });
 
-test('余额未知不起播，恢复已知后重新建立基线', () => {
-    const { feedback, label } = makeFeedback();
-    feedback.sync(resourceView({ amount: 1000 }));
-    assert.equal(feedback.sync(resourceView({ amountKnown: false, amount: 0 })), false);
-    assert.equal(feedback.isPlaying, false);
-    assert.equal(feedback.sync(resourceView({ amount: 900 })), false, '未知后首帧只建基线，不补演');
-    assert.equal(label.string, '');
+test('amountKnown=false：只写 valueText，不播反馈；恢复已知后也不补演', () => {
+    const { slot, label } = makeSlot(true);
+    slot.render(entryOf('stamina', 0, 100, { amountKnown: false, valueText: '12s' }));
+    assert.equal(slot.isFeedbackPlaying, false);
+    assert.equal(label.string, '12s');
+    assert.equal(slot.step(0.5), false, '未知态下 step 不能覆写 Label');
+    assert.equal(label.string, '12s');
+    slot.render(entryOf('stamina', 900, 100));
+    assert.equal(slot.isFeedbackPlaying, false, '未知后首帧只建基线，不补演');
+    assert.equal(label.string, '900/100');
 });
 
-test('余额变为未知时中止正在播放的反馈与飘字', () => {
-    const { feedback, label, valueNode, floatNode } = makeFeedback();
-    feedback.sync(resourceView({ amount: 1000 }));
-    assert.equal(feedback.sync(resourceView({ amount: 700 })), true);
-    assert.equal(feedback.isPlaying, true);
-
-    assert.equal(feedback.sync(resourceView({ amountKnown: false, amount: 0 })), false);
-    assert.equal(feedback.isPlaying, false);
-    assert.equal(valueNode.scale.x, 1);
-    assert.equal(floatNode.active, false);
-
-    label.string = '—';
-    assert.equal(feedback.step(0.5), false, '未知态下 step 不能再覆写 Label');
+test('反馈播放中变为未知：中止动画、复原缩放/位置并写未知文本', () => {
+    const { slot, label } = makeSlot(true);
+    slot.render(entryOf('grain', 1300));
+    assert.equal(slot.isFeedbackPlaying, true);
+    slot.step(0.1);
+    slot.render(entryOf('stamina', 0, 0, { amountKnown: false, valueText: '—' }));
+    assert.equal(slot.isFeedbackPlaying, false);
     assert.equal(label.string, '—');
-});
-
-test('cancel 立刻中止反馈并复原缩放', () => {
-    const { feedback, valueNode } = makeFeedback();
-    feedback.sync(resourceView({ amount: 1000 }));
-    feedback.sync(resourceView({ amount: 700 }));
-    assert.equal(feedback.isPlaying, true);
-    feedback.cancel();
-    assert.equal(feedback.isPlaying, false);
-    assert.equal(valueNode.scale.x, 1);
+    assert.equal(label.node.scale.x, 1);
+    assert.equal(label.node.position.y, 0);
+    assert.equal(slot.step(0.5), false, '中止后不能再改 Label');
+    assert.equal(label.string, '—');
 });

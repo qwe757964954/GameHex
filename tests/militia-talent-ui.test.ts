@@ -28,14 +28,14 @@ const ART = {
     talentAttributes: assetPath('image/militia/talent-attributes.png.meta'),
     talentNode: assetPath('image/militia/talent-node.png.meta'),
     talentSkill: assetPath('image/militia/talent-skill.png.meta'),
-    talentArrow: assetPath('image/militia/talent-arrow-up.png.meta'),
+    talentArrow: assetPath('image/common/ui/icon/arrow_up_green.png.meta'),
     talentRailOn: assetPath('image/militia/talent-rail-on.png.meta'),
     talentRailOff: assetPath('image/militia/talent-rail-off.png.meta'),
     talentTabOn: assetPath('image/militia/talent-tab-on.png.meta'),
     talentCallout: assetPath('image/militia/talent-callout.png.meta'),
     talentDetail: assetPath('image/militia/talent-detail.png.meta'),
     talentEffect: assetPath('image/militia/talent-effect.png.meta'),
-    talentActivate: assetPath('image/militia/talent-activate.png.meta'),
+    talentActivate: assetPath('image/common/ui/button/btn_primary_yellow.png.meta'),
 } as const;
 
 const UI_2D = 33554432;
@@ -278,7 +278,14 @@ function talentPage(now: () => number, modules: Obj) {
                 '/RoleTexts': {}, '/MilitiaTalentItem': {}, '/MilitiaTalentCostItem': {},
                 '/MilitiaTypes': {}, '/TableNames': {}, '/RequestGuard': { NetRequestStatus }, '/RoleSkinEvents': {},
                 '/RoleEvents': { RoleEvent }, '/RewardItemEvents': { REWARD_ITEM_DETAIL_INTENT },
-                '/RefEnum': { roleProperty }, ...modules,
+                '/RefEnum': { roleProperty },
+                '/audio/AudioMgr': { AudioMgr: { instance: { playSound: async () => true } } },
+                '/ResConst': { GAME_AUDIO: { upgradeSuccess: 'upgradeSuccess' } },
+                '/common/UiUpgradeFx': { UiUpgradeFx: class { load() { } play() { return true; } step() { } reset() { } } },
+                '/common/UiUpgradeFxTable': {
+                    UI_UPGRADE_ANIMATION: { LevelUp: 'shengji', RankUp: 'shengjie', StarUp: 'shengxing' },
+                },
+                ...modules,
             },
         },
     );
@@ -293,6 +300,8 @@ test('升级成功提示覆盖天赋页时水位仍从旧行抬升，到达新�
         '/EventMgr': { EventMgr: { instance: { emit() {} } } },
         '/RoleTexts': { ROLE_TEXTS },
         '/FW': { FW: { showTip() { page.isCovered = true; } } },
+        // 字特效演不成时退回文案 toast（此处借 toast 置 covered 验证被遮挡期间的水位）
+        '/common/UiUpgradeFx': { UiUpgradeFx: class { load() { } play() { return false; } step() { } reset() { } } },
         '/MilitiaRepository': { militiaRepository: {
             requestLevelUp: async () => NetRequestStatus.Ok,
             loadTables: async () => {},
@@ -385,6 +394,58 @@ test('升级成功提示覆盖天赋页时水位仍从旧行抬升，到达新�
     assert.equal(water.node.active, false);
 });
 
+test('天赋激活成功：播通用升级成功音 + 升级成功字特效，字特效能播就不叠 toast', async () => {
+    const sounds: Array<[string, unknown]> = [];
+    const animations: string[] = [];
+    const tips: string[] = [];
+    const emissions: string[] = [];
+    let refreshed = 0;
+    const page = talentPage(() => 1000, {
+        '/EventMgr': { EventMgr: { instance: { emit(event: string) { emissions.push(event); } } } },
+        '/RoleTexts': { ROLE_TEXTS },
+        '/FW': { FW: { showTip: (text: string) => tips.push(text) } },
+        '/ResConst': { GAME_AUDIO: { upgradeSuccess: '升级成功通用音效' } },
+        '/audio/AudioMgr': {
+            AudioMgr: {
+                instance: {
+                    playSound: (path: string, scope: unknown) => {
+                        sounds.push([path, scope]);
+                        return Promise.resolve(true);
+                    },
+                },
+            },
+        },
+        '/common/UiUpgradeFx': {
+            UiUpgradeFx: class {
+                load() { }
+                play(animation: string) { animations.push(animation); return true; }
+                step() { }
+                reset() { }
+            },
+        },
+        '/MilitiaRepository': { militiaRepository: { requestLevelUp: async () => NetRequestStatus.Ok } },
+    });
+    page.isPopupOpen = page.isValid = true;
+    page.popupOpenContext = { cancelled: false };
+    page.activateButton = { interactable: true };
+    page.detail = { activatable: true, canAfford: true };
+    const scope = { name: 'talent-scope' };
+    page.resourceScope = scope;
+    page.upgradeFx = {
+        load() { },
+        play(animation: string) { animations.push(animation); return true; },
+        step() { },
+        reset() { },
+    };
+    page.refresh = async () => { refreshed++; };
+    await page.onActivateClick();
+    assert.deepEqual(sounds, [['升级成功通用音效', scope]]);
+    assert.deepEqual(animations, ['shengji']);
+    assert.deepEqual(tips, []);
+    assert.deepEqual(emissions, [RoleEvent.TalentChanged]);
+    assert.equal(refreshed, 1);
+});
+
 test('天赋总览直接绑定虚拟列表和关闭按钮组件', () => {
     const prefab = prefabOf(PREFAB.overview);
     const page = prefab.find(entry => entry?.attrList && entry.descList);
@@ -467,6 +528,7 @@ test('天赋详情通过 Prefab 绑定新版面板、图标和两行消耗组件
     assert.deepEqual([btn._lpos.x, btn._lpos.y], [178, -346]);
     assert.deepEqual(compOf(prefab, btn, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 174, height: 72 });
     assert.equal(spriteUuid(prefab, childOf(prefab, btn, 'Plate')!), metaUuid(ART.talentActivate));
+    assert.equal(compOf(prefab, childOf(prefab, btn, 'Plate')!, 'cc.Sprite')._type, 1);
     const btnTitle = compOf(prefab, childOf(prefab, btn, 'Title')!, 'cc.Label');
     assert.equal(btnTitle._string, '激活');
     assert.equal(btnTitle._fontSize, 28);
@@ -619,7 +681,7 @@ test('属性加成行拆成名字与数值两列，数值右对齐并用橙色�
     assert.equal(compOf(descItem, byName(descItem, 'Desc'), 'cc.UITransform')._contentSize.width, 380);
     const arrow = byName(descItem, 'Arrow');
     assert.equal(compOf(descItem, arrow, 'cc.Sprite')._spriteFrame.__uuid__,
-        metaUuid(assetPath('image/militia/attr-arrow.png.meta')) + '@f9941');
+        metaUuid(assetPath('image/common/ui/icon/arrow_green.png.meta')) + '@f9941');
     assert.deepEqual(compOf(descItem, arrow, 'cc.UITransform')._contentSize,
         { __type__: 'cc.Size', width: 34, height: 27 });
     assert.equal(arrow._lpos.x, 143.5);
@@ -741,7 +803,7 @@ test('buildResBarSlots：格数、图标、加号只由 keys 决定，与 CmdRol
     // 民兵天赋 resShowType=[10,7] ⇒ coin,gold 两格；老端货币格**没有**加号（只有体力格有）。
     const slots = buildResBarSlots(['coin', 'gold']);
     assert.equal(slots.length, 2);
-    assert.deepEqual(slots.map((s) => s.iconArt), ['图标_幻灵玉', '图标_铜币']);
+    assert.deepEqual(slots.map((s) => s.iconArt), ['图标_钻石', '图标_铜币']);
     assert.deepEqual(slots.map((s) => s.showPlus), [false, false]);
     // 数据没到位时数值是 0，不是空串（留一片空白更难看出是"没数据"还是"渲染坏了"）
     assert.deepEqual(slots.map((s) => s.valueText), ['0', '0']);

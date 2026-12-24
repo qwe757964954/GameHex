@@ -112,12 +112,12 @@ test('P2 全节点 UI_2D 且带 UITransform；Dim/Panel/Title/Button 复用现�
     const panelUi = comp('StoreProbability/Panel', 'cc.UITransform');
     assert.equal(panelUi._contentSize.width, 600);
     const panelSprite = comp('StoreProbability/Panel', 'cc.Sprite');
-    assert.equal(panelSprite._spriteFrame.__uuid__, spriteFrameUuid('bundles/main-pages/image/card_quality_bonus/qb_panel.png.meta'));
+    assert.equal(panelSprite._spriteFrame.__uuid__, spriteFrameUuid('resources/image/common/ui/panel/bg.png.meta'));
     assert.equal(panelSprite._type, 1);
     assert.equal(comp('StoreProbability/Panel/Title/Plank', 'cc.Sprite')._spriteFrame.__uuid__,
-        spriteFrameUuid('bundles/main-pages/image/card_quality_bonus/qb_title_plank.png.meta'));
+        spriteFrameUuid('resources/image/common/ui/panel/title.png.meta'));
     assert.equal(labelText('StoreProbability/Panel/Title/TitleLabel'), '概率说明');
-    assert.equal(comp('StoreProbability/Panel/Title/TitleLabel', 'cc.Label')._fontSize, 44);
+    assert.equal(comp('StoreProbability/Panel/Title/TitleLabel', 'cc.Label')._fontSize, 40);
     const confirmBtn = comp('StoreProbability/Panel/ConfirmButton', 'cc.Button');
     assert.equal(confirmBtn._transition, 0);
     assert.equal(confirmBtn._target, null);
@@ -170,7 +170,7 @@ test('P4 行模板挂在隐藏 Templates 下：StoreProbabilityRow 绑定齐全�
     assert.equal(at(rowScript.percentLabel), comp(`${rowPath}/PercentLabel`, 'cc.Label'));
 
     assert.equal(comp(`${rowPath}/Bg`, 'cc.Sprite')._spriteFrame.__uuid__,
-        spriteFrameUuid('bundles/main-pages/image/card_quality_bonus/qb_card.png.meta'));
+        spriteFrameUuid('bundles/main-pages/image/card_quality_bonus/qb_row_card.png.meta'));
     assert.equal(comp(`${rowPath}/Tag/TagBorder`, 'cc.Sprite')._spriteFrame.__uuid__,
         spriteFrameUuid('resources/image/common/prim_round_rect.png.meta'));
     assert.equal(comp(`${rowPath}/Tag/TagBorder`, 'cc.Sprite')._type, 1);

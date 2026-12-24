@@ -5,7 +5,7 @@ export enum CHAPTER_SELECT_STATE {
     Cleared = 'cleared',
 }
 
-export const CHAPTER_SELECT_CHEST_TIERS: readonly number[] = Object.freeze([25, 40, 60, 80]);
+export const CHAPTER_SELECT_CHEST_COUNT = 4;
 
 export interface IChapterSelectRow {
     readonly chapterId: number;
@@ -15,95 +15,115 @@ export interface IChapterSelectRow {
     readonly count: number;
     readonly total: number;
     readonly chestLevel: number;
+    readonly chestTargets: readonly number[];
     readonly state: CHAPTER_SELECT_STATE;
+    readonly finalBossCells: readonly number[];
     readonly current: boolean;
     readonly reached: boolean;
     readonly claimedIndexes: readonly number[];
 }
 
+/** 服务端统计全部通关格，未同步时仅取本地地图中的已占领格。 */
+export interface IChapterSelectCellState {
+    readonly serverConfirmed?: boolean;
+    readonly passedCells: readonly number[];
+}
+
 export interface IChapterSelectMapInfo {
     readonly name: string;
-    readonly siteCells: readonly number[];
-    readonly areaGroups?: readonly (readonly number[])[];
+    /**
+     * 分母：本章可开格并集（站点 footprint ∪ 随机资源候选格，不含起始格），
+     * 由 `collectTerritoryOpenableCells` 产出，和收集进度条同源。
+     */
+    readonly openableCells: readonly number[];
+    readonly chestTargets?: readonly number[];
     readonly finalBossCells?: readonly number[];
 }
+
+const EMPTY_CELL_STATE: IChapterSelectCellState = Object.freeze({ passedCells: [] });
 
 export function fallbackChapterTitle(chapterId: number): string {
     return `第 ${chapterId} 章`;
 }
 
-function passedCellSet(
-    map: IChapterSelectMapInfo | null,
-    ownedCells: readonly number[],
-): Set<number> {
-    const owned = new Set(ownedCells);
-    const passed = new Set<number>();
-    for (const cellId of map?.siteCells ?? []) if (owned.has(cellId)) passed.add(cellId);
-    for (const group of map?.areaGroups ?? []) {
-        let touched = false;
-        for (const cellId of group) {
-            if (!owned.has(cellId)) continue;
-            touched = true;
-            break;
-        }
-        if (!touched) continue;
-        for (const cellId of group) passed.add(cellId);
-    }
-    return passed;
-}
-
 export function chapterPassedCount(
     map: IChapterSelectMapInfo | null,
-    ownedCells: readonly number[],
+    cells: IChapterSelectCellState,
 ): number {
-    const siteCells = map?.siteCells;
-    if (!siteCells || siteCells.length === 0) return 0;
-    const passed = passedCellSet(map, ownedCells);
-    let hit = 0;
-    for (let i = 0; i < siteCells.length; i++) if (passed.has(siteCells[i])) hit++;
-    return hit;
+    const passed = new Set(cells.passedCells);
+    if (cells.serverConfirmed) return passed.size;
+    let count = 0;
+    for (const id of map?.openableCells ?? []) {
+        if (passed.delete(id)) count++;
+    }
+    return count;
+}
+
+function completionPercent(count: number, total: number): number {
+    if (total <= 0) return 0;
+    return count >= total ? 100 : Math.min(99, Math.round(count * 100 / total));
 }
 
 export function chapterPercentOf(
     map: IChapterSelectMapInfo | null,
-    ownedCells: readonly number[],
+    cells: IChapterSelectCellState,
 ): number {
-    const siteCells = map?.siteCells;
-    if (!siteCells || siteCells.length === 0) return 0;
-    return Math.max(0, Math.min(100, Math.round((chapterPassedCount(map, ownedCells) / siteCells.length) * 100)));
+    return completionPercent(chapterPassedCount(map, cells), map?.openableCells.length ?? 0);
 }
 
-export function chapterChestLevelOf(count: number): number {
+export function chapterChestLevelOf(count: number, targets: readonly number[]): number {
     let level = 0;
-    for (let i = 0; i < CHAPTER_SELECT_CHEST_TIERS.length; i++) {
-        if (count < CHAPTER_SELECT_CHEST_TIERS[i]) break;
-        level = i + 1;
-    }
+    while (level < targets.length && count >= targets[level]) level++;
     return level;
 }
 
 export function chapterClearedOf(
     map: IChapterSelectMapInfo | null,
-    ownedCells: readonly number[],
+    passedCells: readonly number[],
 ): boolean {
-    const finalBossCells = map?.finalBossCells;
-    if (finalBossCells && finalBossCells.length > 0) {
-        const owned = new Set(ownedCells);
-        for (let i = 0; i < finalBossCells.length; i++) {
-            if (owned.has(finalBossCells[i])) {
-                return true;
-            }
-        }
-        return false;
-    }
-    return chapterPercentOf(map, ownedCells) >= 100;
+    return isChapterCleared(map?.finalBossCells ?? [], passedCells, chapterPercentOf(map, { passedCells }));
+}
+
+function isChapterCleared(
+    bossCells: readonly number[],
+    passedCells: readonly number[],
+    percent: number,
+): boolean {
+    if (!bossCells.length) return percent === 100;
+    return bossCells.some(id => passedCells.includes(id));
+}
+
+function chapterProgressOf(
+    count: number,
+    total: number,
+    targets: readonly number[],
+    bossCells: readonly number[],
+    passedCells: readonly number[],
+): Pick<IChapterSelectRow, 'count' | 'percent' | 'chestLevel' | 'state'> {
+    const percent = completionPercent(count, total);
+    return {
+        count,
+        percent,
+        chestLevel: chapterChestLevelOf(count, targets),
+        state: isChapterCleared(bossCells, passedCells, percent)
+            ? CHAPTER_SELECT_STATE.Cleared : CHAPTER_SELECT_STATE.Progress,
+    };
+}
+
+/** 弹窗打开期间收到章节快照或通关推送，保留列表位置与已领取档位。 */
+export function withChapterPassedCells(row: IChapterSelectRow, passedCells: readonly number[]): IChapterSelectRow {
+    if (!row.reached) return row;
+    const count = chapterPassedCount(null, { serverConfirmed: true, passedCells });
+    const progress = chapterProgressOf(count, row.total, row.chestTargets, row.finalBossCells, passedCells);
+    if (row.count === count && row.state === progress.state) return row;
+    return { ...row, ...progress };
 }
 
 export function buildChapterSelectRows(
     availableChapters: readonly number[],
     currentChapterId: number,
     maps: ReadonlyMap<number, IChapterSelectMapInfo>,
-    ownedCellsByChapter: ReadonlyMap<number, readonly number[]>,
+    cellsByChapter: ReadonlyMap<number, IChapterSelectCellState>,
     chapterNames: ReadonlyMap<number, string> = new Map(),
     totalChapters?: number,
 ): IChapterSelectRow[] {
@@ -116,23 +136,21 @@ export function buildChapterSelectRows(
     for (let chapterId = 1; chapterId <= upper; chapterId++) {
         const unlocked = available.has(chapterId);
         const map = maps.get(chapterId) ?? null;
-        const ownedCells = ownedCellsByChapter.get(chapterId) ?? [];
-        const count = unlocked ? chapterPassedCount(map, ownedCells) : 0;
-        const total = map?.siteCells.length ?? 0;
-        const percent = unlocked && total > 0
-            ? Math.max(0, Math.min(100, Math.round((count / total) * 100)))
-            : 0;
+        const cells = cellsByChapter.get(chapterId) ?? EMPTY_CELL_STATE;
+        const count = unlocked ? chapterPassedCount(map, cells) : 0;
+        const total = map?.openableCells.length ?? 0;
+        const finalBossCells = map?.finalBossCells ?? [];
+        const chestTargets = map?.chestTargets ?? [];
         rows.push({
             chapterId,
             index: rows.length + 1,
             title: chapterNames.get(chapterId) ?? map?.name ?? fallbackChapterTitle(chapterId),
-            percent,
-            count,
             total,
-            chestLevel: unlocked ? chapterChestLevelOf(count) : 0,
-            state: !unlocked
-                ? CHAPTER_SELECT_STATE.Locked
-                : chapterClearedOf(map, ownedCells) ? CHAPTER_SELECT_STATE.Cleared : CHAPTER_SELECT_STATE.Progress,
+            chestTargets,
+            finalBossCells,
+            ...(unlocked
+                ? chapterProgressOf(count, total, chestTargets, finalBossCells, cells.passedCells)
+                : { count: 0, percent: 0, chestLevel: 0, state: CHAPTER_SELECT_STATE.Locked }),
             current: chapterId === currentChapterId,
             reached: unlocked,
             claimedIndexes: [],
@@ -149,21 +167,23 @@ export function withChapterClaimedIndexes(
     const claimed = new Set<number>();
     for (let i = 0; i < indexes.length; i++) {
         const index = Math.floor(Number(indexes[i]));
-        if (Number.isSafeInteger(index) && index >= 1 && index <= CHAPTER_SELECT_CHEST_TIERS.length) claimed.add(index);
+        if (Number.isSafeInteger(index) && index >= 1 && index <= CHAPTER_SELECT_CHEST_COUNT) claimed.add(index);
     }
     const claimedIndexes = Array.from(claimed).sort((a, b) => a - b);
     return rows.map((row) => row.chapterId === chapterId ? { ...row, claimedIndexes } : row);
 }
 
-export function chapterChestClaimable(level: number, claimedIndexes: readonly number[], index: number): boolean {
-    if (!Number.isSafeInteger(index) || index < 1 || index > CHAPTER_SELECT_CHEST_TIERS.length) return false;
-    return index <= level && !claimedIndexes.includes(index);
+/** 该章当前可领取的档位（1 基升序）：已达成（index ≤ chestLevel）且未领取。 */
+export function chapterClaimableIndexes(level: number, claimedIndexes: readonly number[]): number[] {
+    const top = Math.min(Math.max(0, Math.floor(level)), CHAPTER_SELECT_CHEST_COUNT);
+    const indexes: number[] = [];
+    for (let index = 1; index <= top; index++) {
+        if (!claimedIndexes.includes(index)) indexes.push(index);
+    }
+    return indexes;
 }
 
-export function chapterChestGlowIndex(level: number, claimedIndexes: readonly number[]): number {
-    const top = Math.min(Math.max(0, Math.floor(level)), CHAPTER_SELECT_CHEST_TIERS.length);
-    for (let index = top; index >= 1; index--) {
-        if (!claimedIndexes.includes(index)) return index;
-    }
-    return 0;
+export function chapterChestClaimable(level: number, claimedIndexes: readonly number[], index: number): boolean {
+    if (!Number.isSafeInteger(index) || index < 1 || index > CHAPTER_SELECT_CHEST_COUNT) return false;
+    return index <= level && !claimedIndexes.includes(index);
 }

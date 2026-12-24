@@ -10,6 +10,8 @@ const ROOT = process.cwd();
 const ART = 'assets/bundles/main-pages/image/roleSkin';
 const TABBAR = 'assets/bundles/main-pages/image/tabbar';
 const BACK_BUTTON_META = join(ROOT, 'assets', 'resources', 'image', 'common', 'ui', 'button', 'btn_back.png.meta');
+const COMMON_ICON = 'assets/resources/image/common/ui/icon';
+const COMMON_BUTTON = 'assets/resources/image/common/ui/button';
 
 function sfUuid(dir: string, name: string): string {
     return JSON.parse(readFileSync(join(ROOT, dir, `${name}.png.meta`), 'utf8')).subMetas.f9941.uuid;
@@ -21,6 +23,14 @@ function art(name: string): string {
 
 function tabbar(name: string): string {
     return sfUuid(TABBAR, name);
+}
+
+function commonIcon(name: string): string {
+    return sfUuid(COMMON_ICON, name);
+}
+
+function commonButton(name: string): string {
+    return sfUuid(COMMON_BUTTON, name);
 }
 
 function loadPrefab(): Obj[] {
@@ -65,12 +75,14 @@ function pngSize(name: string): [number, number] {
     return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
 }
 
-test('按钮、左右箭头与勾选切图尺寸符合主按钮 256×74、箭头 44×64、勾选 44×44 规格', () => {
-    assert.deepEqual(pngSize('btn_green_base'), [256, 74]);
-    assert.deepEqual(pngSize('btn_yellow_base'), [256, 74]);
+test('左右箭头、勾选与默认皮肤缩略图尺寸符合规格', () => {
     assert.deepEqual(pngSize('btn_arrow_left'), [44, 64]);
     assert.deepEqual(pngSize('btn_arrow_right'), [44, 64]);
-    assert.deepEqual(pngSize('icon_check'), [44, 44]);
+    const checkPng = readFileSync(join(ROOT, COMMON_ICON, 'check_green.png'));
+    assert.deepEqual([checkPng.readUInt32BE(16), checkPng.readUInt32BE(20)], [50, 50]);
+    assert.deepEqual(pngSize('skin_default'), [122, 176]);
+    const defaultMeta = JSON.parse(readFileSync(join(ROOT, ART, 'skin_default.png.meta'), 'utf8')).subMetas.f9941.userData;
+    assert.deepEqual([defaultMeta.width, defaultMeta.height], [122, 176]);
 });
 
 test('主角皮肤页按效果图重建：整备室背景、展示台、技能底座、主按钮与底栏贴合 720×1280 切图坐标', () => {
@@ -155,10 +167,19 @@ test('主角皮肤页按效果图重建：整备室背景、展示台、技能�
     const equip = child(doc, detail, 'MainButton');
     assert.deepEqual(pos(equip), [0, -33]);
     assert.deepEqual(size(doc, equip), [256, 74]);
-    assert.equal(frameOf(comp(doc, child(doc, equip, 'BgGreen'), 'cc.Sprite')), art('btn_green_base'));
-    assert.equal(frameOf(comp(doc, child(doc, equip, 'BgYellow'), 'cc.Sprite')), art('btn_yellow_base'));
+    const equipGreen = comp(doc, child(doc, equip, 'BgGreen'), 'cc.Sprite');
+    const equipYellow = comp(doc, child(doc, equip, 'BgYellow'), 'cc.Sprite');
+    assert.equal(frameOf(equipGreen), commonButton('btn_secondary_green'));
+    assert.equal(frameOf(equipYellow), commonButton('btn_primary_yellow'));
+    assert.equal(equipGreen._type, 1);
+    assert.equal(equipYellow._type, 1);
+    const retry = child(doc, root, 'Retry');
+    const retrySprite = comp(doc, retry, 'cc.Sprite');
+    assert.equal(frameOf(retrySprite), commonButton('btn_primary_yellow'));
+    assert.equal(retrySprite._type, 1);
+    assert.ok(comp(doc, retry, 'cc.Button'));
     const equipCheck = child(doc, equip, 'CheckIcon');
-    assert.equal(frameOf(comp(doc, equipCheck, 'cc.Sprite')), art('icon_check'));
+    assert.equal(frameOf(comp(doc, equipCheck, 'cc.Sprite')), commonIcon('check_green'));
     assert.deepEqual(pos(equipCheck), [-54, 1]);
     assert.deepEqual(size(doc, equipCheck), [44, 44]);
     const equipAction = child(doc, equip, 'Action');
@@ -209,7 +230,7 @@ test('主角皮肤卡片按品质切换蓝/紫/金底框，保留星级、锁、
     assert.equal(pos(footer)[1], -116);
     const statusGroup = child(doc, footer, 'StatusGroup');
     const statusCheck = child(doc, statusGroup, 'CheckIcon');
-    assert.equal(frameOf(comp(doc, statusCheck, 'cc.Sprite')), art('icon_check'));
+    assert.equal(frameOf(comp(doc, statusCheck, 'cc.Sprite')), commonIcon('check_green'));
     assert.deepEqual(pos(statusCheck), [-36, 0]);
     assert.deepEqual(size(doc, statusCheck), [28, 28]);
     assert.equal(comp(doc, child(doc, statusGroup, 'StatusLabel'), 'cc.Label')._string, '使用中');

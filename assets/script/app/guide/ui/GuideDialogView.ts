@@ -4,6 +4,7 @@ import {
     Component,
     Event,
     EventTouch,
+    game,
     Graphics,
     input,
     Input,
@@ -23,41 +24,39 @@ import {
 } from 'cc';
 import { DEBUG } from 'cc/env';
 import { getSharedCircleFrame } from '../../common/CommonPrimitiveFrames';
+import { isGuideClickProbeEnabled } from '../application/GuideClickProbe';
 import { GuideDebugEvent, GuideEvent, type IGuideDialogProgressPayload } from '../application/GuideEvents';
 import type { IGuideViewState } from '../application/GuideController';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { devLog } from '../../../framework/log/DevLog';
 import {
     buildGuideDialogScript,
-    getGuidePortraitAsset,
-    getGuidePortraitSide,
     type GuideDialogBeat,
     type GuideDialogChoice,
     type GuideDialogLine,
-    type GuidePortraitAlign,
 } from '../model/GuideDialogConfig';
+import { DIALOG_PROGRESS_LIMIT } from '../model/GuideProgress';
 import { GuideMaskType, GuideRequireAction } from '../model/GuideStepConfig';
 import {
-    fitGuidePortrait,
     GUIDE_OPTION_BUTTON_HEIGHT,
     guideDialogBottom,
     guideFocusHintText,
-    guideHintMotion,
     guideOptionButtonWidth,
     guideOptionButtonX,
     guideOptionButtonY,
-    maskRectsAroundHoles,
-    pinchHintMotion,
-    PORTRAIT_BOX_WIDTH_RATIO,
+    sampleGuideHintMotion,
+    samplePinchHintMotion,
     unionGuideFocusRects,
     type IGuideFocusRect,
+    type IGuideHintMotion,
+    type IGuidePinchMotion,
 } from '../model/GuidePresentation';
 import { formatGuideContent } from './GuideDialogText';
+import { GuideFocusOverlay } from './GuideFocusOverlay';
+import { GuidePortraitPresenter } from './GuidePortraitPresenter';
 import { HEX_GRID_CONTENT_LIFT, HEX_GRID_FACE_WIDTH, HEX_GRID_FACE_HEIGHT } from '../../../core/hex/HexGridLayout';
 
 const { ccclass, property } = _decorator;
-
-const GUIDE_PORTRAIT_SPINE_NODE_NAME = 'spine';
 
 export interface IGuideFocusTarget {
     readonly node: Node;
@@ -82,14 +81,6 @@ const HOLE_MASK_ALPHA = 100;
 
 const FOCUS_RETRY_INTERVAL_MS = 150;
 
-const PORTRAIT_SINK_RATIO = 0.25;
-
-const PORTRAIT_SIDE_INSET = 0;
-
-const PORTRAIT_DEFAULT_SIDE: 1 | -1 = -1;
-
-const PORTRAIT_FOCUS_GAP = 8;
-
 const HINT_ABOVE_FOCUS = 60;
 
 const RING_ALPHA_MAX = 255;
@@ -99,16 +90,6 @@ const NO_FOCUS_EXTRA: readonly Node[] = [];
 const NO_FOCUS_HOLES: readonly Node[] = [];
 
 const NO_FOCUS_RECTS: IGuideFocusRect[] = [];
-
-const EXTRA_HOLE_RADIUS = 8;
-
-interface IExtraFocusRing {
-    readonly node: Node;
-    readonly graphics: Graphics;
-    readonly opacity: UIOpacity;
-    width: number;
-    height: number;
-}
 
 const HINT_HIDDEN_PREFIXES = ['BattleResult/'];
 
@@ -195,8 +176,9 @@ export class GuideDialogView extends Component {
     optionTemplateSprite: Sprite = null!;
 
     private frames: ReadonlyMap<string, SpriteFrame | Prefab> = new Map();
-    private npcNode: Node | null = null;
     private groups: ReadonlyMap<string, readonly GuideDialogLine[]> = new Map();
+    private portraitPresenter: GuidePortraitPresenter | null = null;
+    private focusOverlay: GuideFocusOverlay | null = null;
     private beats: readonly GuideDialogBeat[] = [];
     private index = 0;
     private optionButtons: {
@@ -252,19 +234,18 @@ export class GuideDialogView extends Component {
     ringOpacity: UIOpacity = null!;
 
     private animationStartedAt = 0;
+    private readonly hintMotionScratch: IGuideHintMotion = { hintScale: 1, handLift: 0, ringAlpha: 0.55 };
+    private readonly pinchMotionScratch: IGuidePinchMotion = { gap: 34, zoomIn: true, alpha: 0.35 };
     @property([Node]) focusMasks: Node[] = [];
     @property([Sprite]) focusMaskSprites: Sprite[] = [];
     @property([Button]) maskButtons: (Button | null)[] = [];
     @property([UITransform]) maskTransforms: UITransform[] = [];
-    private holeCatchers: { node: Node; transform: UITransform }[] = [];
-    private maskUsed = 0;
     private focusHoleNodes: readonly Node[] = NO_FOCUS_HOLES;
     private focusHandNode: Node | null = null;
     private focusHandHidden = false;
     private focusRingHidden = false;
     private hintDismissed = false;
     private hintDismissedStepId = '';
-    private extraRings: IExtraFocusRing[] = [];
     private focusKey = '';
     private focusRequireAction: GuideRequireAction = GuideRequireAction.Click;
     private focusTarget: IGuideFocusTarget | null = null;
@@ -274,10 +255,6 @@ export class GuideDialogView extends Component {
     private focusBaseWidth = 0;
     private focusBaseHeight = 0;
     private focusShapeHex = false;
-    private focusShapeWidth = 0;
-    private focusShapeHeight = 0;
-    private focusShapeDrawn = false;
-    private focusShapeDrawnHex = false;
     private focusExtra: readonly Node[] = NO_FOCUS_EXTRA;
     private hintTextVisible = true;
     private readonly focusLocal = new Vec3();
@@ -288,7 +265,6 @@ export class GuideDialogView extends Component {
     private readonly clipCenter = new Vec3();
     private readonly clipCorner = new Vec3();
     private readonly extraWorld = new Vec3();
-    private readonly extraLocal = new Vec3();
     private readonly extraCornerWorld = new Vec3();
     private readonly extraCornerLocal = new Vec3();
     private focusClips: UITransform[] = [];
@@ -296,23 +272,29 @@ export class GuideDialogView extends Component {
     private focusScaleY = 1;
     private focusProvider: ((key: string) => IGuideFocusTarget | null) | null = null;
     private focusRetryAt = 0;
-    private portraitDisplayWidth = 0;
-    private portraitDisplayHeight = 0;
-    private portraitShown = false;
-    private portraitSuppressed = false;
-    /** 立绘纵向对齐：脚点沉入对话框（默认）或图片中心对齐对话框上边沿（男女主半身像）。 */
-    private portraitAlign: GuidePortraitAlign = 'foot';
-    private portraitSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
-    /** 当前说话人固有侧别（冒险家右 / 其它左），焦点避让以它为默认侧。 */
-    private portraitHomeSide: 1 | -1 = PORTRAIT_DEFAULT_SIDE;
-    private namePlateHomeX = 220;
-    private namePlateHomeY = 75;
-    private nameLabelHomeX = 220;
-    private nameLabelHomeY = 75;
     private currentMaskType: GuideMaskType = GuideMaskType.Full;
     private forcedGuide = false;
-    private clickProbeOn = true;
     private clickProbeUI = '';
+    private lastFocusDirty = true;
+    private lastFocusVisible = false;
+    private lastFocusX = Number.NaN;
+    private lastFocusY = Number.NaN;
+    private lastFocusHalfW = -1;
+    private lastFocusHalfH = -1;
+    private lastHostW = -1;
+    private lastHostH = -1;
+    private lastDialogClosed = false;
+    private lastHintDismissed = false;
+
+    private nowMs(): number {
+        return typeof game?.totalTime === 'number' && Number.isFinite(game.totalTime)
+            ? game.totalTime
+            : Date.now();
+    }
+
+    private isClickProbeActive(): boolean {
+        return DEBUG && isGuideClickProbeEnabled();
+    }
 
     private clickProbeFields(): string {
         return ` · step=${this.stepId || '-'} · mask=${this.currentMaskType} · focus=${this.focusKey || '-'}`
@@ -322,26 +304,39 @@ export class GuideDialogView extends Component {
     }
 
     private clickProbeHoles(): string {
-        const parts: string[] = [];
-        for (let i = 0; i < this.holeCatchers.length; i++) {
-            const catcher = this.holeCatchers[i];
-            if (!catcher.node.active) continue;
-            const box = catcher.transform.getBoundingBoxToWorld();
-            parts.push(`${i}@${Math.round(box.x)},${Math.round(box.y)}`
-                + ` ${Math.round(box.width)}x${Math.round(box.height)}`);
-        }
-        return parts.length > 0 ? parts.join(' | ') : '-';
+        return this.focusOverlay ? this.focusOverlay.formatHoleCatchersBrief() : '-';
     }
 
     protected onLoad(): void {
         this.defaultDialogBottom = this.dialogWidget.bottom;
-        const namePlate = this.namePlateTransform?.node;
-        if (namePlate) {
-            this.namePlateHomeX = Math.abs(namePlate.position.x);
-            this.namePlateHomeY = namePlate.position.y;
-        }
-        this.nameLabelHomeX = Math.abs(this.nameLabelNode.position.x);
-        this.nameLabelHomeY = this.nameLabelNode.position.y;
+        this.portraitPresenter = new GuidePortraitPresenter({
+            portraitNode: this.portraitNode,
+            portraitSprite: this.portraitSprite,
+            portraitTransform: this.portraitTransform,
+            hostTransform: this.hostTransform,
+            dialogTransform: this.dialogTransform,
+            dialogWidget: this.dialogWidget,
+            namePlateTransform: this.namePlateTransform,
+            nameLabelNode: this.nameLabelNode,
+            portraitHeight: this.portraitHeight,
+        });
+        this.portraitPresenter.captureNameHomePositions();
+        this.focusOverlay = new GuideFocusOverlay({
+            owner: this,
+            rootNode: this.node,
+            hostTransform: this.hostTransform,
+            portraitNode: this.portraitNode,
+            focusRing: this.focusRing,
+            focusHand: this.focusHand,
+            mapHint: this.mapHint,
+            focusGraphics: this.focusGraphics,
+            focusMasks: this.focusMasks,
+            focusMaskSprites: this.focusMaskSprites,
+            maskButtons: this.maskButtons,
+            maskTransforms: this.maskTransforms,
+            onHoleTap: this.onTap,
+            onMaskSwallow: this.swallowTap,
+        });
         this.node.on(Node.EventType.SIZE_CHANGED, this.onLayoutChanged, this);
         this.schedule(this.resolveFocus, 0.25);
         this.blockerNode.on(Button.EventType.CLICK, this.onTap, this);
@@ -353,14 +348,26 @@ export class GuideDialogView extends Component {
         this.pinchRightFinger.spriteFrame = fingerFrame;
         input.on(Input.EventType.TOUCH_END, this.onAnywhereTap, this);
         this.warnIfNotUiLayer();
+        this.focusOverlay.mountIndicatorLayer();
+    }
+
+    protected onEnable(): void {
+        this.focusOverlay?.syncIndicatorLayerActive(true);
+    }
+
+    protected onDisable(): void {
+        this.focusOverlay?.syncIndicatorLayerActive(false);
     }
 
     protected onDestroy(): void {
         input.off(Input.EventType.TOUCH_END, this.onAnywhereTap, this);
+        this.focusOverlay?.destroy();
+        this.focusOverlay = null;
+        this.portraitPresenter = null;
     }
 
     private onAnywhereTap(event: EventTouch): void {
-        if (this.clickProbeOn) {
+        if (this.isClickProbeActive()) {
             const ui = event.getUILocation();
             this.clickProbeUI = `${Math.round(ui.x)},${Math.round(ui.y)}`;
             devLog(`[guide-click] touch · ui=${this.clickProbeUI}${this.clickProbeFields()}`
@@ -385,11 +392,12 @@ export class GuideDialogView extends Component {
     private dismissFocusHint(): void {
         if (!this.hintDismissed) {
             this.hintDismissed = true;
+            this.lastFocusDirty = true;
             this.focusRing.active = false;
             this.focusHand.active = false;
-            for (const ring of this.extraRings) ring.node.active = false;
+            this.focusOverlay?.hideExtraRings();
             this.mapHint.active = false;
-            this.syncHoleCatchers(NO_FOCUS_RECTS);
+            this.focusOverlay?.syncHoleCatchers(NO_FOCUS_RECTS, this.currentMaskType, this.canAdvance);
         }
         this.hintDismissedStepId = this.stepId;
     }
@@ -398,10 +406,6 @@ export class GuideDialogView extends Component {
         if (!stepId) return;
         this.hintDismissedStepId = stepId;
         if (this.stepId === stepId) this.dismissFocusHint();
-    }
-
-    private setNodeSize(transform: UITransform, width: number, height: number): void {
-        transform.setContentSize(width, height);
     }
 
     private fitPinchBackdrop(): void {
@@ -414,7 +418,7 @@ export class GuideDialogView extends Component {
 
     private stepPinchHint(): void {
         this.fitPinchBackdrop();
-        const motion = pinchHintMotion(this.animationStartedAt, Date.now());
+        const motion = samplePinchHintMotion(this.animationStartedAt, this.nowMs(), this.pinchMotionScratch);
         this.pinchLeft.setPosition(-motion.gap, 0, 0);
         this.pinchRight.setPosition(motion.gap, 0, 0);
         this.pinchOpacity.opacity = Math.round(255 * motion.alpha);
@@ -456,6 +460,7 @@ export class GuideDialogView extends Component {
         this.focusTarget = null;
         this.focusTransform = null;
         this.focusRetryAt = 0;
+        this.lastFocusDirty = true;
         this.tapHintWanted = state.completeCond === 'click' && !state.focusNode;
         this.tapHint.active = this.tapHintWanted;
         this.mapHint.active = false;
@@ -464,11 +469,11 @@ export class GuideDialogView extends Component {
         this.focusHoleNodes = NO_FOCUS_HOLES;
         this.focusHandNode = null;
         this.focusRingHidden = false;
-        for (const ring of this.extraRings) ring.node.active = false;
+        this.focusOverlay?.hideExtraRings();
         const pinchStep = state.requireAction === 'pinch';
         this.pinchHint.active = pinchStep;
         this.pinchBackdrop.active = pinchStep;
-        this.animationStartedAt = Date.now();
+        this.animationStartedAt = this.nowMs();
         this.tapHint.setScale(1, 1, 1);
         this.mapHint.setScale(1, 1, 1);
         this.resolveFocus();
@@ -482,7 +487,7 @@ export class GuideDialogView extends Component {
 
     private reacquireFocus(): boolean {
         if (!this.focusProvider) return false;
-        const now = Date.now();
+        const now = this.nowMs();
         if (now < this.focusRetryAt) return false;
         this.focusRetryAt = now + FOCUS_RETRY_INTERVAL_MS;
         this.resolveFocus();
@@ -504,7 +509,9 @@ export class GuideDialogView extends Component {
         this.focusClips.length = 0;
         if (target) {
             for (let parent = target.node.parent; parent; parent = parent.parent) {
-                if (parent.getComponent(Mask)) this.focusClips.push(parent.getComponent(UITransform));
+                if (!parent.getComponent(Mask)) continue;
+                const clipTransform = parent.getComponent(UITransform);
+                if (clipTransform) this.focusClips.push(clipTransform);
             }
         }
         if (target && this.focusTransform) {
@@ -515,17 +522,25 @@ export class GuideDialogView extends Component {
             this.focusBaseHeight = this.focusHeight;
             this.focusShapeHex = hex;
         }
-        this.placeFocusRing();
+        this.lastFocusDirty = true;
+        this.placeFocusRing(true);
     };
 
-    private placeFocusRing(): void {
+    private placeFocusRing(force = true): void {
         const target = this.focusTarget;
         const transform = this.focusTransform;
+        const overlay = this.focusOverlay;
         let visible = false;
         let dialogBottom = this.defaultDialogBottom;
         let focusHalfWidth = 0;
         let focusHalfHeight = 0;
         let extraHoles: IGuideFocusRect[] = NO_FOCUS_RECTS;
+        const focusNode = target && target.node.isValid && target.node.activeInHierarchy ? target.node : null;
+        overlay?.syncIndicatorLayerOrder(overlay.isPopupFocusNode(focusNode));
+        const hostWidth = this.hostTransform.width;
+        const hostHeight = this.hostTransform.height;
+        const hasExtras = this.focusExtra.length > 0;
+        const hasHoles = this.focusHoleNodes.length > 0;
         if (target && transform && target.node.isValid && target.node.activeInHierarchy) {
             this.focusCorner.set((0.5 - transform.anchorX) * transform.width,
                 (0.5 - transform.anchorY) * transform.height + (target.shape === 'hex' ? HEX_GRID_CONTENT_LIFT : 0), 0);
@@ -539,21 +554,34 @@ export class GuideDialogView extends Component {
             let halfHeight = Math.abs(this.focusCorner.y - this.focusLocal.y);
             const contentRatioX = target.shape === 'hex' ? 1 : transform.width / this.focusBaseWidth;
             const contentRatioY = target.shape === 'hex' ? 1 : transform.height / this.focusBaseHeight;
-            const limitX = this.hostTransform.width / 2 - halfWidth * contentRatioX;
-            const limitY = this.hostTransform.height / 2 - halfHeight * contentRatioY;
+            const limitX = hostWidth / 2 - halfWidth * contentRatioX;
+            const limitY = hostHeight / 2 - halfHeight * contentRatioY;
             visible = halfWidth > 0 && halfHeight > 0 && Number.isFinite(this.focusLocal.x) && Number.isFinite(this.focusLocal.y)
                 && Math.abs(this.focusLocal.x) <= limitX && Math.abs(this.focusLocal.y) <= limitY;
             for (const clip of this.focusClips) {
+                if (clip.isValid === false) continue;
                 clip.convertToNodeSpaceAR(this.focusWorld, this.clipCenter);
                 clip.convertToNodeSpaceAR(this.focusEdgeWorld, this.clipCorner);
-                const x = this.clipCenter.x, y = this.clipCenter.y;
+                const x = this.clipCenter.x;
+                const y = this.clipCenter.y;
                 const dx = Math.abs(this.clipCorner.x - x) * contentRatioX;
                 const dy = Math.abs(this.clipCorner.y - y) * contentRatioY;
                 if (x - dx < -clip.anchorX * clip.width || x + dx > (1 - clip.anchorX) * clip.width
                     || y - dy < -clip.anchorY * clip.height || y + dy > (1 - clip.anchorY) * clip.height) visible = false;
             }
+            if (!force && !this.lastFocusDirty && !hasExtras && !hasHoles
+                && visible === this.lastFocusVisible
+                && this.dialogClosed === this.lastDialogClosed
+                && this.hintDismissed === this.lastHintDismissed
+                && hostWidth === this.lastHostW && hostHeight === this.lastHostH
+                && (!visible || (Math.abs(this.focusLocal.x - this.lastFocusX) < 0.25
+                    && Math.abs(this.focusLocal.y - this.lastFocusY) < 0.25
+                    && Math.abs(halfWidth - this.lastFocusHalfW) < 0.25
+                    && Math.abs(halfHeight - this.lastFocusHalfH) < 0.25))) {
+                return;
+            }
             if (visible) {
-                const merged = this.unionWithExtras(halfWidth, halfHeight);
+                const merged = hasExtras ? this.unionWithExtras(halfWidth, halfHeight) : null;
                 if (merged) {
                     this.focusLocal.set(merged.x, merged.y, 0);
                     halfWidth = merged.halfWidth;
@@ -566,24 +594,33 @@ export class GuideDialogView extends Component {
                     this.focusHeight = this.focusBaseHeight;
                     this.focusShapeHex = target.shape === 'hex';
                 }
-                this.drawFocusShape();
+                overlay?.drawFocusShape(this.focusShapeHex, this.focusWidth, this.focusHeight);
                 this.focusScaleX = halfWidth * 2 / this.focusWidth;
                 this.focusScaleY = halfHeight * 2 / this.focusHeight;
                 if (!this.focusRing.position.equals(this.focusLocal)) this.focusRing.setPosition(this.focusLocal);
                 this.placeFocusHand();
                 const hintWidth = this.hintTransform.width;
-                const hintLimitX = (this.hostTransform.width - hintWidth) / 2 - 12;
+                const hintLimitX = (hostWidth - hintWidth) / 2 - 12;
                 const hintX = Math.max(-hintLimitX, Math.min(hintLimitX, this.focusLocal.x));
-                const hintY = Math.min(this.focusLocal.y + halfHeight + HINT_ABOVE_FOCUS, this.hostTransform.height / 2 - 100);
+                const hintY = Math.min(this.focusLocal.y + halfHeight + HINT_ABOVE_FOCUS, hostHeight / 2 - 100);
                 const hint = this.mapHint.position;
                 if (hint.x !== hintX || hint.y !== hintY) this.mapHint.setPosition(hintX, hintY, 0);
-                const holeNodes = this.focusHoleNodes as readonly Node[] | undefined;
-                extraHoles = holeNodes && holeNodes.length > 0 ? this.measureExtraHoles(holeNodes) : NO_FOCUS_RECTS;
+                extraHoles = hasHoles ? this.measureExtraHoles(this.focusHoleNodes) : NO_FOCUS_RECTS;
                 if (extraHoles.length > 0) {
-                    this.layoutFocusHoles([{ x: this.focusLocal.x, y: this.focusLocal.y, halfWidth, halfHeight },
-                        ...extraHoles]);
+                    overlay?.layoutMultiHoleMasks(
+                        [{ x: this.focusLocal.x, y: this.focusLocal.y, halfWidth, halfHeight }, ...extraHoles],
+                        this.currentMaskType,
+                        this.canAdvance,
+                    );
                 } else {
-                    this.layoutFocusMasks(this.focusLocal.x, this.focusLocal.y, halfWidth, halfHeight);
+                    overlay?.layoutSingleHoleMasks(
+                        this.focusLocal.x,
+                        this.focusLocal.y,
+                        halfWidth,
+                        halfHeight,
+                        this.currentMaskType,
+                        this.canAdvance,
+                    );
                 }
                 let dialogFocusY = this.focusLocal.y;
                 let dialogFocusHalf = halfHeight;
@@ -593,24 +630,37 @@ export class GuideDialogView extends Component {
                         dialogFocusHalf = hole.halfHeight;
                     }
                 }
-                dialogBottom = guideDialogBottom(this.hostTransform.height, this.dialogTransform.height,
+                dialogBottom = guideDialogBottom(hostHeight, this.dialogTransform.height,
                     this.defaultDialogBottom, dialogFocusY, dialogFocusHalf);
                 focusHalfWidth = halfWidth;
                 focusHalfHeight = halfHeight;
             }
+        } else if (!force && !this.lastFocusDirty && !this.lastFocusVisible
+            && this.dialogClosed === this.lastDialogClosed
+            && this.hintDismissed === this.lastHintDismissed
+            && hostWidth === this.lastHostW && hostHeight === this.lastHostH) {
+            return;
         }
+        this.lastFocusDirty = false;
+        this.lastFocusVisible = visible;
+        this.lastFocusX = this.focusLocal.x;
+        this.lastFocusY = this.focusLocal.y;
+        this.lastFocusHalfW = focusHalfWidth;
+        this.lastFocusHalfH = focusHalfHeight;
+        this.lastHostW = hostWidth;
+        this.lastHostH = hostHeight;
+        this.lastDialogClosed = this.dialogClosed;
+        this.lastHintDismissed = this.hintDismissed;
+
         const noMask = this.currentMaskType === GuideMaskType.None;
-        const noHint = HINT_HIDDEN_PREFIXES.some((prefix) => this.focusKey.startsWith(prefix));
         const hintVisible = visible && !this.hintDismissed;
         const changed = this.focusRing.active !== hintVisible;
         this.focusRing.active = hintVisible;
         if (this.focusRingHidden) this.ringOpacity.opacity = 0;
         this.focusHand.active = hintVisible && !this.focusHandHidden;
-        if (!hintVisible) this.syncHoleCatchers(NO_FOCUS_RECTS);
-        if (extraHoles.length > 0 || (this.extraRings as IExtraFocusRing[] | undefined)?.length) {
-            this.syncExtraHoleRings(hintVisible ? extraHoles : NO_FOCUS_RECTS);
-        }
-        this.mapHint.active = hintVisible && !noMask && !noHint && this.hintTextVisible;
+        if (!hintVisible) overlay?.syncHoleCatchers(NO_FOCUS_RECTS, this.currentMaskType, this.canAdvance);
+        overlay?.syncExtraHoleRings(hintVisible ? extraHoles : NO_FOCUS_RECTS);
+        this.mapHint.active = hintVisible && !noMask && !isFocusHintHidden(this.focusKey) && this.hintTextVisible;
         const waitingForBattleFocus = !visible && (this.focusKey.startsWith('Battle/') || this.focusKey.startsWith('BattleResult/'));
         const fullBlock = this.needsFullScreenBlock();
         this.dimNode.active = !noMask && fullBlock;
@@ -622,15 +672,25 @@ export class GuideDialogView extends Component {
         const boxWasActive = this.dialogBox.active;
         this.dialogBox.active = !waitingForBattleFocus && !awaitingNarration
             && !this.dialogClosed && this.beats.length > 0;
-        if (!this.dialogBox.active && (this.portraitShown || this.npcNode?.active)) this.hidePortrait();
+        if (!this.dialogBox.active && (this.portraitPresenter?.isShown || this.portraitPresenter?.isNpcActive)) {
+            this.portraitPresenter?.hidePortrait();
+        }
         this.blockerNode.active = fullBlock || this.dialogBox.active;
-        const maskCount = this.maskUsed > 0 ? Math.min(this.maskUsed, this.focusMasks.length) : this.focusMasks.length;
+        const usedMasks = overlay?.usedMaskCount ?? 0;
+        const maskCount = usedMasks > 0 ? Math.min(usedMasks, this.focusMasks.length) : this.focusMasks.length;
         for (let i = 0; i < this.focusMasks.length; i++) this.focusMasks[i].active = i < maskCount && !noMask && visible;
         const dialogMoved = this.dialogWidget.bottom !== dialogBottom;
         if (dialogMoved) this.dialogWidget.bottom = dialogBottom;
         if (changed || dialogMoved || boxWasActive !== this.dialogBox.active) this.layoutBlocker();
-        this.placePortrait();
-        this.syncPortraitSuppression(visible, focusHalfWidth, focusHalfHeight);
+        this.portraitPresenter?.placePortrait();
+        this.portraitPresenter?.syncPortraitSuppression(
+            visible,
+            this.usesFocusHole(),
+            this.focusLocal.x,
+            this.focusLocal.y,
+            focusHalfWidth,
+            focusHalfHeight,
+        );
     }
 
     private placeFocusHand(): void {
@@ -675,85 +735,6 @@ export class GuideDialogView extends Component {
         return unionGuideFocusRects(rects);
     }
 
-    private drawFocusShape(): void {
-        if (this.focusShapeDrawn && this.focusShapeHex === this.focusShapeDrawnHex
-            && this.focusShapeWidth === this.focusWidth && this.focusShapeHeight === this.focusHeight) return;
-        this.focusShapeDrawn = true;
-        this.focusShapeDrawnHex = this.focusShapeHex;
-        this.focusShapeWidth = this.focusWidth;
-        this.focusShapeHeight = this.focusHeight;
-        const graphics = this.focusGraphics;
-        const x = this.focusWidth / 2, y = this.focusHeight / 2;
-        graphics.clear();
-        if (this.focusShapeHex) {
-            graphics.moveTo(-x, 0);
-            graphics.lineTo(-x / 2, y);
-            graphics.lineTo(x / 2, y);
-            graphics.lineTo(x, 0);
-            graphics.lineTo(x / 2, -y);
-            graphics.lineTo(-x / 2, -y);
-            graphics.close();
-        } else graphics.roundRect(-x, -y, this.focusWidth, this.focusHeight, 8);
-        graphics.stroke();
-    }
-
-    private layoutFocusMasks(x: number, y: number, halfWidth: number, halfHeight: number): void {
-        const width = this.hostTransform.width, height = this.hostTransform.height;
-        const left = x - halfWidth, right = x + halfWidth, bottom = y - halfHeight, top = y + halfHeight;
-        this.placeMask(0, 0, (height / 2 + top) / 2, width, height / 2 - top);
-        this.placeMask(1, 0, (-height / 2 + bottom) / 2, width, bottom + height / 2);
-        this.placeMask(2, (-width / 2 + left) / 2, y, left + width / 2, halfHeight * 2);
-        this.placeMask(3, (width / 2 + right) / 2, y, width / 2 - right, halfHeight * 2);
-        for (let i = 4; i < this.focusMasks.length; i++) this.placeMask(i, 0, 0, 0, 0);
-        this.maskUsed = 4;
-        this.syncHoleCatchers([{ x, y, halfWidth, halfHeight }]);
-    }
-
-    private layoutFocusHoles(holes: readonly IGuideFocusRect[]): void {
-        const rects = maskRectsAroundHoles(this.hostTransform.width, this.hostTransform.height, holes);
-        this.ensureMaskPool(rects.length);
-        for (let i = 0; i < rects.length; i++) {
-            this.placeMask(i, rects[i].x, rects[i].y, rects[i].width, rects[i].height);
-        }
-        for (let i = rects.length; i < this.focusMasks.length; i++) this.placeMask(i, 0, 0, 0, 0);
-        this.maskUsed = rects.length;
-        this.syncHoleCatchers(holes);
-    }
-
-    private syncHoleCatchers(holes: readonly IGuideFocusRect[]): void {
-        const count = this.currentMaskType === GuideMaskType.Hole && this.canAdvance ? holes.length : 0;
-        if (count === 0 && this.holeCatchers.length === 0) return;
-        for (let i = 0; i < count; i++) {
-            const catcher = this.ensureHoleCatcher(i);
-            const hole = holes[i];
-            catcher.node.active = true;
-            const width = Math.max(0, hole.halfWidth * 2);
-            const height = Math.max(0, hole.halfHeight * 2);
-            catcher.transform.setContentSize(width, height);
-            const pos = catcher.node.position;
-            if (pos.x !== hole.x || pos.y !== hole.y) catcher.node.setPosition(hole.x, hole.y, 0);
-        }
-        for (let i = count; i < this.holeCatchers.length; i++) {
-            this.holeCatchers[i].node.active = false;
-        }
-    }
-
-    private ensureHoleCatcher(index: number): { node: Node; transform: UITransform } {
-        const existing = this.holeCatchers[index];
-        if (existing) return existing;
-        const node = new Node(`FocusHoleCatcher_${index}`);
-        node.layer = this.node.layer;
-        this.node.addChild(node);
-        node.setSiblingIndex(Math.max(0, this.focusRing.getSiblingIndex()));
-        const transform = node.addComponent(UITransform);
-        const button = node.addComponent(Button);
-        button.transition = Button.Transition.NONE;
-        node.on(Button.EventType.CLICK, this.onTap, this);
-        const catcher = { node, transform };
-        this.holeCatchers[index] = catcher;
-        return catcher;
-    }
-
     private measureExtraHoles(nodes: readonly Node[]): IGuideFocusRect[] {
         const holes: IGuideFocusRect[] = [];
         for (const node of nodes) {
@@ -773,77 +754,11 @@ export class GuideDialogView extends Component {
         return holes;
     }
 
-    private ensureMaskPool(count: number): void {
-        const seed = this.focusMasks[0];
-        while (this.focusMasks.length < count && seed) {
-            const node = instantiate(seed) as Node;
-            node.name = `FocusMaskExtra_${this.focusMasks.length - 3}`;
-            node.parent = seed.parent;
-            if (node.parent) {
-                node.setSiblingIndex(this.portraitNode?.parent === node.parent
-                    ? this.portraitNode.getSiblingIndex()
-                    : this.focusRing.getSiblingIndex());
-            }
-            node.on(Button.EventType.CLICK, this.swallowTap, this);
-            this.focusMasks.push(node);
-            const sprite = node.getComponent(Sprite);
-            if (sprite) this.focusMaskSprites.push(sprite);
-            this.maskButtons.push(node.getComponent(Button));
-            this.maskTransforms.push(node.getComponent(UITransform) ?? node.addComponent(UITransform));
-        }
-    }
-
-    private syncExtraHoleRings(holes: readonly IGuideFocusRect[]): void {
-        if (holes.length === 0 && !this.extraRings.length) return;
-        this.ensureRingPool(holes.length);
-        for (let i = 0; i < this.extraRings.length; i++) {
-            const ring = this.extraRings[i];
-            const hole = holes[i];
-            if (!hole) { ring.node.active = false; continue; }
-            ring.node.active = true;
-            const pos = ring.node.position;
-            if (pos.x !== hole.x || pos.y !== hole.y) ring.node.setPosition(hole.x, hole.y, 0);
-            const width = hole.halfWidth * 2, height = hole.halfHeight * 2;
-            if (ring.width === width && ring.height === height) continue;
-            ring.width = width;
-            ring.height = height;
-            ring.graphics.clear();
-            ring.graphics.roundRect(-hole.halfWidth, -hole.halfHeight, width, height, EXTRA_HOLE_RADIUS);
-            ring.graphics.stroke();
-        }
-    }
-
-    private ensureRingPool(count: number): void {
-        while (this.extraRings.length < count) {
-            const index = this.extraRings.length;
-            const node = new Node(`FocusRingExtra_${index}`);
-            node.layer = this.focusRing.layer;
-            node.parent = this.focusRing.parent;
-            if (node.parent) node.setSiblingIndex(this.focusRing.getSiblingIndex() + 1 + index);
-            node.addComponent(UITransform);
-            const graphics = node.addComponent(Graphics);
-            graphics.lineWidth = this.focusGraphics.lineWidth;
-            graphics.strokeColor = this.focusGraphics.strokeColor;
-            node.active = false;
-            this.extraRings.push({ node, graphics, opacity: node.addComponent(UIOpacity), width: 0, height: 0 });
-        }
-    }
-
-    private placeMask(index: number, x: number, y: number, width: number, height: number): void {
-        const node = this.focusMasks[index];
-        const size = this.maskTransforms[index];
-        if (!node || !size) return;
-        const w = Math.max(0, width), h = Math.max(0, height);
-        const pos = node.position;
-        if (pos.x !== x || pos.y !== y) node.setPosition(x, y, 0);
-        size.setContentSize(w, h);
-    }
-
     protected update(): void {
         if (this.focusKey) {
-            if (this.hasLiveFocus() || !this.reacquireFocus()) this.placeFocusRing();
+            if (this.hasLiveFocus() || !this.reacquireFocus()) this.placeFocusRing(false);
         }
-        const motion = guideHintMotion(this.animationStartedAt, Date.now());
+        const motion = sampleGuideHintMotion(this.animationStartedAt, this.nowMs(), this.hintMotionScratch);
         const hint = this.tapHint.active ? this.tapHint : this.mapHint.active ? this.mapHint : null;
         if (hint) hint.setScale(motion.hintScale, motion.hintScale, 1);
         if (this.pinchHint.active) this.stepPinchHint();
@@ -853,12 +768,19 @@ export class GuideDialogView extends Component {
             this.focusRing.setScale(this.focusScaleX * motion.hintScale, this.focusScaleY * motion.hintScale, 1);
             const alpha = this.focusRingHidden ? 0 : Math.round(RING_ALPHA_MAX * motion.ringAlpha);
             this.ringOpacity.opacity = alpha;
-            for (const ring of this.extraRings) {
-                if (!ring.node.active) continue;
-                ring.node.setScale(motion.hintScale, motion.hintScale, 1);
-                ring.opacity.opacity = alpha;
-            }
+            this.focusOverlay?.stepExtraRingMotion(motion.hintScale, alpha);
         }
+    }
+
+    /**
+     * 引导层当前是否在屏上（对话条 / 光圈 / 手指任一可见；`hide()` 后为 false）。
+     *
+     * 供低优先级纯表现（关卡首通奖励飞行）查询：引导比它优先，引导占屏时让路。
+     */
+    isShowing(): boolean {
+        const node = this.node;
+        if (!node || node.isValid === false || node.active !== true) return false;
+        return node.activeInHierarchy !== false;
     }
 
     private needsFullScreenBlock(): boolean {
@@ -882,13 +804,14 @@ export class GuideDialogView extends Component {
     }
 
     private readonly onLayoutChanged = (): void => {
-        this.placeFocusRing();
+        this.lastFocusDirty = true;
+        this.placeFocusRing(true);
         this.layoutBlocker();
         this.fitPinchBackdrop();
     };
 
     private onDebugSkipTap(): void {
-        const now = Date.now();
+        const now = this.nowMs();
         if (now - this.debugSkipAt > 1200) this.debugSkipTaps = 0;
         this.debugSkipAt = now;
         this.debugSkipTaps += 1;
@@ -945,7 +868,7 @@ export class GuideDialogView extends Component {
         }
         if (stepChanged && this.stepId) {
             this.playedProgress.set(this.stepId, { index: this.index, dialogClosed: this.dialogClosed });
-            if (this.playedProgress.size > 8) {
+            if (this.playedProgress.size > DIALOG_PROGRESS_LIMIT) {
                 const oldest = this.playedProgress.keys().next().value;
                 if (oldest) this.playedProgress.delete(oldest);
             }
@@ -957,9 +880,13 @@ export class GuideDialogView extends Component {
         if (stepChanged) {
             this.beats = buildGuideDialogScript(this.groups.get(state.dialogId) ?? []);
             this.index = resumed ? Math.min(resumed.index, Math.max(0, this.beats.length - 1)) : 0;
-            this.dialogClosed = resumed ? this.beats.length > 0 : false;
+            // 无焦点纯对话 click 步若未读完（如断线重登），须续播原拍避免黑屏无提示；有焦点或非 click 步恢复仅留指引不重念。
+            const pureClickDialog = !state.focusNode && state.completeCond === 'click';
+            this.dialogClosed = resumed
+                ? (this.beats.length > 0 && (!pureClickDialog || resumed.dialogClosed))
+                : false;
             this.chosenReply = null;
-            if (!resumed) this.hideChoices();
+            if (!resumed || !this.dialogClosed) this.hideChoices();
         }
 
         if (this.beats.length === 0) {
@@ -995,12 +922,13 @@ export class GuideDialogView extends Component {
         }
         if (!stepChanged) {
             this.dialogBox.active = !this.dialogClosed;
-            this.placeFocusRing();
+            this.placeFocusRing(true);
             return;
         }
         this.dialogBox.active = !this.dialogClosed;
         if (!this.dialogClosed) this.playLine(this.index);
-        this.placeFocusRing();
+        else if (this.canAdvance) this.armIdleTimer();
+        this.placeFocusRing(true);
     }
 
     hide(): void {
@@ -1021,12 +949,11 @@ export class GuideDialogView extends Component {
         this.narrationPending = false;
         this.forcedGuide = false;
         this.hintDismissed = false;
+        this.lastFocusDirty = true;
         this.pinchHint.active = false;
         this.pinchBackdrop.active = false;
         this.optionLayer.active = false;
         if (this.portraitSprite) this.hidePortrait();
-        this.portraitShown = false;
-        this.portraitSuppressed = false;
         this.stepId = '';
         this.focusKey = '';
         this.focusTarget = null;
@@ -1052,7 +979,7 @@ export class GuideDialogView extends Component {
     }
 
     private readonly swallowTap = (): void => {
-        if (this.clickProbeOn) {
+        if (this.isClickProbeActive()) {
             devLog(`[guide-click] mask 吃掉（黑区）${this.clickProbeFields()}`
                 + ` · ui=${this.clickProbeUI || '-'} · holes=${this.clickProbeHoles()}`);
         }
@@ -1060,14 +987,14 @@ export class GuideDialogView extends Component {
 
     private onTap(): void {
         if (this.choicesVisible) return;
-        if (this.clickProbeOn) {
+        if (this.isClickProbeActive()) {
             devLog(`[guide-click] overlay 吃掉${this.clickProbeFields()}`
                 + ` · ui=${this.clickProbeUI || '-'} · holes=${this.clickProbeHoles()}`);
         }
         this.idleArmed = false;
         this.unschedule(this.onIdleTimeout);
         if (this.forcedGuide) {
-            if (this.clickProbeOn) {
+            if (this.isClickProbeActive()) {
                 devLog(`[guide-click] 锁屏步吞掉对话框点击${this.clickProbeFields()}`
                     + ` · ui=${this.clickProbeUI || '-'}`);
             }
@@ -1093,12 +1020,13 @@ export class GuideDialogView extends Component {
 
     private dismissDialog(): void {
         if (this.dialogClosed || this.canAdvance) return;
-        if (this.clickProbeOn) {
+        if (this.isClickProbeActive()) {
             devLog(`[guide-click] overlay 收层（不推进）${this.clickProbeFields()}`
                 + ` · ui=${this.clickProbeUI || '-'}`);
         }
         this.chosenReply = null;
         this.dialogClosed = true;
+        this.lastFocusDirty = true;
         this.dialogBox.active = false;
         if (this.stepId) {
             this.playedProgress.set(this.stepId, { index: this.index, dialogClosed: true });
@@ -1139,9 +1067,9 @@ export class GuideDialogView extends Component {
     private showLine(line: GuideDialogLine): void {
         this.nameText.string = line.speaker;
         this.contentText.string = formatGuideContent(line.content);
-        this.applyPortrait(line.speaker);
+        this.portraitPresenter?.applyPortrait(line.speaker, this.frames);
         const portraitVisible = this.portraitNode.active
-            && (!!this.portraitSprite.spriteFrame || this.npcNode?.active === true);
+            && (!!this.portraitSprite.spriteFrame || this.portraitPresenter?.isNpcActive === true);
         devLog(`[GuideDialog] 播 ${line.id} · ${line.speaker} · 立绘=${portraitVisible ? '显示' : '隐藏'} · ${line.content.length} 字`);
         this.focusOnLine(line);
         this.armIdleTimer();
@@ -1177,8 +1105,8 @@ export class GuideDialogView extends Component {
         for (const choice of options) width = Math.max(width, guideOptionButtonWidth(choice.line.content));
         options.forEach((choice, at) => {
             const item = this.optionButtons[at];
-            this.setNodeSize(item.transform, width, GUIDE_OPTION_BUTTON_HEIGHT);
-            this.setNodeSize(item.labelTransform, width - 72, GUIDE_OPTION_BUTTON_HEIGHT - 12);
+            item.transform.setContentSize(width, GUIDE_OPTION_BUTTON_HEIGHT);
+            item.labelTransform.setContentSize(width - 72, GUIDE_OPTION_BUTTON_HEIGHT - 12);
             item.node.setPosition(
                 guideOptionButtonX(width, dialogWidth),
                 guideOptionButtonY(at, options.length, anchor),
@@ -1280,13 +1208,6 @@ export class GuideDialogView extends Component {
         this.onTap();
     };
 
-    private placePortrait(): void {
-        const x = this.portraitSide * this.portraitDropX();
-        const foot = this.portraitFoot();
-        const pos = this.portraitNode.position;
-        if (pos.x !== x || pos.y !== foot) this.portraitNode.setPosition(x, foot, 0);
-    }
-
     private dialogTopY(): number {
         return -this.hostTransform.height / 2 + this.dialogWidget.bottom + this.dialogTransform.height;
     }
@@ -1300,159 +1221,14 @@ export class GuideDialogView extends Component {
         return dialogTop + Math.max(0, overhang);
     }
 
-    private portraitFoot(): number {
-        const top = this.dialogTopY();
-        // 半身像（男女主）：图片中心（腰部）对齐对话框上边沿，下半身藏在框后。
-        if (this.portraitAlign === 'center') return top - this.portraitDisplayHeight / 2;
-        return top - this.portraitDisplayHeight * PORTRAIT_SINK_RATIO;
-    }
-
-    private portraitDropX(): number {
-        return this.dialogTransform.width / 2 - this.portraitDisplayWidth / 2 - PORTRAIT_SIDE_INSET;
-    }
-
-    private applyPortrait(speaker: string): void {
-        const portrait = getGuidePortraitAsset(speaker);
-        const sprite = this.portraitSprite;
-        const side = getGuidePortraitSide(speaker);
-        this.portraitHomeSide = side;
-        this.placeSpeakerName(side);
-
-        const loaded = portrait ? this.frames.get(portrait.asset) ?? null : null;
-
-        if (!portrait || !loaded) {
-            this.hidePortrait();
-            return;
-        }
-
-        if (portrait.kind === 'sprite') {
-            if (this.npcNode) this.npcNode.active = false;
-            const frame = loaded as SpriteFrame;
-            sprite.node.active = true;
-            sprite.enabled = true;
-            sprite.spriteFrame = frame;
-            sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-            const raw = frame.originalSize;
-            const size = fitGuidePortrait(raw.width, raw.height, this.portraitBoxWidth(), this.portraitHeight);
-            const zoom = portrait.scale ?? 1;
-            const width = Math.round(size.width * zoom);
-            const height = Math.round(size.height * zoom);
-            this.setNodeSize(this.portraitTransform, width, height);
-            this.portraitDisplayWidth = width;
-            this.portraitDisplayHeight = height;
-            this.portraitAlign = portrait.align ?? 'foot';
-            this.portraitShown = true;
-            this.portraitSuppressed = false;
-            this.portraitSide = side;
-            this.placePortrait();
-            return;
-        }
-
-        sprite.spriteFrame = null;
-        sprite.enabled = false;
-        sprite.node.active = true;
-        const npc = this.ensureNpc(loaded as Prefab);
-        npc.active = true;
-        this.portraitAlign = portrait.align ?? 'foot';
-        this.portraitShown = true;
-        this.portraitSuppressed = false;
-        this.portraitSide = side;
-        this.fitNpc();
-        this.placePortrait();
-    }
-
-    /** 名字牌 / 名字文本跟随说话人站左侧（艾莉丝 / 豌豆游侠）或右侧（冒险家）并右对齐。 */
-    private placeSpeakerName(side: 1 | -1): void {
-        const plate = this.namePlateTransform?.node;
-        if (plate) plate.setPosition(side * this.namePlateHomeX, this.namePlateHomeY, 0);
-        this.nameLabelNode.setPosition(side * this.nameLabelHomeX, this.nameLabelHomeY, 0);
-    }
-
     private hidePortrait(): void {
-        this.portraitSprite.spriteFrame = null;
-        this.portraitSprite.node.active = false;
-        if (this.npcNode) this.npcNode.active = false;
-        this.portraitDisplayWidth = 0;
-        this.portraitDisplayHeight = 0;
-        this.portraitShown = false;
-        this.portraitSuppressed = false;
-        this.portraitAlign = 'foot';
-        this.portraitSide = PORTRAIT_DEFAULT_SIDE;
+        this.portraitPresenter?.hidePortrait();
     }
+}
 
-    private syncPortraitSuppression(focusVisible: boolean, halfWidth: number, halfHeight: number): void {
-        if (!this.portraitShown) return;
-        const homeSide = this.portraitHomeSide;
-        if (!focusVisible || !this.usesFocusHole()) {
-            this.applyPortraitPlacement(homeSide, false);
-            return;
-        }
-        const otherSide: 1 | -1 = homeSide === 1 ? -1 : 1;
-        if (!this.portraitHitsFocus(halfWidth, halfHeight, homeSide)) {
-            this.applyPortraitPlacement(homeSide, false);
-        } else if (!this.portraitHitsFocus(halfWidth, halfHeight, otherSide)) {
-            this.applyPortraitPlacement(otherSide, false);
-        } else this.applyPortraitPlacement(this.portraitSide, true);
+function isFocusHintHidden(focusKey: string): boolean {
+    for (let i = 0; i < HINT_HIDDEN_PREFIXES.length; i += 1) {
+        if (focusKey.startsWith(HINT_HIDDEN_PREFIXES[i])) return true;
     }
-
-    private applyPortraitPlacement(side: 1 | -1, suppress: boolean): void {
-        if (side === this.portraitSide && suppress === this.portraitSuppressed) return;
-        this.portraitSide = side;
-        this.portraitSuppressed = suppress;
-        this.portraitNode.active = !suppress;
-        this.placePortrait();
-    }
-
-    private portraitHitsFocus(halfWidth: number, halfHeight: number, side: 1 | -1): boolean {
-        const width = this.portraitDisplayWidth;
-        const height = this.portraitDisplayHeight;
-        if (!(width > 0) || !(height > 0)) return false;
-        const gap = PORTRAIT_FOCUS_GAP;
-        const x = side * this.portraitDropX();
-        const y = this.portraitFoot();
-        const overlapX = Math.abs(x - this.focusLocal.x) < halfWidth + width / 2 + gap;
-        const overlapY = y < this.focusLocal.y + halfHeight + gap
-            && y + height > this.focusLocal.y - halfHeight - gap;
-        return overlapX && overlapY;
-    }
-
-    private ensureNpc(prefab: Prefab): Node {
-        if (this.npcNode) return this.npcNode;
-        const host = this.portraitNode;
-
-        const node = instantiate(prefab);
-        node.layer = host.layer;
-        host.addChild(node);
-        node.setPosition(0, 0, 0);
-        this.npcNode = node;
-        return node;
-    }
-
-    private fitNpc(): void {
-        const node = this.npcNode;
-        if (!node) return;
-        const spineNode = node.getChildByName(GUIDE_PORTRAIT_SPINE_NODE_NAME);
-        if (!spineNode) {
-            throw new Error(`GuideDialogView 骨骼立绘缺少固定子节点 ${GUIDE_PORTRAIT_SPINE_NODE_NAME}`);
-        }
-        const transform = spineNode.getComponent(UITransform);
-        if (!transform) {
-            throw new Error(`GuideDialogView 骨骼立绘的 ${GUIDE_PORTRAIT_SPINE_NODE_NAME} 节点缺少 UITransform`);
-        }
-        const rawWidth = transform.width;
-        const rawHeight = transform.height;
-        if (!(rawWidth > 0) || !(rawHeight > 0)) {
-            throw new Error(`GuideDialogView 骨骼立绘尺寸无效：${rawWidth}×${rawHeight}`);
-        }
-        const size = fitGuidePortrait(rawWidth, rawHeight, this.portraitBoxWidth(), this.portraitHeight);
-        const scale = size.height / rawHeight;
-        node.setScale(scale, scale, 1);
-        node.setPosition(0, transform.anchorY * size.height, 0);
-        this.portraitDisplayWidth = size.width;
-        this.portraitDisplayHeight = size.height;
-    }
-
-    private portraitBoxWidth(): number {
-        return this.hostTransform.width * PORTRAIT_BOX_WIDTH_RATIO;
-    }
+    return false;
 }

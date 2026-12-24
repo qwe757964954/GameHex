@@ -1,4 +1,6 @@
 import { instantiate, Node, Prefab, UIOpacity, Vec3 } from 'cc';
+import { GameRoute } from '../../core/runtime/GameRoute';
+import type { ResourceScope } from '../../core/asset/ResourceScope';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { AudioMgr } from '../../framework/audio/AudioMgr';
 import { GAME_AUDIO } from '../ResConst';
@@ -8,6 +10,7 @@ import { MainTab, MainTabHost } from '../main/MainTabHost';
 import { MAIN_LOADING_EVENTS, type IMainLoadingProgress } from '../main/MainLoadingEvents';
 
 import { MainTabsComposition } from '../bootstrap/main/MainTabsComposition';
+import type { ItemBattleType } from '../adventure/model/ItemBattleModel';
 import type { ITerritoryMapCamera } from '../territory/model/TerritoryMapZoom';
 
 const MAIN_ROOT_URL = 'ui/main/MainRoot';
@@ -16,6 +19,7 @@ const MAIN_ROOT_PROGRESS = 0.3;
 interface IMainEntryParams {
     readonly initialTab?: number | 'territory' | 'world';
     readonly reopenRankMatch?: boolean;
+    readonly reopenItemBattleType?: ItemBattleType;
     readonly slgReturnHexId?: number;
     readonly focusChapterId?: number;
     readonly focusCellId?: number;
@@ -28,11 +32,20 @@ export class ProcedureMain extends ProcedureBase {
     private mainNode: Node | null = null;
     private mainComposition: MainTabsComposition | null = null;
     private reopenRankMatch = false;
+    private reopenItemBattleType: ItemBattleType | null = null;
     private mainOpacity: UIOpacity | null = null;
+    private suspended = false;
+    private retainedScope: ResourceScope | null = null;
+    private cancelRetainedWatch: (() => void) | null = null;
+    private resumeParams: IMainEntryParams | undefined;
 
     async onPreload(params?: IMainEntryParams, context?: ProcedurePreloadContext): Promise<void> {
         if (!context) throw new Error('主界面流程缺少 ProcedurePreloadContext');
         if (context.cancelled) return;
+        if (this.suspended && this.mainNode?.isValid && this.mainComposition?.canResumeAfterBattle(params?.initialTab, params?.focusChapterId)) {
+            this.resumeParams = params;
+            return;
+        }
         this.destroyMainNode();
         this.reportProgress(0, '正在加载主界面…');
         let node: Node | null = null;
@@ -44,6 +57,7 @@ export class ProcedureMain extends ProcedureBase {
             node = instantiate(prefab);
             this.mainNode = node;
             this.reopenRankMatch = params?.reopenRankMatch === true;
+            this.reopenItemBattleType = params?.reopenItemBattleType ?? null;
             const tabHost = node.getComponent(MainTabHost);
             if (!tabHost) throw new Error('MainRoot 缺少 MainTabHost 组件');
             if (params && params.initialTab !== undefined) {
@@ -95,6 +109,17 @@ export class ProcedureMain extends ProcedureBase {
     }
 
     onEnter(): void {
+        if (this.suspended && this.mainNode && this.mainComposition) {
+            const params = this.resumeParams;
+            this.suspended = false;
+            this.resumeParams = undefined;
+            this.cancelRetainedWatch?.();
+            this.cancelRetainedWatch = null;
+            this.mainNode.setParent(this.host);
+            this.mainNode.setPosition(Vec3.ZERO);
+            this.mainNode.active = true;
+            this.mainComposition.resumeAfterBattle(params?.focusChapterId, params?.focusCellId, params?.territoryCamera, params?.slgReturnHexId);
+        }
         if (this.mainOpacity) this.mainOpacity.opacity = 255;
         const launchUi = LaunchProgressUI.ensure(this.host);
         if (launchUi) launchUi.release();
@@ -105,6 +130,12 @@ export class ProcedureMain extends ProcedureBase {
             if (!this.mainComposition) throw new Error('主界面组合尚未创建，无法恢复排位赛');
             this.mainComposition.reopenRankMatch();
         }
+        if (this.reopenItemBattleType !== null) {
+            const dungeonType = this.reopenItemBattleType;
+            this.reopenItemBattleType = null;
+            if (!this.mainComposition) throw new Error('主界面组合尚未创建，无法恢复材料副本');
+            this.mainComposition.reopenItemBattle(dungeonType);
+        }
         void AudioMgr.instance.playMusic(GAME_AUDIO.chapterMusic);
         this.log('进入主界面流程');
     }
@@ -114,12 +145,20 @@ export class ProcedureMain extends ProcedureBase {
         const node = this.mainNode;
         this.mainComposition = null;
         this.reopenRankMatch = false;
+        this.reopenItemBattleType = null;
         this.mainNode = null;
         this.mainOpacity = null;
+        this.suspended = false;
+        this.resumeParams = undefined;
+        this.cancelRetainedWatch?.();
+        this.cancelRetainedWatch = null;
+        const retained = this.retainedScope;
+        this.retainedScope = null;
         try {
             if (composition) composition.dispose();
         } finally {
             if (node && node.isValid) node.destroy();
+            retained?.dispose();
         }
     }
 
@@ -129,16 +168,36 @@ export class ProcedureMain extends ProcedureBase {
     }
 
     onPreloadCancelled(): void {
-        this.destroyMainNode();
+        this.resumeParams = undefined;
+        if (!this.suspended) this.destroyMainNode();
     }
 
-    onLeave(): void {
+    onLeave(nextRoute?: string): void {
         AudioMgr.instance.stopMusic();
         try {
-            this.destroyMainNode();
+            if ((nextRoute === GameRoute.Battle || nextRoute === GameRoute.Matching)
+                && this.mainNode && this.mainComposition?.suspendForBattle()) {
+                this.mainNode.active = false;
+                // 对局初始化会清空共用宿主的子节点；保留页暂由本流程持有，返回再挂载。
+                this.mainNode.setParent(null);
+                this.retainedScope ??= this.detachResourceScope();
+                this.cancelRetainedWatch = this.managerRef?.subscribeSwitchSettled(this.onRetainedSwitch) ?? null;
+                this.suspended = true;
+                return;
+            }
         } finally {
-            this.releaseResourceScope();
+            try {
+                if (!this.suspended) this.destroyMainNode();
+            } finally {
+                this.releaseResourceScope();
+            }
         }
         this.log('离开主界面流程');
     }
+
+    private readonly onRetainedSwitch = (entered: boolean, nextRoute?: string): void => {
+        if (entered && nextRoute !== GameRoute.Main && nextRoute !== GameRoute.Matching && nextRoute !== GameRoute.Battle) {
+            this.destroyMainNode();
+        }
+    };
 }

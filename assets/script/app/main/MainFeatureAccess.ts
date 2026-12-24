@@ -6,6 +6,7 @@ import { createGuidePersistence } from '../guide/application/GuideStorageAdapter
 import { CacheMgr } from '../cache/CacheMgr';
 import { isLevelPassed } from './BattleLevelPassed';
 import { isChapterEntryVisible } from './ChapterEntryGate';
+import { isFundEntryVisible } from './FundEntryGate';
 import {
     findOpenRowByUrl,
     isLevelPassedAnywhere,
@@ -142,6 +143,12 @@ export function queryChapterEntryVisibleSync(): boolean | null {
     const rows = cachedRows();
     if (!rows) return null;
     return isChapterEntryVisible(rows, featurePlayerState());
+}
+
+export function queryFundEntryVisibleSync(): boolean | null {
+    const rows = cachedRows();
+    if (!rows) return null;
+    return isFundEntryVisible(rows, featurePlayerState());
 }
 
 export const FEATURE_OPEN_TABLE = OPEN_TABLE;

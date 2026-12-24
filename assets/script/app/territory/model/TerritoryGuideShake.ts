@@ -105,6 +105,12 @@ export function territoryGuideAdvance(
     if (mode !== null) {
         return { keepShaking: true, nextCellId: null, mode };
     }
-    const next = territoryHomeFocusCell(input).cellId;
-    return { keepShaking: false, nextCellId: next === current ? null : next, mode: null };
+    const next = territoryHomeFocusCell(input);
+    if (next.tier === TERRITORY_HOME_FOCUS_TIER.StartCell) {
+        return { keepShaking: false, nextCellId: null, mode: null };
+    }
+    if (territoryGuideShakeModeOf(input, next.cellId) === null) {
+        return { keepShaking: false, nextCellId: null, mode: null };
+    }
+    return { keepShaking: false, nextCellId: next.cellId === current ? null : next.cellId, mode: null };
 }

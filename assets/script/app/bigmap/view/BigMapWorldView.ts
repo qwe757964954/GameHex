@@ -1,6 +1,6 @@
 import {
     _decorator, Button, Color, Component, EventMouse, EventTouch, Graphics, instantiate,
-    Node, Prefab, Sprite, SpriteFrame, UITransform, Vec2, Vec3, Widget,
+    Label, Node, Prefab, Sprite, SpriteFrame, UITransform, Vec2, Vec3, Widget,
 } from 'cc';
 import type { IHexGridLayout } from '../../../core/hex/HexGridLayout';
 import type { IBigMapArt } from '../application/BigMapArtLoader';
@@ -10,7 +10,8 @@ import { BigMapTerritoryOwner } from '../model/BigMapTerritoryColor';
 import { BigMapCityState, BigMapTerrain } from '../model/BigMapTypes';
 import { bigMapBackgroundLayout } from './BigMapBackgroundLayout';
 import {
-    BIGMAP_COLORS, BIGMAP_TERRAIN_FILL, BIGMAP_TERRAIN_TINT, BIGMAP_TERRITORY_COLORS,
+    BIGMAP_BUTTON_COLORS, BIGMAP_COLORS, BIGMAP_SKIN_COLORS,
+    BIGMAP_TERRAIN_FILL, BIGMAP_TERRAIN_TINT, BIGMAP_TERRITORY_COLORS,
     BIGMAP_TERRITORY_ENEMY_COLOR,
     BIGMAP_TERRITORY_FILL_ALPHA,
     BIGMAP_TERRITORY_LOCKED_COLOR, BIGMAP_TERRITORY_LOCKED_FILL_ALPHA,
@@ -41,6 +42,18 @@ const MAX_ZOOM = 1.6;
 const CAMP_REFRESH_DEBOUNCE_SECONDS = 0.15;
 
 const BIGMAP_FOCUSED_CITY_LIFT = 300;
+
+// 世界地图选中格描边使用独立顶层 Graphics（视口像素，不随镜头缩放变细）：
+// 主绿边 3px + 外扩 3px 的 2px 淡绿发光 + 内缩 4px 的 1.5px 淡绿发光，中间挖孔不填充。
+const SELECT_OUTLINE_WIDTH = 3;
+const SELECT_OUTER_GLOW_WIDTH = 2;
+const SELECT_OUTER_GLOW_EXPAND = 3;
+const SELECT_INNER_GLOW_WIDTH = 1.5;
+const SELECT_INNER_GLOW_INSET = 4;
+
+/** 迁城成功后「虚影变实 + 生成动效 + 光效」的时长（秒）。 */
+const BUILD_FX_BUILD_SECONDS = 0.5;
+const BUILD_FX_GLOW_SECONDS = 0.85;
 
 const TERRAIN_TINT = BIGMAP_TERRAIN_TINT;
 
@@ -97,6 +110,8 @@ export class BigMapWorldView extends Component {
     @property({ type: Node, group: '地图图层' }) private tileLayer: Node = null!;
     @property({ type: Node, group: '地图图层' }) private decorLayer: Node = null!;
     @property({ type: Graphics, group: '地图图层' }) private markerLayer: Graphics = null!;
+    /** 选中格描边独立顶层（视口像素空间），确保压在势力颜色与标记之上。 */
+    @property({ type: Graphics, group: '地图图层' }) private selectionLayer: Graphics = null!;
     @property({ type: Node, group: '地图图层' }) private iconLayer: Node = null!;
     @property({ type: Prefab, group: '模板资源' }) private templatesPrefab: Prefab = null!;
     private templateRoot: Node | null = null;
@@ -106,6 +121,19 @@ export class BigMapWorldView extends Component {
     @property({ type: Button, group: '操作按钮' }) private zoomInButton: Button = null!;
     @property({ type: Button, group: '操作按钮' }) private zoomOutButton: Button = null!;
     @property({ type: Button, group: '操作按钮' }) private focusButton: Button = null!;
+    @property({ type: Node, group: '世界操作' }) private moveTargetRoot: Node = null!;
+    @property({ type: Sprite, group: '世界操作' }) private moveGhost: Sprite = null!;
+    @property({ type: Button, group: '世界操作' }) private moveCancelButton: Button = null!;
+    @property({ type: Button, group: '世界操作' }) private moveConfirmButton: Button = null!;
+    @property({ type: Sprite, group: '世界操作' }) private moveConfirmIcon: Sprite = null!;
+    @property({ type: Label, group: '世界操作' }) private moveConfirmCaption: Label = null!;
+    @property({ type: Node, group: '世界操作' }) private builtFxRoot: Node = null!;
+    @property({ type: Sprite, group: '世界操作' }) private builtBuilding: Sprite = null!;
+    @property({ type: Sprite, group: '世界操作' }) private builtGlow: Sprite = null!;
+    @property({ type: Node, group: '世界操作' }) private otherBaseActions: Node = null!;
+    @property({ type: Button, group: '世界操作' }) private baseDefenseButton: Button = null!;
+    @property({ type: Button, group: '世界操作' }) private baseEnterButton: Button = null!;
+    @property({ type: Button, group: '世界操作' }) private baseAttackButton: Button = null!;
     private layout: IHexGridLayout = buildBigMapWorldLayout(0, 0);
     private art: IBigMapArt | null = null;
     private backgroundTransform: UITransform | null = null;
@@ -126,6 +154,11 @@ export class BigMapWorldView extends Component {
 
     private liftedFocusHexId = -1;
 
+    private buildFxElapsed = -1;
+    private buildFxBaseWidth = 100;
+    private readonly buildFxBuildingColor = createBigMapScratchColor();
+    private readonly buildFxGlowColor = createBigMapScratchColor();
+
     private readonly territoryEdges = new Map<number, readonly IBigMapTerritoryEdge[]>();
     private readonly baseTerritoryEdges = new Map<number, readonly IBigMapTerritoryEdge[]>();
     private readonly territoryScratchColor = createBigMapScratchColor();
@@ -137,7 +170,7 @@ export class BigMapWorldView extends Component {
         this.reportVisibleCamps();
     };
 
-    build(data: IBigMapViewState, width: number, height: number, insets: { top: number; bottom: number }): void {
+    build(data: IBigMapViewState, width: number, height: number, insets: { top: number; bottom: number }, initialHexId?: number): void {
         this.ensureTemplates();
         for (const marker of this.markers) marker.node.destroy();
         for (const sprite of this.tilePool) sprite.node.destroy();
@@ -164,7 +197,7 @@ export class BigMapWorldView extends Component {
         this.rebuildTerritoryEdges();
         this.paintTerrain();
         this.refresh();
-        this.resetCamera();
+        this.resetCamera(initialHexId);
     }
 
     private ensureTemplates(): void {
@@ -223,6 +256,7 @@ export class BigMapWorldView extends Component {
         this.background.node.setParent(art.tiledBackground ? this.content : this.viewport);
         this.background.node.setSiblingIndex(0);
         this.sand.node.active = !art.tiledBackground;
+        if (!this.data) return;
         this.syncBackground();
         this.paintTerrain();
         this.contentKey = '';
@@ -259,10 +293,10 @@ export class BigMapWorldView extends Component {
         return world ? pickBigMapHex(this.layout, world.rows, world.cols, local.x, local.y) : -1;
     }
 
-    private hexPath(g: Graphics, hexId: number): void {
+    private hexPath(g: Graphics, hexId: number, expand = 0): void {
         const center = this.centerOf(hexId);
-        const w = BIGMAP_TILE_WIDTH / 2;
-        const h = BIGMAP_TILE_HEIGHT / 2;
+        const w = BIGMAP_TILE_WIDTH / 2 + expand;
+        const h = BIGMAP_TILE_HEIGHT / 2 + expand * BIGMAP_TILE_HEIGHT / BIGMAP_TILE_WIDTH;
         g.moveTo(center.x + w, center.y);
         g.lineTo(center.x + w / 2, center.y + h);
         g.lineTo(center.x - w / 2, center.y + h);
@@ -568,7 +602,8 @@ export class BigMapWorldView extends Component {
         const cities = Array.from(data.cities.values());
         const monsters = data.world.monsters.map((site) => data.monsters.get(site.instanceId));
 
-        const key = `${this.selectedHexId}|${data.playerCampId}|${this.focusedCityHexId}|`
+        const key = `${this.selectedHexId}|${data.playerCampId}|${data.ui.pendingCampMoveId}|`
+            + `${data.ui.selectedBaseHexId}|${data.ui.campMoveTargetValid ? 1 : 0}|${this.focusedCityHexId}|`
             + cities.map((c) => `${c.cityId}:${c.state}:${c.unplayable ? 'L' : 'O'}:${c.territoryOwner}:${c.campInfo?.opType}:${c.campInfo?.occupyRoleName}:`
                 + (c.rankEntries ?? []).filter((row) => row.rank === 1).map((row) => `${row.roleId}:${row.avatarId}`).join(';')).join(',')
             + '|' + monsters.map((m) => m ? `${m.instanceId}:${m.unlocked}:${m.respawnInSeconds > 0}` : '').join(',')
@@ -646,15 +681,165 @@ export class BigMapWorldView extends Component {
                 if (base.isPlayer) marker.view.setPortrait(this.playerPortrait);
             }
         }
-        if (this.selectedHexId >= 0) {
-            this.markerLayer.strokeColor = BIGMAP_COLORS.gold;
-            this.markerLayer.lineWidth = 5;
-            this.hexPath(this.markerLayer, this.selectedHexId);
-            this.markerLayer.stroke();
-        }
+        this.drawSelection();
         this.applyFocusCamera();
         this.cullMarkers();
+        this.syncWorldActions();
     }
+
+    /**
+     * 选中格描边画在独立顶层 `selectionLayer`（视口像素坐标，不随镜头缩放），
+     * 保证始终压在势力颜色填充与标记之上；只描边、中间挖孔不填充。
+     */
+    private drawSelection(): void {
+        const g = this.selectionLayer;
+        if (!g) return;
+        g.clear();
+        const data = this.data;
+        if (!data || this.selectedHexId < 0) return;
+        const center = this.layout.points.get(this.selectedHexId);
+        if (!center) return;
+        const position = this.content.position;
+        const x = center.x * this.zoom + position.x;
+        const y = center.y * this.zoom + position.y;
+        const halfWidth = BIGMAP_TILE_WIDTH / 2 * this.zoom;
+        const halfHeight = BIGMAP_TILE_HEIGHT / 2 * this.zoom;
+        const moving = data.ui.pendingCampMoveId > 0 && this.selectedHexId === data.ui.selectedBaseHexId;
+        const valid = data.ui.campMoveTargetValid;
+        if (moving && valid) {
+            // 与基地建造态一致：外扩淡绿发光 → 统一绿主边 → 内缩淡绿发光。
+            g.strokeColor = BIGMAP_SKIN_COLORS.placeGlowOuter;
+            g.lineWidth = SELECT_OUTER_GLOW_WIDTH;
+            this.selectionHexPath(g, x, y, halfWidth + SELECT_OUTER_GLOW_EXPAND, halfHeight);
+            g.stroke();
+            g.strokeColor = BIGMAP_SKIN_COLORS.placeOk;
+            g.lineWidth = SELECT_OUTLINE_WIDTH;
+            this.selectionHexPath(g, x, y, halfWidth, halfHeight);
+            g.stroke();
+            g.strokeColor = BIGMAP_SKIN_COLORS.placeGlowInner;
+            g.lineWidth = SELECT_INNER_GLOW_WIDTH;
+            this.selectionHexPath(g, x, y, halfWidth - SELECT_INNER_GLOW_INSET, halfHeight);
+            g.stroke();
+        } else {
+            g.strokeColor = moving ? BIGMAP_SKIN_COLORS.placeLocked : BIGMAP_COLORS.gold;
+            g.lineWidth = moving ? 2 : 5;
+            this.selectionHexPath(g, x, y, halfWidth, halfHeight);
+            g.stroke();
+        }
+    }
+
+    private selectionHexPath(g: Graphics, cx: number, cy: number, halfWidth: number, halfHeight: number): void {
+        const heightRatio = BIGMAP_TILE_HEIGHT / BIGMAP_TILE_WIDTH;
+        const w = halfWidth;
+        const h = halfHeight + (halfWidth - BIGMAP_TILE_WIDTH / 2 * this.zoom) * heightRatio;
+        g.moveTo(cx + w, cy);
+        g.lineTo(cx + w / 2, cy + h);
+        g.lineTo(cx - w / 2, cy + h);
+        g.lineTo(cx - w, cy);
+        g.lineTo(cx - w / 2, cy - h);
+        g.lineTo(cx + w / 2, cy - h);
+        g.close();
+    }
+
+    private viewportPointOf(hexId: number): { x: number; y: number } {
+        const center = this.centerOf(hexId);
+        const halfWidth = this.viewportTransform.width / 2 - 130;
+        const halfHeight = this.viewportTransform.height / 2 - 130;
+        const position = this.content.position;
+        return {
+            x: Math.min(halfWidth, Math.max(-halfWidth, center.x * this.zoom + position.x)),
+            y: Math.min(halfHeight, Math.max(-halfHeight, center.y * this.zoom + position.y)),
+        };
+    }
+
+    private syncWorldActions(): void {
+        if (!this.moveTargetRoot || !this.otherBaseActions) return;
+        const data = this.data;
+        const moving = !!data && data.ui.pendingCampMoveId > 0 && data.ui.selectedBaseHexId >= 0
+            && !data.ui.enteringBattle;
+        this.moveTargetRoot.active = moving;
+        if (moving && data) {
+            const point = this.viewportPointOf(data.ui.selectedBaseHexId);
+            this.moveTargetRoot.setPosition(point.x, point.y, 0);
+        }
+        // 点击地块只保留描边与绿色迁城按钮：不显示橙色取消按钮与建筑虚影；
+        // 再点同一格或切换模式即退出选点态。
+        this.moveGhost.node.active = false;
+        this.moveCancelButton.node.active = false;
+        // 不可迁城的落点：迁城按钮整体置灰（灰度渲染，避免只压暗仍显绿色）且不可点。
+        const valid = moving && data.ui.campMoveTargetValid;
+        this.moveConfirmButton.interactable = valid;
+        const skinColor = valid ? Color.WHITE : BIGMAP_BUTTON_COLORS.disabledSkin;
+        const confirmSprite = this.moveConfirmButton.node.getComponent(Sprite);
+        if (confirmSprite) {
+            confirmSprite.grayscale = !valid;
+            confirmSprite.color = skinColor;
+        }
+        if (this.moveConfirmIcon) {
+            this.moveConfirmIcon.grayscale = !valid;
+            this.moveConfirmIcon.color = skinColor;
+        }
+        if (this.moveConfirmCaption) {
+            this.moveConfirmCaption.color = valid ? Color.WHITE : BIGMAP_BUTTON_COLORS.disabledText;
+        }
+        const other = !!data && data.ui.selectedOtherBaseHexId >= 0 && !data.ui.enteringBattle
+            && !data.ui.otherBaseDefenseVisible;
+        this.otherBaseActions.active = other;
+        if (other && data) {
+            const point = this.viewportPointOf(data.ui.selectedOtherBaseHexId);
+            this.otherBaseActions.setPosition(point.x, point.y, 0);
+        }
+    }
+
+    /** 迁城确认成功后：建筑虚影变实并播放弹跳生成动效 + 扩散光效。 */
+    playCampMoveBuildFx(hexId: number): void {
+        if (!this.builtFxRoot || !this.builtBuilding || !this.builtGlow) return;
+        const point = this.viewportPointOf(hexId);
+        this.builtFxRoot.setPosition(point.x, point.y, 0);
+        this.builtFxRoot.active = true;
+        this.builtBuilding.spriteFrame = this.art?.home ?? null;
+        this.buildFxBaseWidth = Math.min(160, Math.max(60, BIGMAP_MARKER_BASE_WIDTH * this.zoom));
+        const transform = this.builtBuilding.node.getComponent(UITransform);
+        if (transform) transform.setContentSize(this.buildFxBaseWidth, this.buildFxBaseWidth);
+        this.buildFxElapsed = 0;
+        this.stepBuildFx(0);
+    }
+
+    private stepBuildFx(elapsed: number): void {
+        const build = Math.min(1, elapsed / BUILD_FX_BUILD_SECONDS);
+        const ease = 1 - Math.pow(1 - build, 3);
+        const scale = 0.35 + 0.65 * ease + Math.sin(build * Math.PI) * 0.18;
+        this.buildFxBuildingColor.set(255, 255, 255, Math.round(255 * Math.min(1, build / 0.35)));
+        this.builtBuilding.color = this.buildFxBuildingColor;
+        this.builtBuilding.node.setScale(scale, scale, 1);
+
+        const glow = Math.min(1, elapsed / BUILD_FX_GLOW_SECONDS);
+        const glowScale = 0.6 + 1.6 * glow;
+        this.buildFxGlowColor.set(255, 255, 255, Math.round(220 * (1 - glow)));
+        this.builtGlow.color = this.buildFxGlowColor;
+        this.builtGlow.node.setScale(glowScale, glowScale, 1);
+
+        if (elapsed >= BUILD_FX_GLOW_SECONDS) {
+            this.buildFxElapsed = -1;
+            this.builtFxRoot.active = false;
+        }
+    }
+
+    update(dt: number): void {
+        if (this.buildFxElapsed < 0) return;
+        this.buildFxElapsed += Number.isFinite(dt) && dt > 0 ? dt : 0;
+        this.stepBuildFx(this.buildFxElapsed);
+    }
+
+    private onMoveCancel(): void { this.emitIntent({ kind: BigMapIntent.Clear }); }
+    private onMoveConfirm(): void {
+        const data = this.data;
+        if (!data || !data.ui.campMoveTargetValid) return;
+        this.emitIntent({ kind: BigMapIntent.ConfirmCampMove });
+    }
+    private onBaseDefense(): void { this.emitIntent({ kind: BigMapIntent.ViewBaseDefense }); }
+    private onBaseEnter(): void { this.emitIntent({ kind: BigMapIntent.EnterOtherBase }); }
+    private onBaseAttack(): void { this.emitIntent({ kind: BigMapIntent.AttackOtherBase }); }
 
     private get focusedCityHexId(): number {
         if (this.data?.ui.campRolesVisible || this.data?.ui.pendingCampMoveId > 0) return -1;
@@ -714,6 +899,8 @@ export class BigMapWorldView extends Component {
         this.syncBackground();
         this.syncVisibleTiles();
         this.cullMarkers();
+        this.syncWorldActions();
+        this.drawSelection();
         this.queueCampRefresh();
     }
 
@@ -738,6 +925,11 @@ export class BigMapWorldView extends Component {
         this.zoomInButton.node.on(Button.EventType.CLICK, this.onZoomIn, this);
         this.zoomOutButton.node.on(Button.EventType.CLICK, this.onZoomOut, this);
         this.focusButton.node.on(Button.EventType.CLICK, this.onFocus, this);
+        this.moveCancelButton.node.on(Button.EventType.CLICK, this.onMoveCancel, this);
+        this.moveConfirmButton.node.on(Button.EventType.CLICK, this.onMoveConfirm, this);
+        this.baseDefenseButton.node.on(Button.EventType.CLICK, this.onBaseDefense, this);
+        this.baseEnterButton.node.on(Button.EventType.CLICK, this.onBaseEnter, this);
+        this.baseAttackButton.node.on(Button.EventType.CLICK, this.onBaseAttack, this);
     }
 
     protected onEnable(): void {
@@ -757,12 +949,12 @@ export class BigMapWorldView extends Component {
         }
     }
 
-    resetCamera(): void {
+    resetCamera(hexId?: number): void {
         if (!this.data) return;
 
         this.liftedFocusHexId = -1;
         this.zoom = Math.min(1, Math.max(0.55, this.viewportTransform.width / 720));
-        this.centerOnHex(this.data.playerBaseHexId, 0);
+        this.centerOnHex(hexId ?? this.data.playerBaseHexId, 0);
     }
 
     zoomBy(factor: number, anchor = new Vec2()): void {

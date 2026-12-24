@@ -114,7 +114,7 @@ export const ROLE_TEXTS = {
     gemReplacePanelTitle: '替换宝石',
     gemReplaceConfirm: '替换',
     gemPendingAttribute: (value: string) => `待保存属性：${value}`,
-    gemFilter: '按装备部位筛选',
+    gemFilterPart: '部位',
     gemFilterAll: '全部',
     gemFilterNext: '下一个部位',
     gemGrowth: '宝石养成',

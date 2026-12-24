@@ -74,6 +74,31 @@ test('属性行 / 宝石行数组长度与代码写死的下标一致（baseRows
     assert.equal((comp.gemItems as unknown[]).length, 5, 'gemItems 必须 5 行：与 ROLE_GEM_SOCKET_COUNT 一致');
 });
 
+test('背包装备详情直接提供分解 / 穿戴按钮：默认隐藏，transition=NONE 且 target=null', () => {
+    const comp = popupComponent();
+    const expectations: Array<[string, string, string, string, number]> = [
+        ['btnDecompose', 'btnDecomposeTitle', 'BtnDecompose', '分解', -310],
+        ['btnWear', 'btnWearTitle', 'BtnWear', '穿戴', 10],
+    ];
+    for (const [btnKey, titleKey, nodeName, text, x] of expectations) {
+        const btnRef = comp[btnKey] as { __id__: number };
+        const btn = objects[btnRef.__id__];
+        assert.equal(btn.__type__, 'cc.Button', `${btnKey} 必须是 cc.Button`);
+        assert.equal(btn._transition, 0, `${btnKey} 必须为 Transition.NONE`);
+        assert.equal(btn._target, null, `${btnKey} target 必须为 null`);
+        const node = objects[(btn.node as { __id__: number }).__id__];
+        assert.equal(node._name, nodeName);
+        assert.equal(node._active, false, `${nodeName} 默认隐藏，仅背包装备展示`);
+        assert.equal((node._lpos as { x: number }).x, x);
+        const label = objects[(comp[titleKey] as { __id__: number }).__id__];
+        assert.equal(label.__type__, 'cc.Label');
+        assert.equal(label._string, text);
+        const btnNodeComp = objects[(label.node as { __id__: number }).__id__];
+        const nodeId = (btn.node as { __id__: number }).__id__;
+        assert.equal((btnNodeComp._parent as { __id__: number }).__id__, nodeId, `${titleKey} 必须挂在按钮节点下`);
+    }
+});
+
 test('RoleStatRow 与 RoleEquipGemItem 的所有 @property 完整绑定，交互按钮 transition=NONE 且 target=null', () => {
     const statRows = objects.filter((object) => object.__type__ === STAT_ROW_CID);
     assert.equal(statRows.length, 7, 'RoleStatRow 应为 3 基础 + 4 附加 = 7 行');

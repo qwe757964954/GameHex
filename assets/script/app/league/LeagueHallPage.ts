@@ -2,26 +2,37 @@ import { _decorator, Button, EditBox, Label, Node, Sprite, SpriteFrame, UITransf
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
-import { loadArt } from '../card/CardLineupIcons';
 import { HeadArt } from '../HeadArt';
-import { LEAGUE_ART_ROOT } from '../ArtPaths';
-import { LEAGUE_HALL_ART, LEAGUE_MAIN_ART, leagueBannerArt } from './LeagueArt';
-import { loadLeagueBannerFrames } from './LeagueBannerArt';
+import { LEAGUE_HALL_V2_ART, LEAGUE_MAIN_ART } from './LeagueArt';
+import { loadLeagueCreateFlagFrames } from './LeagueBannerArt';
 import {
     buildLeagueLogViews,
     buildLeagueMemberViews,
-    buildLeagueUnionViews,
+    buildLeagueMyRankView,
+    buildLeagueRankViews,
     buildMemberCountText,
     isLeagueSearchId,
+    leagueCreateBannerIndexOf,
     pickUnionListForSearch,
     resolveLeagueMemberActions,
+    withLeagueLogDateDividers,
     LeaguePosition,
-    type ILeagueLogView,
+    type ILeagueLogDisplay,
     type ILeagueMemberView,
+    type ILeagueMyRankTexts,
+    type ILeagueMyRankView,
     type ILeagueOfficialRow,
+    type ILeagueRankView,
     type ILeagueUnionView,
 } from './LeagueTable';
-import { leagueRepository, type ILeagueRepository, type ILeagueSnapshot, type LeagueRequestResult } from './LeagueRepository';
+import {
+    leagueRepository,
+    LeagueEditType,
+    type ILeagueRepository,
+    type ILeagueSnapshot,
+    type LeagueRequestResult,
+} from './LeagueRepository';
+import { LeagueEditPage } from './LeagueEditPage';
 import { LeagueInfoPage } from './LeagueInfoPage';
 import { LeagueLevelPreviewPage } from './LeagueLevelPreviewPage';
 import { LeagueLogRow } from './LeagueLogRow';
@@ -36,8 +47,9 @@ import { NetRequestStatus } from '../net/RequestGuard';
 
 const { ccclass, property } = _decorator;
 
-const TAB_UP_NODES = ['BgUp', 'IconUp'] as const;
-const TAB_DOWN_NODES = ['BgDown', 'IconDown'] as const;
+/** 页签选中态只切底图（`alliance_hall_tab_*` 已烘焙文字与箭头）。 */
+const TAB_UP_NODES = ['BgUp'] as const;
+const TAB_DOWN_NODES = ['BgDown'] as const;
 
 const PROGRESS_FULL_WIDTH = 383;
 
@@ -54,50 +66,47 @@ const _pageLocal = new Vec3();
 export class LeagueHallPage extends PopupBase {
     static prefabPath = 'ui/League/LeagueHall';
 
-    @property({ type: Node, tooltip: 'Banner：联盟旗帜容器' })
+    @property({ type: Node, tooltip: 'InfoCard/Banner：创建联盟旗帜容器' })
     banner: Node = null;
 
-    @property({ type: Sprite, tooltip: 'Banner/ColorIcon：旗面' })
+    @property({ type: Sprite, tooltip: 'InfoCard/Banner/ColorIcon：旗面（按创建联盟 8 面旗）' })
     bannerColor: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: 'Banner/Frame：选中态外框' })
-    bannerFrame: Sprite = null;
-
-    @property({ type: Label, tooltip: 'LabName：联盟名' })
+    @property({ type: Label, tooltip: 'InfoCard/LabName：联盟名' })
     nameLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabLv：等级' })
+    @property({ type: Label, tooltip: 'InfoCard/LabLvBg/LabLv：等级（Lv.N）' })
     levelLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabNotice：公告' })
+    @property({ type: Label, tooltip: 'InfoCard/NoticeBg/LabNotice：公告（公告：...）' })
     noticeLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabId：联盟 ID' })
+    @property({ type: Label, tooltip: 'InfoCard/LabId：联盟 ID' })
     idLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabWx：联系微信号' })
+    @property({ type: Label, tooltip: 'InfoCard/LabWx：联系微信号' })
     wxLabel: Label = null!;
 
-    @property({ type: Sprite, tooltip: 'Progress/ProgressFill：经验进度填充' })
+    @property({ type: Sprite, tooltip: 'InfoCard/Progress/ProgressFill：经验进度填充' })
     progressFill: Sprite = null!;
 
-    @property({ type: Label, tooltip: 'Progress/ProgressLabel：经验数值' })
+    @property({ type: Label, tooltip: 'InfoCard/Progress/ProgressLabel：经验数值' })
     progressLabel: Label = null!;
 
     @property({ type: Node, tooltip: 'BtnBack：返回（关面板）' })
     backButton: Node = null;
 
-    @property({ type: Node, tooltip: 'BtnMgr：管理（子面板未落地 ⇒ 提示）' })
+    @property({ type: Node, tooltip: 'InfoCard/BtnMgr：管理（打开联盟管理页）' })
     mgrButton: Node = null;
 
-    @property({ type: Node, tooltip: 'BtnHelp：帮助 ⇒ 打开等级预览' })
+    @property({ type: Node, tooltip: 'InfoCard/BtnHelp：帮助 ⇒ 打开等级预览' })
     helpButton: Node = null;
 
-    @property({ type: Node, tooltip: 'BtnCopyId：复制联盟 ID（老端未接线 ⇒ 提示）' })
+    @property({ type: Node, tooltip: 'InfoCard/BtnCopyId：复制联盟 ID' })
     copyIdButton: Node = null;
 
-    @property({ type: Node, tooltip: 'BtnCopyWx：复制联系微信（老端未接线 ⇒ 提示）' })
-    copyWxButton: Node = null;
+    @property({ type: Node, tooltip: 'InfoCard/BtnSet：编辑微信号（打开编辑信息）' })
+    setButton: Node = null;
 
     @property({ type: Node, tooltip: 'TabAllServer/Search/BtnSearch：全服联盟查询' })
     searchButton: Node = null;
@@ -120,7 +129,7 @@ export class LeagueHallPage extends PopupBase {
     @property({ type: Node, tooltip: 'TabAllServer：全服联盟内容容器' })
     tabAllServerPage: Node = null;
 
-    @property({ type: Label, tooltip: 'TabDetail/LabUserCount：联盟成员(N/M)' })
+    @property({ type: Label, tooltip: 'TabDetail/MemberHeader/LabUserCount：联盟成员(N/M)' })
     memberCountLabel: Label = null!;
 
     @property({ type: VirtualScrollView, tooltip: 'TabDetail/DetailList：成员列表' })
@@ -129,7 +138,7 @@ export class LeagueHallPage extends PopupBase {
     @property({ type: VirtualScrollView, tooltip: 'TabLog/LogList：动态列表' })
     logList: VirtualScrollView = null!;
 
-    @property({ type: VirtualScrollView, tooltip: 'TabAllServer/ServerList：全服联盟列表' })
+    @property({ type: VirtualScrollView, tooltip: 'TabAllServer/ServerList：全服联盟排行列表' })
     serverList: VirtualScrollView = null!;
 
     @property({ type: EditBox, tooltip: 'TabAllServer/Search/Input：联盟 ID 查询框（数字键盘）' })
@@ -138,13 +147,25 @@ export class LeagueHallPage extends PopupBase {
     @property({ type: LeagueOpsBar, tooltip: 'TabDetail/OpsBar：角色操作浮层' })
     opsBar: LeagueOpsBar = null!;
 
+    @property({ type: Label, tooltip: 'TabAllServer/MyBar/MyRank：我的名次（第N名 / 未上榜）' })
+    myRankLabel: Label = null!;
+
+    @property({ type: Label, tooltip: 'TabAllServer/MyBar/MyName：我的联盟名 + Lv.N' })
+    myNameLabel: Label = null!;
+
+    @property({ type: Label, tooltip: 'TabAllServer/MyBar/MyPower：我的战力' })
+    myPowerLabel: Label = null!;
+
+    @property({ type: Label, tooltip: 'TabAllServer/MyBar/MyMember：我的成员数 N/M' })
+    myMemberLabel: Label = null!;
+
     selectedTab = 0;
 
     private tabButtons: Node[] = [];
 
     private tabPages: Node[] = [];
 
-    private bannerFrames: (SpriteFrame | null)[] | null = null;
+    private flagFrames: (SpriteFrame | null)[] | null = null;
     private bannerRevision = 0;
 
     protected repository: ILeagueRepository = leagueRepository;
@@ -152,8 +173,8 @@ export class LeagueHallPage extends PopupBase {
     private snapshot: ILeagueSnapshot | null = null;
 
     private memberRows: ILeagueMemberView[] = [];
-    private logRows: ILeagueLogView[] = [];
-    private serverRows: ILeagueUnionView[] = [];
+    private logRows: ILeagueLogDisplay[] = [];
+    private serverRows: ILeagueRankView[] = [];
 
     private officialPowers: ReadonlyMap<number, ILeagueOfficialRow> = new Map();
 
@@ -170,8 +191,7 @@ export class LeagueHallPage extends PopupBase {
         this.ensureBound();
         this.applyHeaderPlaceholder();
         this.applyTabState(this.selectedTab);
-        void this.applyBannerColor(LEAGUE_MAIN_ART.bannerDefaultColor);
-        void this.applyTabIconArt();
+        void this.applyBannerColor(LEAGUE_HALL_V2_ART.defaultFlagIndex);
     }
 
     protected onOpen(): void {
@@ -204,7 +224,7 @@ export class LeagueHallPage extends PopupBase {
         this.onClick(this.mgrButton, () => void LeagueMgrPage.open());
         this.onClick(this.helpButton, () => this.openLevelPreview());
         this.onClick(this.copyIdButton, () => this.onCopyId());
-        this.onClick(this.copyWxButton, () => this.onCopyWx());
+        this.onClick(this.setButton, () => this.onEditWx());
         this.onClick(this.searchButton, () => void this.onSearchClick());
 
         for (let index = 0; index < this.tabButtons.length; index += 1) {
@@ -325,13 +345,19 @@ export class LeagueHallPage extends PopupBase {
     private applyHeaderPlaceholder(): void {
         const p = LEAGUE_TEXTS.hall.placeholder;
         this.nameLabel.string = p.name;
-        this.levelLabel.string = `${p.level}${LEAGUE_TEXTS.hall.lvSuffix}`;
-        this.noticeLabel.string = p.notice;
+        this.levelLabel.string = `${LEAGUE_TEXTS.hall.lvPrefix}${p.level}`;
+        this.noticeLabel.string = `${LEAGUE_TEXTS.hall.noticePrefix}${p.notice}`;
         this.idLabel.string = `${LEAGUE_TEXTS.hall.idPrefix}${p.id}`;
         this.wxLabel.string = `${LEAGUE_TEXTS.hall.wxPrefix}${p.wxChat}`;
         this.applyProgress(p.exp, p.maxExp);
         this.memberCountLabel.string = buildMemberCountText(
             LEAGUE_TEXTS.member.countPrefix, p.memberCount, p.maxMemberCount,
+        );
+        this.myRankLabel.string = LEAGUE_TEXTS.hall.myRank.unranked;
+        this.myNameLabel.string = `${p.name} ${LEAGUE_TEXTS.hall.lvPrefix}${p.level}`;
+        this.myPowerLabel.string = `${LEAGUE_TEXTS.hall.powerPrefix}${p.exp}`;
+        this.myMemberLabel.string = fillLeagueText(
+            LEAGUE_TEXTS.hall.memberCountTemplate, p.memberCount, p.maxMemberCount,
         );
     }
 
@@ -341,8 +367,9 @@ export class LeagueHallPage extends PopupBase {
             return;
         }
         this.nameLabel.string = union.name;
-        this.levelLabel.string = `${union.level}${LEAGUE_TEXTS.hall.lvSuffix}`;
-        this.noticeLabel.string = union.notice;
+        this.levelLabel.string = `${LEAGUE_TEXTS.hall.lvPrefix}${union.level}`;
+        const notice = union.notice || LEAGUE_TEXTS.hall.defaultNotice;
+        this.noticeLabel.string = `${LEAGUE_TEXTS.hall.noticePrefix}${notice}`;
         this.idLabel.string = `${LEAGUE_TEXTS.hall.idPrefix}${union.id}`;
         this.wxLabel.string = `${LEAGUE_TEXTS.hall.wxPrefix}${union.wxChat}`;
         this.memberCountLabel.string = buildMemberCountText(
@@ -360,36 +387,19 @@ export class LeagueHallPage extends PopupBase {
         this.progressLabel.string = `${exp}/${maxExp}`;
     }
 
-    async applyBannerColor(colorIndex: number): Promise<void> {
+    /** 旗帜 = 创建联盟的 8 面旗（`league_create_flag_01..08`），按 `union.icon` 夹取。 */
+    async applyBannerColor(iconIndex: number): Promise<void> {
         const revision = ++this.bannerRevision;
-        if (!this.bannerFrames) {
-            const frames = await loadLeagueBannerFrames();
-            if (!this.alive || revision !== this.bannerRevision) return;
-            this.bannerFrames = frames;
+        let frames = this.flagFrames;
+        if (!frames) {
+            const loaded = await loadLeagueCreateFlagFrames();
+            if (revision !== this.bannerRevision) return;
+            frames = loaded;
+            this.flagFrames = frames;
         }
-        const frame = this.bannerFrames[colorIndex] ?? null;
-        this.bannerColor.spriteFrame = frame;
-    }
-
-    private async applyTabIconArt(): Promise<void> {
-        const upBg = await loadArt(LEAGUE_HALL_ART.tabUp, LEAGUE_ART_ROOT);
-        const downBg = await loadArt(LEAGUE_HALL_ART.tabDown, LEAGUE_ART_ROOT);
-        if (!this.alive) return;
-
-        for (let index = 0; index < this.tabButtons.length; index += 1) {
-            const button = this.tabButtons[index];
-            if (!button) continue;
-            const arts = LEAGUE_HALL_ART.tabArts[index];
-            const [upIcon, downIcon] = await Promise.all([
-                loadArt(arts.up, LEAGUE_HALL_ART.tabIconRoot),
-                loadArt(arts.down, LEAGUE_HALL_ART.tabIconRoot),
-            ]);
-            if (!this.alive) return;
-            setSprite(button.getChildByName('BgUp'), upBg);
-            setSprite(button.getChildByName('BgDown'), downBg);
-            setSprite(button.getChildByName('IconUp'), upIcon);
-            setSprite(button.getChildByName('IconDown'), downIcon);
-        }
+        if (!this.node || !this.node.isValid) return;
+        const index = leagueCreateBannerIndexOf(iconIndex);
+        this.bannerColor.spriteFrame = frames[index] ?? null;
     }
 
     private presentMembers(): void {
@@ -443,7 +453,13 @@ export class LeagueHallPage extends PopupBase {
 
     private presentLogs(): void {
         const snapshot = this.snapshot;
-        this.logRows = snapshot ? buildLeagueLogViews(snapshot.logs, LEAGUE_LOG_TEXTS) : [];
+        this.logRows = snapshot
+            ? withLeagueLogDateDividers(
+                buildLeagueLogViews(snapshot.logs, LEAGUE_LOG_TEXTS),
+                LEAGUE_TEXTS.hall.logDate,
+                snapshot.now,
+            )
+            : [];
         this.refreshList(this.logList, this.logRows.length);
     }
 
@@ -464,8 +480,20 @@ export class LeagueHallPage extends PopupBase {
         const rows = snapshot
             ? pickUnionListForSearch(snapshot.unions, this.repository.cachedSearch(key))
             : [];
-        this.serverRows = buildLeagueUnionViews(rows, LEAGUE_UNION_TEXTS);
+        this.serverRows = buildLeagueRankViews(rows, LEAGUE_RANK_TEXTS);
         this.refreshList(this.serverList, this.serverRows.length);
+        this.applyMyRank(snapshot
+            ? buildLeagueMyRankView(snapshot.unions, snapshot.myUnion, LEAGUE_MY_RANK_TEXTS)
+            : null);
+    }
+
+    private applyMyRank(view: ILeagueMyRankView | null): void {
+        this.myRankLabel.string = view ? view.rankText : LEAGUE_TEXTS.hall.myRank.unranked;
+        this.myNameLabel.string = view && view.name
+            ? `${view.name} ${view.levelText}`
+            : '';
+        this.myPowerLabel.string = view?.powerText ?? '';
+        this.myMemberLabel.string = view?.memberText ?? '';
     }
 
     private renderServerRow(node: Node, index: number): void {
@@ -480,11 +508,17 @@ export class LeagueHallPage extends PopupBase {
         void this.loadUnionBanner(row, view);
     }
 
+    /** 全服榜每行旗面同样走创建联盟旗帜。 */
     private async loadUnionBanner(row: LeagueUnionRow, view: ILeagueUnionView): Promise<void> {
         const token = row.bannerToken;
-        const frame = await loadArt(leagueBannerArt(view.icon), LEAGUE_ART_ROOT);
-        if (!row.isValid) return;
-        row.applyBanner(frame, token);
+        if (!this.flagFrames) {
+            const frames = await loadLeagueCreateFlagFrames();
+            if (!row.isValid) return;
+            this.flagFrames = frames;
+        }
+        const index = leagueCreateBannerIndexOf(view.icon);
+        if (!row.isValid || token !== row.bannerToken) return;
+        row.applyBanner(this.flagFrames[index] ?? null, token);
     }
 
     private onSearchTextChanged(): void {
@@ -548,8 +582,13 @@ export class LeagueHallPage extends PopupBase {
         this.copyField(this.snapshot?.myUnion?.id ?? '', LEAGUE_TEXTS.hall.copy.unionId);
     }
 
-    private onCopyWx(): void {
-        this.copyField(this.snapshot?.myUnion?.wxChat ?? '', LEAGUE_TEXTS.hall.copy.wxChat);
+    private onEditWx(): void {
+        if (this.opsBar.isOpen) {
+            this.opsBar.hide();
+            return;
+        }
+        const content = this.snapshot?.myUnion?.wxChat ?? '';
+        void LeagueEditPage.open({ userData: { type: LeagueEditType.WX, content } });
     }
 
     private copyField(value: string, label: string): void {
@@ -637,16 +676,20 @@ const LEAGUE_LOG_TEXTS = {
     join: LEAGUE_TEXTS.log.join,
     kick: LEAGUE_TEXTS.log.kick,
     quit: LEAGUE_TEXTS.log.quit,
+    joinTag: LEAGUE_TEXTS.hall.logTags.join,
+    leaveTag: LEAGUE_TEXTS.hall.logTags.leave,
 } as const;
 
-const LEAGUE_UNION_TEXTS = {
+const LEAGUE_RANK_TEXTS = {
     levelSuffix: LEAGUE_TEXTS.hall.lvSuffix,
-    leaderPrefix: LEAGUE_TEXTS.union.leaderPrefix,
-    memberPrefix: LEAGUE_TEXTS.union.memberPrefix,
+    leaderPrefix: LEAGUE_TEXTS.hall.rankLeaderPrefix,
+    memberPrefix: '',
 } as const;
 
-function setSprite(node: Node | null, frame: SpriteFrame | null): void {
-    if (!node || !frame) return;
-    const sprite = node.getComponent(Sprite);
-    if (sprite) sprite.spriteFrame = frame;
-}
+const LEAGUE_MY_RANK_TEXTS: ILeagueMyRankTexts = {
+    rankTemplate: LEAGUE_TEXTS.hall.myRank.rankTemplate,
+    unranked: LEAGUE_TEXTS.hall.myRank.unranked,
+    levelPrefix: LEAGUE_TEXTS.hall.lvPrefix,
+    powerPrefix: LEAGUE_TEXTS.hall.powerPrefix,
+    memberTemplate: LEAGUE_TEXTS.hall.memberCountTemplate,
+};

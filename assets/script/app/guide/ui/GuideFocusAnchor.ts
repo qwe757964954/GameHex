@@ -6,6 +6,7 @@ export interface GuideFocusAnchorOptions {
     readonly alsoKey?: string;
     readonly handKey?: string;
     readonly hideHand?: boolean;
+    readonly hideRing?: boolean;
     /** 同 key 多个锚点的排序值；不传按声明顺序递增。 */
     readonly priority?: number;
 }
@@ -20,6 +21,8 @@ export class GuideFocusAnchor extends Component {
     handKey = '';
     @property({ tooltip: '不要手指指示（纯展示区域）' })
     hideHand = false;
+    @property({ tooltip: '不要光圈描边（只保留手指或纯展示）' })
+    hideRing = false;
 
     private static sequence = 0;
     private claimed = false;
@@ -43,14 +46,17 @@ export class GuideFocusAnchor extends Component {
         const alsoKey = options.alsoKey ?? '';
         const handKey = options.handKey ?? '';
         const hideHand = options.hideHand ?? false;
+        const hideRing = options.hideRing ?? false;
         const priority = options.priority ?? null;
         const unchanged = this.claimed && this.key === key && this.alsoKey === alsoKey
-            && this.handKey === handKey && this.hideHand === hideHand && this.explicitPriority === priority;
+            && this.handKey === handKey && this.hideHand === hideHand && this.hideRing === hideRing
+            && this.explicitPriority === priority;
         if (unchanged) return this;
         this.key = key;
         this.alsoKey = alsoKey;
         this.handKey = handKey;
         this.hideHand = hideHand;
+        this.hideRing = hideRing;
         this.claimed = true;
         this.explicitPriority = priority;
         this.claimOrder = priority ?? ++GuideFocusAnchor.sequence;
@@ -62,6 +68,7 @@ export class GuideFocusAnchor extends Component {
         this.alsoKey = '';
         this.handKey = '';
         this.hideHand = false;
+        this.hideRing = false;
         this.claimed = false;
         this.explicitPriority = null;
         this.claimOrder = 0;

@@ -8,6 +8,9 @@ import { EventMgr } from '../assets/script/framework/event/EventMgr';
 import { BigMapUiEvent, BigMapViewEvent, type IBigMapViewCommandEvent } from '../assets/script/app/bigmap/application/BigMapEvents';
 import { createControllerContext } from './helpers/controller-context';
 import { loadBigMapController } from './helpers/bigmap-controller';
+import { loadRallyConfig } from './helpers/rally-fixtures';
+import { BigMapMode } from '../assets/script/app/bigmap/application/BigMapViewState';
+import { buildBigMapMonsterPopupContent } from '../assets/script/app/bigmap/view/BigMapPageContent';
 
 const { BigMapController, BIGMAP_SEARCH_MONSTER_EMPTY } = loadBigMapController();
 
@@ -22,6 +25,34 @@ function makeModel() {
         canRequestBattle: true,
     });
 }
+
+test('精英野怪详情使用目标的真实坐标、模型及全部配置奖励', () => {
+    const model = new BigMapModel({
+        config: loadBigMapConfig(), rallyConfig: loadRallyConfig(),
+        storage: createMemoryBigMapStorage(), saveKey: 'rally-monster-popup',
+        now: () => 957600, adventureChapter: () => 3, canRequestBattle: true,
+    });
+    const controller = new BigMapController(model, { context: createControllerContext() });
+    try {
+        const data = controller.snapshot;
+        const target = Array.from(data.monsters.values()).find(monster => monster.rallyOpen && monster.battle);
+        assert.ok(target?.battle);
+        const tile = model.world.tileById.get(target.hexId);
+        assert.ok(tile);
+        const content = buildBigMapMonsterPopupContent(data, BigMapMode.World, target.instanceId, false, null);
+        assert.ok(content);
+        assert.equal(content.coordText, `X:${tile.column}  Y:${tile.row}`);
+        assert.equal(content.modelPath, target.battle.modelPath);
+        assert.deepEqual(content.firstKillDrops, target.battle.firstKillDrops.map(drop => ({
+            resId: drop.resId, count: String(drop.number),
+        })));
+        assert.deepEqual(content.normalDrops, target.battle.normalDrops.map(drop => ({
+            resId: drop.resId, count: String(drop.number),
+        })));
+    } finally {
+        controller.dispose();
+    }
+});
 
 test('探索选择距玩家基地最近的可挑战怪物', () => {
     const model = makeModel();

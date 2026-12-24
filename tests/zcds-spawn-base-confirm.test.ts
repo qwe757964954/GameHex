@@ -545,7 +545,7 @@ test('按钮沿用 HUD 那颗绿勾：没有第二套 prefab，位置由世界�
     assert.doesNotMatch(worldSource, /isHomeNeighbor/);
 });
 
-test('确认按钮用的是 HUD 上那颗绿勾节点（`btn_gou.png`），不在别处另起一份', () => {
+test('确认按钮用的是公共绿勾节点（`common/ui/button/btn_gou.png`），不在别处另起一份', () => {
     const prefab = JSON.parse(readFileSync(assetPath('ui/ZCSpawnSelection.prefab'), 'utf8'));
     const nodes = prefab.filter((object: any) => object.__type__ === 'cc.Node');
     const confirm = nodes.find((node: any) => node._name === 'ConfirmSpawn');
@@ -559,8 +559,8 @@ test('确认按钮用的是 HUD 上那颗绿勾节点（`btn_gou.png`），不�
     // 那份 Widget（水平居中 + 底边 200px）正是借用时必须关掉的东西。
     assert.ok(components.some((component: any) => component.__type__ === 'cc.Widget'));
 
-    // 全工程只有这一个按钮用到绿勾图，不存在第二颗「确认」按钮。
-    const meta = JSON.parse(readFileSync(assetPath('image/gameui/btn_gou.png.meta'), 'utf8'));
+    // 全工程共用同一张公共绿勾（自选基地 HUD 与大地图落位确认），不在分包里另留副本。
+    const meta = JSON.parse(readFileSync('assets/resources/image/common/ui/button/btn_gou.png.meta', 'utf8'));
     // 子资源 uuid 带 `@f9941` 后缀（SpriteFrame 子元），比前缀即可。
     assert.ok(meta.subMetas.f9941.uuid.startsWith('5f18794c-236e-4cba-94b4-13c297595dbc'));
     assert.ok((sprite._spriteFrame.__uuid__ as string).startsWith(meta.subMetas.f9941.uuid));

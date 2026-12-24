@@ -125,6 +125,7 @@ test('RoleBagItem.render 写入盒尺寸 + 居中偏移；格子复用回普通�
     item.rankLabel = { string: '', node: markNode() };
     item.selected = markNode();
     item.equipped = markNode();
+    item.equippedTag = markNode();
     item.upMark = markNode();
     item.redDot = { setRedDot() {} };
     item.check = markNode();
@@ -142,6 +143,17 @@ test('RoleBagItem.render 写入盒尺寸 + 居中偏移；格子复用回普通�
     approx(iconTf.width, 84, '复用回普通图标宽');
     approx(iconTf.height, 84, '复用回普通图标高');
     assert.deepEqual([icon.pos.x, icon.pos.y], [0, 0]);
+
+    // 已装备：头像徽标与「装备中」横条分开控制（宝石只亮头像，装备两者都亮）
+    item.render(null, null, { ...marks, equipped: true, equippedTag: true }, '', '1阶');
+    assert.equal(item.equipped.active, true, '已装备应亮头像徽标');
+    assert.equal(item.equippedTag.active, true, '装备格已穿戴应亮「装备中」横条');
+    item.render(null, null, { ...marks, equipped: true }, '', '');
+    assert.equal(item.equipped.active, true, '宝石已装备应亮头像徽标');
+    assert.equal(item.equippedTag.active, false, '未传 equippedTag 时不显示「装备中」横条');
+    item.render(null, null, { ...marks, equipped: false, equippedTag: true }, '', '1阶');
+    assert.equal(item.equipped.active, false);
+    assert.equal(item.equippedTag.active, false, '未穿戴不得显示「装备中」横条');
 });
 
 test('RoleBagItem.prefab 的 ItemFrame / Icon 仍是 84×84 + anchor(0,1)（居中偏移算式依赖）', () => {

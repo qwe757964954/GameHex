@@ -17,6 +17,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
+import { readRefRows, readSmallRefRows } from './helpers/ref-kvc';
 import { RESOURCE_ICON_ART_ROOT } from '../assets/script/app/ArtPaths';
 import {
     ITEM_TABLE,
@@ -48,17 +49,10 @@ import { MONTHCARD_IMPORTED_CURRENCY_ART } from '../assets/script/app/monthcard/
 
 const RESOURCES = 'assets/resources';
 
-/** 读 `remoteRef/*.json`：两种形态都认（行对象数组 / `{k, v}` 打包）。 */
-function readRows(file: string): Array<Record<string, unknown>> {
-    const raw = JSON.parse(readFileSync(file, 'utf8'));
-    if (Array.isArray(raw)) return raw as Array<Record<string, unknown>>;
-    const packed = raw as { k: string[]; v: unknown[][] };
-    return packed.v.map((values) => Object.fromEntries(packed.k.map((key, i) => [key, values[i]])));
-}
-
-const PROP_ROWS = readRows('assets/remoteRef/roleProperty.json') as IResPropertyRow[];
-const OPEN_ROWS = readRows('assets/remoteRef/open.json') as IOpenRefRow[];
-const ITEM_ROWS = readRows('assets/remoteRef/item.json') as IItemRefRow[];
+/** 运行时真源：`refSmallAll.json`（同目录的独立单表 json 是历史残留，RefUtil 运行时不读）。 */
+const PROP_ROWS = readSmallRefRows('roleProperty') as IResPropertyRow[];
+const OPEN_ROWS = readSmallRefRows('open') as IOpenRefRow[];
+const ITEM_ROWS = readSmallRefRows('item') as IItemRefRow[];
 
 /** 真表里出现过的图标名集合（`roleProperty.icon`）。 */
 const PROP_ICON_NAMES = new Set(
@@ -79,7 +73,7 @@ test('表名与格数上限是常量，不是散落的字面量', () => {
     assert.equal(ROLE_PROPERTY_TABLE, 'roleProperty');
     assert.equal(OPEN_TABLE, 'open');
     assert.equal(ITEM_TABLE, 'item');
-    assert.equal(RES_BAR_MAX_SLOTS, 3, '老端 组件_资源栏 的 组件_资源信息 摆位上限是 3');
+    assert.equal(RES_BAR_MAX_SLOTS, 5, '顶栏公共件 HudTopBar 需容纳 2 格横排 / 5 格 2 列网格（粮 木 铁 行动力 金币）');
 });
 
 test('货币图标目录只有一处真源：ArtPaths.RESOURCE_ICON_ART_ROOT', () => {
@@ -127,7 +121,7 @@ test('roleProperty 真表：resId ↔ key ↔ icon 三向都对得上', () => {
     assert.equal(resKeyOfRefId(PROP_ROWS, 14), 'jianGeCoin');
 
     assert.equal(resIconOfKey(PROP_ROWS, 'gold'), '图标_铜币');
-    assert.equal(resIconOfKey(PROP_ROWS, 'coin'), '图标_幻灵玉');
+    assert.equal(resIconOfKey(PROP_ROWS, 'coin'), '图标_钻石');
     assert.equal(resIconOfKey(PROP_ROWS, 'end'), '图标_体力');
 
     assert.equal(resRefIdOfKey(PROP_ROWS, 'end'), 9);
@@ -174,15 +168,15 @@ test('resolveResBarRefIds/resolveResBarCells：天赋页 refId=18 ⇒ resShowTyp
     const cells = resolveResBarCells(18, OPEN_ROWS, PROP_ROWS, ITEM_ROWS);
     assert.deepEqual(cells.map((cell) => cell.key), ['coin', 'gold']);
     assert.deepEqual(cells.map((cell) => cell.kind), ['roleProperty', 'roleProperty']);
-    assert.deepEqual(cells.map((cell) => cell.icon), ['图标_幻灵玉', '图标_铜币']);
-    // 第 1 格是 coin（幻灵玉），顺序错了界面就会串格
+    assert.deepEqual(cells.map((cell) => cell.icon), ['图标_钻石', '图标_铜币']);
+    // 第 1 格是 coin（钻石），顺序错了界面就会串格
     assert.equal(cells[0].refId, 10);
 });
 
 test('resolveResBarRefIds：战斗页 refId=3 ⇒ [10,7,9]，第 3 格是体力', () => {
     const cells = resolveResBarCells(3, OPEN_ROWS, PROP_ROWS, ITEM_ROWS);
     assert.deepEqual(cells.map((cell) => cell.key), ['coin', 'gold', 'end']);
-    assert.deepEqual(cells.map((cell) => cell.icon), ['图标_幻灵玉', '图标_铜币', '图标_体力']);
+    assert.deepEqual(cells.map((cell) => cell.icon), ['图标_钻石', '图标_铜币', '图标_体力']);
 });
 
 test('没有 resShowType 时按老端口径继承 preResId（GetPreTlShowType）', () => {
@@ -222,8 +216,8 @@ test('落在 item 表的 resShowType 格钉成快照（要画它们得先接背�
         Array.from(new Set(itemCells)),
         [
             // 通用道具（`item.icon` 是相对 resources 的路径，直通不再拼目录）
-            '18001(icons/item/请神牛头碎片)', // 民兵碎片（TabRoleMain；16014 天赋石已随主角升级换代下线）
-            '10901(icons/common/图标_请神酒)', // 啤酒
+            '18001(icons/common/图标_突破丹)', // 主角升级材料（沿用 16014 天赋石名称/图标）
+            '10901(icons/common/图标_守卫塔招募券)', // 守卫塔芯片
             '10993(icons/item/图标_金钥匙)', // 吉骨（转盘活动）
             '10994(icons/item/图标_金钥匙)', // 远航商币
             '10998(icons/item/图标_金钥匙碎片)', // 圣殿圣币碎片
@@ -249,7 +243,7 @@ test('resBarCellOfRefId：roleProperty 优先于 item，两张都没有给 unkno
 });
 
 test('parseEquipRows：equip.icon 裸名拼到 icons/equip，真表逐行都有图', () => {
-    const rows = readRows('assets/remoteRef/equip.json');
+    const rows = readRefRows('equip');
     const equips = parseEquipRows(rows);
     assert.equal(equips.size, rows.length);
     const wrist = equips.get(401215)!;
@@ -381,6 +375,8 @@ test('图标路径：item 全表逐行核对所属资源包', () => {
         [18501, 'top_grain'], [18502, 'top_wood'], [18503, 'top_iron'],
         [18504, 'top_coin'], [18505, 'top_stamina'],
     ]);
+    // 10012 随机卡牌碎片直接复用主界面宝箱图 `image/main/chest/chest_box`（resources 包），不走 icons/。
+    const sharedChest = new Set([10012]);
     const noArt: number[] = [];
     for (const row of ITEM_ROWS) {
         const path = resBarIconSpritePath(resBarCellOfRefId(row.resId, [], ITEM_ROWS));
@@ -391,6 +387,12 @@ test('图标路径：item 全表逐行核对所属资源包', () => {
             concept.delete(Number(row.resId));
             continue;
         }
+        if (sharedChest.has(Number(row.resId))) {
+            assert.equal(path, 'image/main/chest/chest_box/spriteFrame');
+            assert.ok(existsSync(`${RESOURCES}/${iconPng(path)}`), path);
+            sharedChest.delete(Number(row.resId));
+            continue;
+        }
         if (!path) continue; // 表里没填 icon 的行（当前 11 行）—— 只能飘数字
         assert.match(path, /^icons\/[^/]+\/.+\/spriteFrame$/, `${row.resId} 的路径形状不对：${path}`);
         assert.doesNotMatch(path, /spriteFrame\/spriteFrame/, `${row.resId} 后缀拼重了`);
@@ -399,6 +401,7 @@ test('图标路径：item 全表逐行核对所属资源包', () => {
         }
     }
     assert.equal(concept.size, 0, '大地图五种资源应全部配置');
+    assert.equal(sharedChest.size, 0, '10012 共享宝箱图应命中');
     // 容差 = 「表里没填 icon 的行」+ 真正的美术缺口，**不许再涨**。
     // 涨了说明有道具的图两边都没有 ⇒ 随机格奖励会飘一个没有图标的 `+N`，及时催美术。
     assert.ok(

@@ -283,13 +283,13 @@ test('A7｜图标分流：`item` 表直通、`roleProperty` 表落 icons/resourc
     assert.ok(rewardIconPathOf({ name: '图纸', quality: 3, icon: 'icons/item/icon_zhitu', iconIsPath: true })
         .startsWith('icons/'));
     // roleProperty：`icon` 是 FGUI 组件名 ⇒ 必须落到 icons/resource/<name>
-    assert.equal(rewardIconPathOf({ name: '金币', quality: 3, icon: '图标_幻灵玉', iconIsPath: false }),
-        'icons/resource/图标_幻灵玉');
+    assert.equal(rewardIconPathOf({ name: '金币', quality: 3, icon: '图标_钻石', iconIsPath: false }),
+        'icons/resource/图标_钻石');
     assert.equal(rewardIconPathOf(null), '');
 
     // 两张表的真源解析（`parseItemRows` / `parseRolePropertyRows` 的 `iconIsPath` 分流）
     const items = parseItemRows([{ resId: 101, name: '图纸', quality: 3, icon: 'icons/item/icon_zhitu' }]);
-    const resources = parseRolePropertyRows([{ resId: 10, name: '金币', quality: 4, icon: '图标_幻灵玉' }]);
+    const resources = parseRolePropertyRows([{ resId: 10, name: '金币', quality: 4, icon: '图标_钻石' }]);
     assert.equal(items.get(101)?.iconIsPath, true);
     assert.equal(resources.get(10)?.iconIsPath, false);
 
@@ -298,7 +298,7 @@ test('A7｜图标分流：`item` 表直通、`roleProperty` 表落 icons/resourc
     assert.ok(fromItem.iconPath.startsWith('icons/'));
     const fromResource = rewardEntryOf({ resId: 10, number: 0 }, items, resources);
     assert.equal(fromResource.quality, 4);
-    assert.equal(fromResource.iconPath, 'icons/resource/图标_幻灵玉');
+    assert.equal(fromResource.iconPath, 'icons/resource/图标_钻石');
     // 两张表都查不到 ⇒ 安全降级（品质 1 + 无图标），不是抛错
     const miss = rewardEntryOf({ resId: 999999, number: 1 }, items, resources);
     assert.deepEqual([miss.quality, miss.iconPath], [1, '']);

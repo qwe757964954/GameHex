@@ -4,7 +4,7 @@ import {
     type GuideIntroPlayerCreateOptions,
     type GuideIntroPlayerHandle,
     type GuideIntroVideoResult,
-} from '../model/GuideIntroVideoConfig';
+} from '../../../core/guide/GuideIntroVideo';
 
 export interface GuideIntroSkipLayerHandle {
     destroy(): void;

@@ -23,7 +23,7 @@ test('matching page destruction clears local state without accessing destroyed c
     assert.equal(page.waveNodes.length, 0);
 });
 
-function playerFixture(waitForAsset?: (path: string) => boolean) {
+function playerFixture(waitForAsset?: (path: string) => boolean, withSearchBar = false) {
     let complete!: () => void;
     let loading!: () => void;
     const ready = new Promise<void>(resolve => { complete = resolve; });
@@ -49,13 +49,15 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
             compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
         }).outputText, { exports, require(name: string) {
             if (name === 'cc') return { Component: class { isValid = true; node = { active: true }; }, Vec3: class { set() {} },
+                UITransform: class {},
                 Color: class { constructor(..._args: number[]) {} },
                 Label: class {},
                 Tween: { stopAllByTarget() {} },
+                game: { totalTime: 0 },
                 _decorator: { ccclass: () => (type: unknown) => type, property: () => () => {} } };
             if (name.endsWith('/ArtPaths')) return {
                 ARTIFACT_ART_ROOT: 'artifacts', ICON_ART_ROOT: 'icons', MATCH_ART_ROOT: 'matching', MATCH_SLOT_BARS: ['bar'],
-                MATCH_SLOT_PILLS: ['pill'], MATCH_SEARCH_BARS: [], MATCH_SLOT_TINTS: [[0, 0, 0]],
+                MATCH_SLOT_PILLS: ['pill'], MATCH_SEARCH_BARS: withSearchBar ? ['searchbar'] : [], MATCH_SLOT_TINTS: [[0, 0, 0]],
                 MATCH_CARD_FRAME_ART: { blue: 'frame' },
             };
             if (name === './MatchSlots') return { normalizeMatchSlotIndex: () => 0 };
@@ -67,16 +69,23 @@ function playerFixture(waitForAsset?: (path: string) => boolean) {
     const PlayerItem = load('MatchPlayerItem');
     const item = new PlayerItem();
     let writes = 0;
-    const sprite = { set spriteFrame(_value: unknown) { writes++; } };
+    const barTransform = {
+        width: 0,
+        height: 0,
+        setContentSize(width: number, height: number) { this.width = width; this.height = height; },
+    };
+    const sprite = { node: { getComponent: () => barTransform }, set spriteFrame(_value: unknown) { writes++; } };
     const cardList = { count: 0, renderItemFn: (_node: unknown, _index: number) => {},
         refreshList(count: number) { this.count = count; }, scrollToTop() {} };
     Object.assign(item, { barFrame: sprite, powerBg: sprite, trophyBg: sprite, avatar: sprite,
         artifactIcon: { node: { active: false }, spriteFrame: null },
-        searchAvatar: { color: null },
-        nameLabel: {}, trophyLabel: {}, powerValueLabel: {}, searchIcon: { node: { position: {} } }, cardList });
+        searchAvatar: { color: null, node: { active: false } },
+        contentRoot: { active: true },
+        nameLabel: {}, trophyLabel: {}, powerValueLabel: {},
+        searchIcon: { node: { active: false, position: {}, setPosition() {} } }, cardList });
     item.initialize(icons.load);
     item.onLoad();
-    return { item, cardList, load, complete, started, scope, paths, icons, get writes() { return writes; } };
+    return { item, cardList, barTransform, load, complete, started, scope, paths, icons, get writes() { return writes; } };
 }
 
 test('信息条销毁使配色和内容加载失效，迟到图标不再写组件', async () => {
@@ -98,6 +107,23 @@ test('信息条仍存活时正常应用异步图标', async () => {
     const h = playerFixture();
     await h.item.applySlot(0);
     assert.equal(h.writes, 3);
+});
+
+test('信息条底图九宫格化后按搜索态显式切换节点尺寸，未加载搜索条时保持普通高度', async () => {
+    const h = playerFixture(undefined, true);
+    await h.item.applySlot(0);
+    assert.deepEqual([h.barTransform.width, h.barTransform.height], [638, 205]);
+    h.item.setSearching(true);
+    assert.deepEqual([h.barTransform.width, h.barTransform.height], [638, 147]);
+    h.item.setSearching(false);
+    assert.deepEqual([h.barTransform.width, h.barTransform.height], [638, 205]);
+    h.scope.dispose();
+
+    const fallback = playerFixture();
+    await fallback.item.applySlot(0);
+    fallback.item.setSearching(true);
+    assert.deepEqual([fallback.barTransform.width, fallback.barTransform.height], [638, 205]);
+    fallback.scope.dispose();
 });
 
 test('匹配信息条按参战方渲染神器，旧请求不能覆盖复用后的槽位', async () => {

@@ -21,6 +21,9 @@ import {
 import { loadRallyConfig, readRallyRows } from './helpers/rally-fixtures';
 
 test('策划导出的 rallyBattleConfig / rallyBattleTarget 表可按配置口径解析', () => {
+    const unusedClientTables = readFileSync('tools/ref/unused_client_tables.txt', 'utf8').split(/\r?\n/);
+    assert.ok(!unusedClientTables.includes('rallyBattleConfig'), '集结配置用于客户端 UI，导表不可删除');
+    assert.ok(!unusedClientTables.includes('rallyBattleTarget'), '集结目标配置用于世界地图，导表不可删除');
     const config = loadRallyConfig();
     assert.equal(config.battle.cfgId, 1);
     assert.equal(config.battle.teamSize, 2);

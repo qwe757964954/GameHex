@@ -69,8 +69,10 @@ const CHEST_OPEN_CARD_H = 185;
 const CHEST_OPEN_CARD_TOP = 200;
 const CHEST_OPEN_GRID_W = 580;
 const CHEST_OPEN_ICON_W = 112;
-const CHEST_OPEN_ICON_H = 147;
-const CHEST_OPEN_ICON_LOCAL_Y = -3;
+const CHEST_OPEN_ICON_H = 138;
+const CHEST_OPEN_ICON_LOCAL_Y = 13.5;
+/** 卡框切图四边描边宽：图标居中区间的「上方顶部」按内框顶算（外框 185 半高 92.5 − 10）。 */
+const CHEST_OPEN_CARD_BORDER = 10;
 const CHEST_OPEN_BAND_W = 122;
 const CHEST_OPEN_BAND_H = 29;
 const CHEST_OPEN_BAND_LOCAL_X = -0.5;
@@ -223,14 +225,14 @@ test('A10｜光斑按卡牌尺寸算：短边 × 2（与「获得奖励」200 �
 
 test('A3｜图标适配：等比、居中、按 prefab 的图标位与最大放大倍数', () => {
 
-    assert.deepEqual(chestOpenIconFitOf(112, 112, 112, 147, 2), { width: 112, height: 112 });
-    assert.deepEqual(chestOpenIconFitOf(100, 100, 112, 147, 2), { width: 112, height: 112 }, '工程道具/货币的真实尺寸');
-    assert.deepEqual(chestOpenIconFitOf(200, 200, 112, 147, 2), { width: 112, height: 112 }, '大图缩进图标位');
-    assert.deepEqual(chestOpenIconFitOf(224, 448, 112, 147, 2), { width: 73.5, height: 147 }, '高窄图按高卡边');
-    assert.deepEqual(chestOpenIconFitOf(60, 60, 112, 147, 2), { width: 112, height: 112 }, '小图放大到铺满，不是留白');
-    assert.deepEqual(chestOpenIconFitOf(20, 20, 112, 147, 2), { width: 40, height: 40 }, '太小就封顶 2 倍，不硬拉');
-    assert.deepEqual(chestOpenIconFitOf(0, 0, 112, 147, 2), { width: 112, height: 147 });
-    assert.deepEqual(chestOpenIconFitOf(-8, 20, 112, 147, 2), { width: 112, height: 147 });
+    assert.deepEqual(chestOpenIconFitOf(112, 112, 112, 138, 2), { width: 112, height: 112 });
+    assert.deepEqual(chestOpenIconFitOf(100, 100, 112, 138, 2), { width: 112, height: 112 }, '工程道具/货币的真实尺寸');
+    assert.deepEqual(chestOpenIconFitOf(200, 200, 112, 138, 2), { width: 112, height: 112 }, '大图缩进图标位');
+    assert.deepEqual(chestOpenIconFitOf(224, 448, 112, 138, 2), { width: 69, height: 138 }, '高窄图按高卡边');
+    assert.deepEqual(chestOpenIconFitOf(60, 60, 112, 138, 2), { width: 112, height: 112 }, '小图放大到铺满，不是留白');
+    assert.deepEqual(chestOpenIconFitOf(20, 20, 112, 138, 2), { width: 40, height: 40 }, '太小就封顶 2 倍，不硬拉');
+    assert.deepEqual(chestOpenIconFitOf(0, 0, 112, 138, 2), { width: 112, height: 138 });
+    assert.deepEqual(chestOpenIconFitOf(-8, 20, 112, 138, 2), { width: 112, height: 138 });
 });
 
 test('A5｜数量文案：道具 X1、货币 +N（设计稿两种形态是两类奖励）', () => {
@@ -521,8 +523,8 @@ test('D3｜卡片模板：139×185、inactive、渲染序 Frame→UnlockGlow→I
 
     assert.deepEqual(sizeOf(items, nodeByName(items, 'Frame')), { width: 139, height: 185 });
     const icon = nodeByName(items, 'Icon');
-    assert.deepEqual(sizeOf(items, icon), { width: 112, height: 147 });
-    assert.equal(icon._lpos.y, CHEST_OPEN_ICON_LOCAL_Y, '图标位顶边距卡顶 22');
+    assert.deepEqual(sizeOf(items, icon), { width: 112, height: 138 });
+    assert.equal(icon._lpos.y, CHEST_OPEN_ICON_LOCAL_Y, '图标位顶边距卡顶 10（内框顶）');
 
     for (const name of ['Band', 'Count']) {
         const node = nodeByName(items, name);
@@ -538,6 +540,29 @@ test('D3｜卡片模板：139×185、inactive、渲染序 Frame→UnlockGlow→I
     assert.equal(count._isBold, true);
     assert.deepEqual(count._color, { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 }, '白字 + 黑描边');
     assert.equal(count._horizontalAlign, 1, '居中');
+});
+
+test('D3c｜图标在「数量底条顶 → 卡框内顶」之间上下居中', () => {
+    const items = prefabItems();
+    const card = nodeByName(items, 'CardTemplate');
+    const icon = nodeByName(items, 'Icon');
+    const band = nodeByName(items, 'Band');
+    const iconSize = sizeOf(items, icon);
+    const bandSize = sizeOf(items, band);
+    const innerTop = sizeOf(items, card).height / 2 - CHEST_OPEN_CARD_BORDER;
+    const bandTop = CHEST_OPEN_BAND_LOCAL_Y + bandSize.height / 2;
+    const iconTop = CHEST_OPEN_ICON_LOCAL_Y + iconSize.height / 2;
+    const iconBottom = CHEST_OPEN_ICON_LOCAL_Y - iconSize.height / 2;
+    assert.equal(iconTop, innerTop, '图标位顶边贴卡框内顶（描边 10）');
+    assert.equal(iconBottom, bandTop, '图标位底边贴数量底条顶');
+    assert.equal(innerTop - iconTop, iconBottom - bandTop, '图标位上下留白相等');
+
+    // 工程里的碎片/道具图标实际都是正方形 ⇒ 112×112 居中落在 112×138 图标位里：
+    // 到内框顶 13、到底条顶 13，视觉上下居中。
+    const fit = chestOpenIconFitOf(100, 100, iconSize.width, iconSize.height, 2);
+    assert.deepEqual(fit, { width: 112, height: 112 });
+    assert.equal(innerTop - (CHEST_OPEN_ICON_LOCAL_Y + fit.height / 2), 13, '真实图标到内框顶 13');
+    assert.equal((CHEST_OPEN_ICON_LOCAL_Y - fit.height / 2) - bandTop, 13, '真实图标到底条顶 13');
 });
 
 test('D3b｜卡后柔光与「获得奖励」同口径：278 基准 + 加色 + #ffd077，四颗闪点不许被顺手改掉', () => {

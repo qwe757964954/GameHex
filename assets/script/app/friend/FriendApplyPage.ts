@@ -4,6 +4,7 @@ import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
+import { PlayerInfoOtherPage } from '../playerinfo/PlayerInfoOtherPage';
 import { friendRepository, type FriendRequestResult, type IFriendRepository, type IFriendSnapshot } from './FriendRepository';
 import { FriendApplyRow } from './FriendApplyRow';
 import { FriendRowEvent } from './FriendEvents';
@@ -67,6 +68,7 @@ export class FriendApplyPage extends PopupBase {
         EventMgr.instance.on(FriendRowEvent.ApplyReject, this.onReject, this);
 
         this.applyList.renderItemFn = (node, index) => this.renderRow(node, index);
+        this.applyList.onItemClickFn = (_node, index) => void this.onRowClick(index);
     }
 
     onDestroy(): void {
@@ -77,6 +79,10 @@ export class FriendApplyPage extends PopupBase {
     protected async onOpen(): Promise<void> {
         this.busy = false;
         await this.reload();
+    }
+
+    protected onReveal(): void {
+        void this.reload();
     }
 
     setRepository(repository: IFriendRepository): void {
@@ -137,6 +143,15 @@ export class FriendApplyPage extends PopupBase {
         }
         node.active = true;
         row.render(view);
+    }
+
+    private async onRowClick(index: number): Promise<void> {
+        if (this.busy) return;
+        const view = this.rows[index];
+        if (!view || !view.id) return;
+        await PlayerInfoOtherPage.open({
+            userData: { roleId: view.id, serverId: view.serverId },
+        });
     }
 
     private onCloseClick(): void {

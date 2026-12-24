@@ -321,6 +321,60 @@ test('RankMatchController paginates cached generic leaderboard and respects rank
     EventMgr.instance.offTarget(source);
 });
 
+test('header power pill reads locally loaded lineup power instead of arena points', async () => {
+    const source = {};
+    const rendered: IRankMatchViewState[] = [];
+    const listener = (state: IRankMatchViewState, emitter: object): void => {
+        if (emitter === source) rendered.push(state);
+    };
+    EventMgr.instance.on(RANK_MATCH_EVENT.render, listener, source);
+    const info = {
+        point: 0, rank: 2000, gradeId: 1001, seasonId: 8, seasonEndTime: 0 as unknown as Long,
+        bestRank: 0, unlocked: true, winCount: 0, loseCount: 0, challengeLeft: 2,
+    };
+    const reader: RankMatchReader = {
+        async getInfo() { return { status: ScopedRequestStatus.Ok, response: { info } }; },
+        async getOpponents() { return { status: ScopedRequestStatus.Ok, response: batch(1, [target(1, REAL, '青松')]) }; },
+        async refreshOpponents() { return { status: ScopedRequestStatus.Ok, response: batch(2, []) }; },
+        async getLeaderboard() { return { status: ScopedRequestStatus.Ok, response: { myRank: null, rankList: [] } }; },
+        async getReports() { return { status: ScopedRequestStatus.Ok, response: { reports: [] } }; },
+        async getSeason() {
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: {
+                    info: {
+                        seasonId: 8, seasonEndTime: 0 as unknown as Long,
+                        lastSeasonRank: 0, lastSeasonGradeId: 0, nextDailySettleTime: 0 as unknown as Long,
+                    },
+                },
+            };
+        },
+        dispose() {},
+    };
+    const configs: Pick<ConfigService, 'getTable'> = {
+        async getTable<T>(name: string): Promise<readonly T[]> {
+            if (name === 'rankGrade') return [{ gradeId: 1001, gradeName: '暴镇Ⅰ', minPoint: 0, maxPoint: 200 }] as unknown as readonly T[];
+            if (name === 'rankGlobal') return [{ rankShowCount: 100 }] as unknown as readonly T[];
+            return [];
+        },
+    };
+    const latest = (): IRankMatchViewState => rendered[rendered.length - 1];
+    const controller = new RankMatchController(source, configs as ConfigService, reader, '', null, null, async () => 1431);
+    await controller.start();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(latest().header.powerText, '1431');
+    assert.equal(latest().header.pointText, '0', '积分 0 不能串到战力胶囊');
+    controller.dispose();
+
+    rendered.length = 0;
+    const bare = new RankMatchController(source, configs as ConfigService, reader, '', null);
+    await bare.start();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(latest().header.powerText, '--', '未注入战力读取时显示占位符');
+    bare.dispose();
+    EventMgr.instance.offTarget(source);
+});
+
 test('accepts one authoritative snapshot by slot and rejects stale or malformed snapshots', () => {
     const model = new RankMatchModel();
     const olderRead = model.beginRead();

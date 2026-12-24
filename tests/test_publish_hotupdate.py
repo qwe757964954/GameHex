@@ -19,6 +19,8 @@ BAT_SCRIPT = HOTUPDATE_TOOLS / "publish_hotupdate.bat"
 MANIFEST_GENERATOR = HOTUPDATE_TOOLS / "hotupdate_manifest.js"
 SMOKE_HOOK = PROJECT_ROOT / "tests" / "smoke_hotupdate_hook.mjs"
 RELEASE_ID = "20260918-190000-android"
+# 原生引擎按 %d.%d.%d.%d 比较 version；releaseId 要转成 4 段数字版本，不能直接写入清单。
+MANIFEST_VERSION = "20260918.190000.0.0"
 BASE_URL = "http://127.0.0.1:5000/hotupdate"
 
 
@@ -152,7 +154,7 @@ class PublishHotUpdateTest(unittest.TestCase):
             # 2) release 清单：packageUrl 指向本 release，文件表覆盖三个子目录
             manifest = json.loads((release / "project.manifest").read_text(encoding="utf-8"))
             self.assertEqual(manifest["packageUrl"], f"{BASE_URL}/android/{RELEASE_ID}/")
-            self.assertEqual(manifest["version"], RELEASE_ID)
+            self.assertEqual(manifest["version"], MANIFEST_VERSION)
             self.assertEqual(manifest["searchPaths"], [])
             self.assertIn("src/chunks/bundle.js", manifest["assets"])
             self.assertIn("assets/main/index.js", manifest["assets"])
@@ -169,7 +171,7 @@ class PublishHotUpdateTest(unittest.TestCase):
             version_manifest = json.loads((release / "version.manifest").read_text(encoding="utf-8"))
             self.assertNotIn("assets", version_manifest)
             self.assertNotIn("searchPaths", version_manifest)
-            self.assertEqual(version_manifest["version"], RELEASE_ID)
+            self.assertEqual(version_manifest["version"], MANIFEST_VERSION)
 
             # 5) 渠道清单是同一份内容（远端清单走渠道地址，packageUrl 仍指向不可变 release）
             self.assertEqual(
@@ -211,6 +213,43 @@ class PublishHotUpdateTest(unittest.TestCase):
             # 后续一旦 release 内容与包内容不同就会出现判断歧义。
             self.assertEqual(packaged["version"], "1.2.3.4")
             self.assertNotEqual(packaged["version"], manifest["version"])
+
+            # 9) 发布报告带上 manifestVersion 便于线上核对
+            report = json.loads((release / "release-report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["manifestVersion"], MANIFEST_VERSION)
+            self.assertEqual(report["releaseId"], RELEASE_ID)
+
+    def test_native_manifest_version_is_engine_comparable(self) -> None:
+        """Cocos 原生 cmpVersion 只认 %d.%d.%d.%d：同日 releaseId 必须转成 4 段数字版本。"""
+        self.assertEqual(PUBLISH.native_manifest_version(RELEASE_ID), MANIFEST_VERSION)
+        self.assertEqual(
+            PUBLISH.native_manifest_version("20260918-190001-android"),
+            "20260918.190001.0.0",
+        )
+        self.assertEqual(
+            PUBLISH.native_manifest_version("20260919-000000-android"),
+            "20260919.000000.0.0",
+        )
+
+        def octets(value: str) -> tuple[int, ...]:
+            parts = tuple(int(part) for part in value.split("."))
+            self.assertEqual(len(parts), 4, value)
+            return parts
+
+        # 同日更晚的 release 必须更大；跨天也继续递增。
+        self.assertGreater(
+            octets(PUBLISH.native_manifest_version("20260918-190001-android")),
+            octets(MANIFEST_VERSION),
+        )
+        self.assertGreater(
+            octets(PUBLISH.native_manifest_version("20260919-000000-android")),
+            octets(PUBLISH.native_manifest_version("20260918-235959-android")),
+        )
+        # 随包 clientVersion 与旧格式缓存（被解析成 YYYYMMDD.0.0.0）都必须小于新版本。
+        self.assertGreater(octets(MANIFEST_VERSION), octets("0.6.0.0"))
+        self.assertGreater(octets(MANIFEST_VERSION), (20260918, 0, 0, 0))
+        with self.assertRaises(RuntimeError):
+            PUBLISH.native_manifest_version("20260918-190000")
 
     def test_rejects_release_id_without_timestamp_prefix(self) -> None:
         with tempfile.TemporaryDirectory(prefix="city1001-publisher-") as temporary:

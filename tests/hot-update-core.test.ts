@@ -252,7 +252,7 @@ test('热更 UI：首包 LaunchProgress prefab 预载，复用启动 UI 做权�
     // 进度映射：热更实际进度 × 热更权重段；无确定进度（检查/校验/提交）归零不显示百分比。
     assert.match(source, /setProgress\(progress\.total\s*\?[\s\S]*?\/ progress\.total\) \* LAUNCH_UPDATE_WEIGHT\s*: null\)/);
     assert.match(source, /const percent = progress\.percent \?\? progress\.percentByFile \?\? 0/);
-    assert.match(source, /setStatus\(`正在下载资源更新 \$\{Math\.round\(percent\)\}%/);
+    assert.match(source, /setStatus\(`正在下载资源更新\$\{Math\.round\(percent\)\}%/);
     assert.match(source, /setProgress\(\(percent \/ 100\) \* LAUNCH_UPDATE_WEIGHT\)/);
     // 热更完成进入登录前把进度停在权重段终点，供登录后加载续走。
     assert.match(source, /setProgress\(LAUNCH_UPDATE_WEIGHT\);\s*this\.navigate\(GameRoute\.Login\)/);

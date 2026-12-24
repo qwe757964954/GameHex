@@ -81,15 +81,15 @@ test('脏值静默跳过：缺 id / 缺名 / 缺图 / 表缺失都不抛，也�
     ];
     const chests = readTerritoryChapterChests(boxes, queues, 1);
     assert.deepEqual(chests.map((c) => c.boxId), [13]);
-    assert.equal(chests[0].quality, 8, '图标名 9 档夹到品质框上限 8');
+    assert.equal(chests[0].quality, 7, '图标名 9 档夹到品质框上限 7');
     assert.deepEqual(readTerritoryChapterChests(null, null, 1), []);
 });
 
-test('品质档夹在 1..8（`cu_quality_01..08` 只有 8 档）', () => {
-    assert.equal(TERRITORY_CHEST_QUALITY_MAX, 8);
+test('品质档夹在 1..7（品质框 7 档：统一复用 frame/common_img_pzk_0N）', () => {
+    assert.equal(TERRITORY_CHEST_QUALITY_MAX, 7);
     const boxes = [{ cardBoxID: 21, cardBoxName: '高档箱', cardBoxIconName: 'image/main/chest/boxLevel14' }];
     const queues = [{ lineBattleChapter: [1, 1], lineCon: 1, lineBox: [21] }];
-    assert.equal(readTerritoryChapterChests(boxes, queues, 1)[0].quality, 8);
+    assert.equal(readTerritoryChapterChests(boxes, queues, 1)[0].quality, 7);
     const noLevel = [{ cardBoxID: 21, cardBoxName: '无档位', cardBoxIconName: 'image/main/chest/plain' }];
     assert.equal(readTerritoryChapterChests(noLevel, queues, 1)[0].quality, 1, '名字里没有 boxLevelN ⇒ 最低档');
 });

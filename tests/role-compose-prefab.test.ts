@@ -81,8 +81,10 @@ test('two 612x122 boards stack with an arrow and section headers between them', 
     assert.deepEqual(fit(out.index), [612, 122]);
     assert.deepEqual([out.obj._lpos?.x, out.obj._lpos?.y], [-306, -6]);
     const arrow = nodeOf('Arrow');
-    assert.equal(arrow.obj._lrot?.z, -0.7071068);
-    assert.equal(arrow.obj._lrot?.w, 0.7071068);
+    // 新箭头切图 role_dropdown_arrow 本身朝下，不再需要把向右的旧箭头旋转 -90°。
+    assert.equal(arrow.obj._lrot?.z, 0);
+    assert.equal(arrow.obj._lrot?.w, 1);
+    assert.deepEqual(fit(arrow.index), [33, 26]);
     for (const name of ['CostHeader', 'OutHeader']) {
         const header = nodeOf(name);
         const children = (header.obj._children ?? []).map(ref => objects[ref.__id__]._name);

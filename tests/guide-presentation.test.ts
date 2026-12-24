@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitGuidePortrait, guideDialogBottom, guideFocusHintText, guideHintMotion, PINCH_HINT_PHASE_SECONDS, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
+import { fitGuidePortrait, guideDialogBottom, guideFocusHintText, guideHintMotion, PINCH_HINT_PHASE_SECONDS, pinchHintMotion, PORTRAIT_BOX_WIDTH_RATIO, sampleGuideHintMotion, samplePinchHintMotion, unionGuideFocusRects } from '../assets/script/app/guide/model/GuidePresentation';
 import { GuideRequireAction } from '../assets/script/app/guide/model/GuideStepConfig';
 import { formatGuideContent } from '../assets/script/app/guide/ui/GuideDialogText';
 
@@ -124,4 +124,14 @@ test('立绘尺寸：整张图 contain 进绿框（720 屏宽下 149×233），�
     assert.deepEqual(fitGuidePortrait(654, 0, boxWidth, 233), { width: 0, height: 0 });
     assert.deepEqual(fitGuidePortrait(654, 916, 0, 233), { width: 0, height: 0 });
     assert.deepEqual(fitGuidePortrait(654, 916, boxWidth, 0), { width: 0, height: 0 });
+});
+
+test('热路径无分配采样：sampleGuideHintMotion / samplePinchHintMotion 原地写入 scratch 且数值一致', () => {
+    const hintScratch = { hintScale: 0, handLift: 0, ringAlpha: 0 };
+    assert.equal(sampleGuideHintMotion(1000, 1600, hintScratch), hintScratch);
+    assert.deepEqual(hintScratch, guideHintMotion(1000, 1600));
+
+    const pinchScratch = { gap: 0, zoomIn: false, alpha: 0 };
+    assert.equal(samplePinchHintMotion(5000, 6200, pinchScratch), pinchScratch);
+    assert.deepEqual(pinchScratch, pinchHintMotion(5000, 6200));
 });

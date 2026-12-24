@@ -33,6 +33,8 @@ import test from 'node:test';
 import {
     buildLeagueLogViews,
     buildLeagueMemberViews,
+    buildLeagueMyRankView,
+    buildLeagueRankViews,
     buildLeagueUnionViews,
     buildMemberCountText,
     canApproveJoin,
@@ -40,7 +42,9 @@ import {
     findMyUnion,
     findSelfMember,
     findLeagueLevelRow,
+    formatLeagueLogClock,
     formatLeagueLogTime,
+    leagueLogDayKey,
     ILeagueLogRow,
     ILeagueMemberRow,
     ILeagueOfficialRow,
@@ -61,6 +65,7 @@ import {
     pickUnionListForSearch,
     resolveLeagueMemberActions,
     toRefRows,
+    withLeagueLogDateDividers,
     LEAGUE_QUICK_JOIN_LIMIT,
     LEAGUE_UNION_OFFICIAL_TABLE,
 } from '../assets/script/app/league/LeagueTable';
@@ -471,6 +476,72 @@ test('B12 全服行文案：`6级` / `盟主:名字` / `成员:45/46`', () => {
     assert.deepEqual(buildLeagueUnionViews([], UNION_TEXTS), []);
 });
 
+test('B10b 动态卡片字段：`HH:mm` 时刻 / 类型标签 / 自然日键；日期分隔条按天插入（今天/昨天/MM/DD）', () => {
+    const now = new Date(2026, 11, 23, 12, 0, 0).getTime();
+    const today = new Date(2026, 11, 23, 9, 5, 0).getTime();
+    const yesterday = new Date(2026, 11, 22, 23, 59, 0).getTime();
+    const older = new Date(2026, 11, 20, 8, 0, 0).getTime();
+    assert.equal(formatLeagueLogClock(today), '09:05');
+    assert.equal(formatLeagueLogClock(0), '');
+    assert.equal(leagueLogDayKey(today), '2026-12-23');
+    assert.equal(leagueLogDayKey(0), '');
+    const rows: ILeagueLogRow[] = [
+        { id: '1', name: '甲', join: 1, timeMs: today, opPosition: 0, opName: '' },
+        { id: '2', name: '乙', join: 0, timeMs: yesterday, opPosition: 1, opName: '王' },
+        { id: '3', name: '丙', join: 0, timeMs: older, opPosition: 0, opName: '' },
+    ];
+    const views = buildLeagueLogViews(rows, { ...LOG_TEXTS, joinTag: '加入', leaveTag: '离开' });
+    assert.deepEqual(views.map((v) => v.clockText), ['09:05', '23:59', '08:00']);
+    assert.deepEqual(views.map((v) => v.tag), ['join', 'leave', 'leave']);
+    assert.deepEqual(views.map((v) => v.tagText), ['加入', '离开', '离开']);
+    const flow = withLeagueLogDateDividers(views, LEAGUE_TEXTS.hall.logDate, now);
+    // 3 条动态 + 3 个日期条：今天 / 昨天 / 12/20
+    assert.equal(flow.length, 6);
+    const dividers = flow.filter((v) => 'divider' in v && v.divider === true) as { label: string }[];
+    assert.deepEqual(dividers.map((d) => d.label), ['今天', '昨天', '12/20']);
+    assert.ok('ctx' in flow[1], '日期条后面紧跟当天第一条动态');
+    // 无时间的脏行：dayKey 为空 ⇒ 不插分隔条，行本身仍保留
+    const dirty = buildLeagueLogViews([{ id: '9', name: 'x', join: 0, timeMs: 0, opPosition: 0, opName: '' }], LOG_TEXTS);
+    assert.equal(withLeagueLogDateDividers(dirty, LEAGUE_TEXTS.hall.logDate, now).length, 1);
+});
+
+test('B12b 全服排行视图：`rank = 下标+1`、`powerText` 为格式化战力（无前缀）；我的联盟条取榜内名次', () => {
+    const mk = (id: string, name: string, exp: number, count = 10, maxCount = 50): ILeagueUnionRow => ({
+        id, name, level: 6, icon: 2, count, maxCount, autoJoin: true,
+        leaderId: '1', leaderName: '盟主', notice: '', declaration: '', wxChat: '', exp,
+    });
+    const rows = [mk('1', '甲', 5690000, 64, 65), mk('2', '乙', 3090000, 58, 65), mk('3', '丙', 0)];
+    const views = buildLeagueRankViews(rows, { levelSuffix: '级', leaderPrefix: '盟主：', memberPrefix: '' });
+    assert.deepEqual(views.map((v) => v.rank), [1, 2, 3]);
+    assert.equal(views[0].powerText, '569万');
+    assert.equal(views[1].powerText, '309万');
+    assert.equal(views[2].powerText, '0');
+    assert.equal(views[0].levelText, '6级');
+    assert.equal(views[0].leaderText, '盟主：盟主');
+    assert.equal(views[0].memberText, '64/65', '排行行成员文案不带「成员:」前缀');
+    assert.equal(views[0].icon, 2, '旗帜 icon 要透出去（按创建联盟旗取帧）');
+
+    const myTexts = {
+        rankTemplate: LEAGUE_TEXTS.hall.myRank.rankTemplate,
+        unranked: LEAGUE_TEXTS.hall.myRank.unranked,
+        levelPrefix: LEAGUE_TEXTS.hall.lvPrefix,
+        powerPrefix: LEAGUE_TEXTS.hall.powerPrefix,
+        memberTemplate: LEAGUE_TEXTS.hall.memberCountTemplate,
+    };
+    const mine = buildLeagueMyRankView(rows, rows[1], myTexts);
+    assert.deepEqual({ ...mine }, {
+        ranked: true, rankText: '第2名', name: '乙', levelText: 'Lv.6', powerText: '战力 309万', memberText: '58/65',
+    });
+    const notInList = buildLeagueMyRankView(rows, mk('99', '丁', 1000), myTexts);
+    assert.equal(notInList.ranked, false);
+    assert.equal(notInList.rankText, '未上榜');
+    assert.equal(notInList.name, '丁');
+    const noUnion = buildLeagueMyRankView(rows, null, myTexts);
+    assert.equal(noUnion.ranked, false);
+    assert.equal(noUnion.rankText, '未上榜');
+    assert.equal(noUnion.name, '');
+});
+
 test('B13 详情表头的成员数文案 = 前缀 + `count/maxCount`', () => {
     assert.equal(buildMemberCountText(LEAGUE_TEXTS.member.countPrefix, 26, 46), '联盟成员26/46');
     assert.equal(buildMemberCountText(LEAGUE_TEXTS.member.countPrefix, 0, 0), '联盟成员0/0');
@@ -704,7 +775,7 @@ test('C11 真表解析出来与代码里的期望值一致（表变了这条会�
 });
 
 // ============================================================
-// D. prefab 结构 + 几何
+// D. prefab 结构 + 几何（2026-12-23 改版）
 // ============================================================
 
 const HALL_PREFAB = assetPath('ui/League/LeagueHall.prefab');
@@ -712,15 +783,8 @@ const HALL_PREFAB = assetPath('ui/League/LeagueHall.prefab');
 type Entry = Record<string, unknown>;
 const hall: Entry[] = JSON.parse(readFileSync(HALL_PREFAB, 'utf8')) as Entry[];
 const hallAt = (ref: unknown): Entry | null =>
-    ref && typeof ref === 'object' && '__id__' in (ref as Entry) ? hall[(ref as { __id__: number }).__id__]! : null;
+    ref && typeof ref === 'object' && '__id__' in ref ? hall[(ref as { __id__: number }).__id__]! : null;
 
-/**
- * 路径 → 节点 entry。
- *
- * 键是**相对根节点**的路径（`TabDetail/DetailList`、`TabDetail/OpsBar/Group/BtnShow`…），
- * 根节点本身另登记一条 `'LeagueHall'`（供 `hallCidOf('LeagueHall')` 取主力脚本）。
- * 同名兄弟靠**父路径**区分（三张列表里都有 `content`、浮层里有 5 个 `Group/BtnXxx/Label`）。
- */
 const HALL_NODES: Map<string, Entry> = (() => {
     const out = new Map<string, Entry>();
     const root = hall.filter((e) => e && e.__type__ === 'cc.Node')[0]!;
@@ -735,7 +799,6 @@ const HALL_NODES: Map<string, Entry> = (() => {
     return out;
 })();
 
-/** 取某节点上的某个内置组件。 */
 function hallComp(path: string, type: string): Entry | null {
     const node = HALL_NODES.get(path);
     if (!node) return null;
@@ -744,7 +807,6 @@ function hallComp(path: string, type: string): Entry | null {
     return found ?? null;
 }
 
-/** 节点上的自定义脚本组件（`__type__` 不是 `cc.*`）。 */
 function hallScriptOf(path: string): Entry | null {
     const node = HALL_NODES.get(path);
     if (!node) return null;
@@ -753,14 +815,12 @@ function hallScriptOf(path: string): Entry | null {
     return found ?? null;
 }
 
-/** 脚本组件的 cid。 */
 function hallCidOf(path: string): string {
     const comp = hallScriptOf(path);
     assert.ok(comp, `${path} 上没挂自定义脚本`);
     return String(comp!.__type__);
 }
 
-/** UITransform 尺寸 / 锚点 / 节点位移。 */
 function hallRect(path: string): { w: number; h: number; ax: number; ay: number; x: number; y: number } {
     const node = HALL_NODES.get(path);
     assert.ok(node, `节点不存在：${path}`);
@@ -776,41 +836,48 @@ function hallRect(path: string): { w: number; h: number; ax: number; ay: number;
     };
 }
 
-/** 节点的直接子节点名。 */
 function hallChildren(path: string): string[] {
     const node = HALL_NODES.get(path);
     assert.ok(node, `节点不存在：${path}`);
     return ((node!._children ?? []) as unknown[]).map((ref) => String(hallAt(ref)?._name ?? ''));
 }
 
+/** 切片 png 对应 SpriteFrame 的 uuid（从 .meta 的 f9941 子资源读，防止手抄 uuid 过期）。 */
+function sliceFrame(name: string): string {
+    const meta = JSON.parse(readFileSync(assetPath(`image/league/${name}.png.meta`), 'utf8')) as {
+        subMetas?: Record<string, { uuid?: string }>;
+    };
+    return String(meta.subMetas?.f9941?.uuid ?? '');
+}
+
+const SLICED_FRAME_ZHKUANG01 = '7c02e8a5-d329-46a7-a830-27cce84b9a70@f9941'; // common/ui/panel/frame_tan
+const SLICED_TY_BTN07 = 'bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941'; // common/ui/button/btn_cancel_blue
+
 /**
- * 三张列表的真值 —— [列表, content, 行模板, 列表宽, 列表高, lineGap, 行高]。
- *
- * 尺寸 / 间距全部来自 FGUI：`组件_联盟_大厅{详情,动态,全服}.xml` 的
- * `user_list (32,655) 660×450 lineGap=8` / `user_list (39,542) 646×585 lineGap=8` /
- * `list_league (30,570) 660×542 lineGap=4`。
+ * 三张列表真值 —— [列表, content, 行模板, 列表宽, 列表高, spacing, 行高]（720 基准）。
  */
 const LIST_SPECS: readonly [string, string, string, number, number, number, number][] = [
-    ['TabDetail/DetailList', 'TabDetail/DetailList/content', 'TabDetail/DetailList/content/MemberRow', 660, 450, 8, 109],
-    ['TabLog/LogList', 'TabLog/LogList/content', 'TabLog/LogList/content/LogRow', 646, 585, 8, 70],
-    ['TabAllServer/ServerList', 'TabAllServer/ServerList/content', 'TabAllServer/ServerList/content/ServerRow', 660, 542, 4, 113],
+    ['TabDetail/DetailList', 'TabDetail/DetailList/content', 'TabDetail/DetailList/content/MemberRow', 636, 412, 2, 114],
+    ['TabLog/LogList', 'TabLog/LogList/content', 'TabLog/LogList/content/LogRow', 606, 700, 3, 87],
+    ['TabAllServer/ServerList', 'TabAllServer/ServerList/content', 'TabAllServer/ServerList/content/ServerRow', 630, 574, 4, 118],
 ];
 
-test('D1 三张列表节点：尺寸对 FGUI、锚点 (0.5,1)、且挂上了 Mask', () => {
+test('D1 三张列表节点：尺寸 / 锚点 (0.5,1) / 挂 Mask（列表不出界）', () => {
     assert.ok(existsSync(HALL_PREFAB), 'prefab 必须存在');
     for (const [listKey, , , w, h] of LIST_SPECS) {
         const rect = hallRect(listKey);
         assert.equal(rect.w, w, `${listKey} 宽`);
         assert.equal(rect.h, h, `${listKey} 高`);
-        // 列表节点用 (0.5,1)：顶边定位（与 FriendApply 的 RowView 同口径）
         assert.equal(rect.ay, 1, `${listKey} 锚点 y 必须是 1（顶边定位）`);
         assert.equal(rect.ax, 0.5, `${listKey} 锚点 x`);
-        // Mask 让列表不出界（FGUI `overflow=scroll` 的等价物）
         assert.ok(hallComp(listKey, 'cc.Mask'), `${listKey} 缺 cc.Mask ⇒ 行会溢出到列表外`);
+        // 顶边 = 640 - lpos.y：详情 684 / 动态 396 / 排行 430
+        const wantTop = listKey === 'TabDetail/DetailList' ? 684 : listKey === 'TabLog/LogList' ? 396 : 430;
+        assert.ok(Math.abs(640 - rect.y - wantTop) <= 0.01, `${listKey} 顶边应在 ${wantTop}，实得 ${640 - rect.y}`);
     }
 });
 
-test('D2 content 是列表的第一个子节点、锚点 (0.5,1)、位置 (0,0)、尺寸与列表一致', () => {
+test('D2 content 是列表的唯一子节点、锚点 (0.5,1)、位置 (0,0)、尺寸与列表一致', () => {
     for (const [listKey, contentKey, , w, h] of LIST_SPECS) {
         assert.deepEqual(hallChildren(listKey), ['content'], `${listKey} 只应有 content 一个子节点`);
         const rect = hallRect(contentKey);
@@ -821,30 +888,27 @@ test('D2 content 是列表的第一个子节点、锚点 (0.5,1)、位置 (0,0)�
     }
 });
 
-test('D3 行模板：是 content 的**唯一**子节点（列表会拿它当模板 removeFromParent）、位置 -行高/2', () => {
+test('D3 行模板：是 content 的唯一子节点、位置 -行高/2', () => {
     for (const [, contentKey, rowKey, , , , rowH] of LIST_SPECS) {
         const leaf = String(rowKey.split('/').pop());
         assert.deepEqual(hallChildren(contentKey), [leaf],
             `${contentKey} 只能有一个子节点（模板）—— 多一个上屏后就会多出一段「假行」`);
         const rect = hallRect(rowKey);
         assert.equal(rect.h, rowH, `${rowKey} 行高`);
-        // 首行中心 = -行高/2（FGUI 列表第一行贴顶）
         assert.equal(rect.y, -rowH / 2, `${rowKey} 初始 y 必须是 -行高/2`);
     }
 });
 
-test('D4 三张列表的自定义脚本是同一个（VirtualScrollView）且 content/itemNode/spacing 接对', () => {
+test('D4 三张列表同一个 VirtualScrollView：content/itemNode/spacing 接对', () => {
     const cids = LIST_SPECS.map(([listKey]) => hallCidOf(listKey));
     assert.equal(new Set(cids).size, 1, `三张列表必须挂同一个列表脚本，实得：${cids.join(' / ')}`);
-
     for (const [listKey, contentKey, rowKey, , , lineGap] of LIST_SPECS) {
         const comp = hallScriptOf(listKey)!;
         const content = hallAt(comp.content);
         const itemNode = hallAt(comp.itemNode);
         assert.equal(hall.indexOf(content!), hall.indexOf(HALL_NODES.get(contentKey)!), `${listKey}.content 指错`);
         assert.equal(hall.indexOf(itemNode!), hall.indexOf(HALL_NODES.get(rowKey)!), `${listKey}.itemNode 指错`);
-        assert.equal(comp.spacing, lineGap, `${listKey}.spacing 必须等于 FGUI 的 lineGap`);
-        // 0 = NODE（默认是 1 = PREFAB；不改的话走不到 itemNode 那条路）
+        assert.equal(comp.spacing, lineGap, `${listKey}.spacing 必须等于设计间距`);
         assert.equal(comp.itemCreationMode, 0, `${listKey}.itemCreationMode 必须是 0（NODE）`);
         assert.equal(comp.useVirtualList, true, `${listKey}.useVirtualList 必须开`);
         assert.equal(comp.useDynamicSize, false, `${listKey} 走等大小模式`);
@@ -856,21 +920,17 @@ test('D4 三张列表的自定义脚本是同一个（VirtualScrollView）且 co
 test('D5 角色操作浮层：几何 / 子节点序 / 默认隐藏 / scale 0.8', () => {
     const rect = hallRect('TabDetail/OpsBar');
     assert.ok(rect.w === 720 && rect.h === 100, `OpsBar 720×100，实得 ${rect.w}×${rect.h}`);
-    // FGUI `comp_ctrl` xy=3,555 pivot 0.5,0.5 ⇒ 中心 (363,605) ⇒ cocos (3,35)
     assert.ok(rect.x === 3 && rect.y === 35, `OpsBar 中心应为 (3,35)，实得 (${rect.x},${rect.y})`);
-    assert.equal(HALL_NODES.get('TabDetail/OpsBar')!._active, false, '浮层默认必须隐藏（FGUI visible=false）');
+    assert.equal(HALL_NODES.get('TabDetail/OpsBar')!._active, false, '浮层默认必须隐藏');
     const scale = (HALL_NODES.get('TabDetail/OpsBar')!._lscale ?? {}) as { x?: number };
     assert.equal(Number(scale.x), 0.8, 'OpsBar scale 0.8');
-    // ⚠️ `Click`（全屏遮罩）必须在 `Bg` 之后、按钮组之前：按钮要压在遮罩上面才点得到
     assert.deepEqual(hallChildren('TabDetail/OpsBar'), ['Bg', 'Click', 'Group']);
 });
 
-test('D6 浮层 5 个按钮：尺寸 / 间距 10 的排布 / TY_btn07 且走九宫格', () => {
+test('D6 浮层 5 个按钮：尺寸 / 间距 10 的排布 / 复用公共蓝钮且走九宫格', () => {
     const group = 'TabDetail/OpsBar/Group';
     const rect = hallRect(group);
     assert.ok(rect.w === 804 && rect.h === 70, `Group 804×70，实得 ${rect.w}×${rect.h}`);
-
-    // FGUI hz layout colGap=10 解算后的最终 xy（组内中心 x：-42+70=28 … 622+70=692）
     const snap: readonly [string, number, number][] = [
         ['BtnShow', -332, 140],
         ['BtnToLeader', -182, 140],
@@ -887,65 +947,55 @@ test('D6 浮层 5 个按钮：尺寸 / 间距 10 的排布 / TY_btn07 且走九�
         assert.equal(r.x, cx, `${name} 中心 x`);
         const sprite = hallComp(key, 'cc.Sprite');
         assert.ok(sprite, `${name} 缺 cc.Sprite`);
-        const uuid = String((sprite!._spriteFrame as { __uuid__?: string } | undefined)?.__uuid__ ?? '');
-        assert.ok(uuid.endsWith('@f9941'), `${name} 的 spriteFrame 必须是 sprite-frame 子资源（防品红块）`);
-        assert.equal(sprite!._type, 1, `${name} 的 TY_btn07 带 scale9grid ⇒ 必须 SLICED`);
+        assert.equal((sprite!._spriteFrame as { __uuid__?: string })?.__uuid__, SLICED_TY_BTN07, `${name} 用图不对`);
+        assert.equal(sprite!._type, 1, `${name} 公共蓝钮必须 SLICED`);
     }
 });
 
 test('D7 查询框 = `cc.EditBox`，两个 Label 子节点各就各位（占位 / 正文）', () => {
     const input = 'TabAllServer/Search/Input';
-    // ⚠️ 只有这两个子节点：给节点**新加** `cc.EditBox` 时组件会顺手建 `PLACEHOLDER_LABEL`
-    //    （`_string="label"`、`_active=true` ⇒ 会在输入框里盖出一串脏字）与 `TEXT_LABEL`，
-    //    构建脚本必须把这两个默认节点删掉（口径同 `ui/Friend/Friend.prefab` 的 `SearchInput`）。
     assert.deepEqual(hallChildren(input), ['Placeholder', 'Text'],
         'Input 只能有 Placeholder / Text 两个子节点（EditBox 自带的 PLACEHOLDER_LABEL / TEXT_LABEL 必须已删除）');
     const box = hallComp(input, 'cc.EditBox');
     assert.ok(box, 'Input 必须挂 cc.EditBox');
-
-    // ⚠️ `textLabel` / `placeholderLabel` 是 **cc.Label 组件引用**（不是 Node），
-    //    序列化字段名带下划线：`_textLabel` / `_placeholderLabel`（同 `_inputMode` / `_maxLength`）。
     const text = hallAt(box!._textLabel);
     const placeholder = hallAt(box!._placeholderLabel);
     assert.ok(text && text.__type__ === 'cc.Label', 'textLabel 必须是 cc.Label');
     assert.ok(placeholder && placeholder.__type__ === 'cc.Label', 'placeholderLabel 必须是 cc.Label');
-    // 比的是**宿主节点**（`_textLabel` 本身是组件条目，不能直接和 Node 条目比下标）
     const hostIdx = (comp: Entry): number => (comp.node as { __id__: number }).__id__;
     assert.equal(hostIdx(text!), hall.indexOf(HALL_NODES.get(`${input}/Text`)!), '_textLabel 的宿主 = Input/Text');
     assert.equal(hostIdx(placeholder!), hall.indexOf(HALL_NODES.get(`${input}/Placeholder`)!), '_placeholderLabel 的宿主 = Input/Placeholder');
-    // FGUI `restrict="[0-9]" keyboardType="4"` ⇒ 数字输入
     assert.equal(box!._inputMode, 2, 'inputMode 必须是 NUMERIC(2)');
     assert.equal(box!._inputFlag, 5, 'inputFlag DEFAULT(5)');
     assert.equal(box!._maxLength, 19, '联盟 id 是 Long ⇒ 十进制最多 19 位');
     assert.equal(box!._returnType, 1, 'returnType 必须是 DONE(1)');
-    // 占位文案来自 FGUI 的 `prompt`
     assert.equal(placeholder!._string, '点击输入ID', '占位文案 = FGUI prompt');
     assert.equal(text!._string, '', '正文初始为空');
+    // EditBox 运行时会按左上角锚点摆放子 Label ⇒ Placeholder / Text 锚点必须 (0,1)
+    assert.equal(hallRect(`${input}/Placeholder`).ay, 1, 'Placeholder 锚点 y 必须为 1');
+    assert.equal(hallRect(`${input}/Text`).ay, 1, 'Text 锚点 y 必须为 1');
 });
 
-test('D8 主脚本 28 个 @property 全部绑到正确的宿主节点', () => {
+test('D8 主脚本 31 个 @property 全部绑到正确的宿主节点', () => {
     const cid = hallCidOf('LeagueHall');
     const comp = hall.find((e) => e?.__type__ === cid)!;
     const pathOfIdx = new Map<number, string>();
     for (const [p, v] of HALL_NODES) pathOfIdx.set(hall.indexOf(v), p);
-
-    // 路径口径与 `HALL_NODES` 一致：**相对根节点**
     const BIND: Record<string, string> = {
-        banner: 'Banner',
-        bannerColor: 'Banner/ColorIcon',
-        bannerFrame: 'Banner/Frame',
-        nameLabel: 'LabName',
-        levelLabel: 'LabLv',
-        noticeLabel: 'LabNotice',
-        idLabel: 'LabId',
-        wxLabel: 'LabWx',
-        progressFill: 'Progress/ProgressFill',
-        progressLabel: 'Progress/ProgressLabel',
+        banner: 'TabDetail/InfoCard/Banner',
+        bannerColor: 'TabDetail/InfoCard/Banner/ColorIcon',
+        nameLabel: 'TabDetail/InfoCard/LabName',
+        levelLabel: 'TabDetail/InfoCard/LabLvBg/LabLv',
+        noticeLabel: 'TabDetail/InfoCard/NoticeBg/LabNotice',
+        idLabel: 'TabDetail/InfoCard/LabId',
+        wxLabel: 'TabDetail/InfoCard/LabWx',
+        progressFill: 'TabDetail/InfoCard/Progress/ProgressFill',
+        progressLabel: 'TabDetail/InfoCard/Progress/ProgressLabel',
         backButton: 'BtnBack',
-        mgrButton: 'BtnMgr',
-        helpButton: 'BtnHelp',
-        copyIdButton: 'BtnCopyId',
-        copyWxButton: 'BtnCopyWx',
+        mgrButton: 'TabDetail/InfoCard/BtnMgr',
+        helpButton: 'TabDetail/InfoCard/BtnHelp',
+        copyIdButton: 'TabDetail/InfoCard/BtnCopyId',
+        setButton: 'TabDetail/InfoCard/BtnSet',
         searchButton: 'TabAllServer/Search/BtnSearch',
         tabDetailButton: 'BtnDetail',
         tabLogButton: 'BtnLog',
@@ -953,15 +1003,18 @@ test('D8 主脚本 28 个 @property 全部绑到正确的宿主节点', () => {
         tabDetailPage: 'TabDetail',
         tabLogPage: 'TabLog',
         tabAllServerPage: 'TabAllServer',
-        memberCountLabel: 'TabDetail/LabUserCount',
+        memberCountLabel: 'TabDetail/MemberHeader/LabUserCount',
         memberList: 'TabDetail/DetailList',
         logList: 'TabLog/LogList',
         serverList: 'TabAllServer/ServerList',
         searchInput: 'TabAllServer/Search/Input',
         opsBar: 'TabDetail/OpsBar',
+        myRankLabel: 'TabAllServer/MyBar/MyRank',
+        myNameLabel: 'TabAllServer/MyBar/MyName',
+        myPowerLabel: 'TabAllServer/MyBar/MyPower',
+        myMemberLabel: 'TabAllServer/MyBar/MyMember',
     };
-    const keys = Object.keys(BIND);
-    assert.equal(keys.length, 28, '本版 28 个 @property');
+    assert.equal(Object.keys(BIND).length, 31, '本版 31 个 @property');
     for (const [prop, wantPath] of Object.entries(BIND)) {
         const target = hallAt(comp[prop]);
         assert.ok(target, `@property ${prop} 没绑（漏绑不报错，只是运行时 null）`);
@@ -971,13 +1024,13 @@ test('D8 主脚本 28 个 @property 全部绑到正确的宿主节点', () => {
 });
 
 test('D9 三个行脚本 + 浮层脚本都挂在正确节点上（按序列化字段名反查）', () => {
-    // 行脚本的类名 == 文件名，所以「字段名集合」就是它的指纹
     const FINGERPRINT: readonly [string, readonly string[]][] = [
         ['TabDetail/DetailList/content/MemberRow',
-            ['nameLabel', 'levelLabel', 'powerLabel', 'timeLabel', 'contributeLabel', 'positionLabel', 'avatarSprite', 'positionTag']],
-        ['TabLog/LogList/content/LogRow', ['ctxLabel', 'timeLabel']],
+            ['nameLabel', 'levelLabel', 'powerLabel', 'timeLabel', 'contributeLabel', 'positionLabel', 'avatarSprite', 'positionTag', 'positionTagBg', 'tagLeaderFrame', 'tagViceFrame']],
+        ['TabLog/LogList/content/LogRow',
+            ['ctxLabel', 'timeLabel', 'card', 'tagSprite', 'tagJoinFrame', 'tagLeaveFrame', 'divider', 'dividerLabel']],
         ['TabAllServer/ServerList/content/ServerRow',
-            ['nameLabel', 'levelLabel', 'leaderLabel', 'memberLabel', 'bannerColor']],
+            ['nameLabel', 'levelLabel', 'leaderLabel', 'memberLabel', 'bannerColor', 'experienceLabel', 'cardBg', 'rankMedal', 'rankNumber', 'rankNumberLabel', 'cardFrames', 'medalFrames']],
         ['TabDetail/OpsBar',
             ['showButton', 'toLeaderButton', 'toAdminButton', 'unAdminButton', 'kickButton', 'clickMask']],
     ];
@@ -986,40 +1039,109 @@ test('D9 三个行脚本 + 浮层脚本都挂在正确节点上（按序列化�
         assert.ok(comp, `${path} 上没挂自定义脚本`);
         for (const field of fields) {
             assert.ok(field in comp!, `${path} 的脚本缺字段 ${field}（挂错脚本了？）`);
-            assert.ok(hallAt(comp![field]), `${path}.${field} 没绑`);
+            const value = comp![field];
+            if (Array.isArray(value)) {
+                assert.ok(value.length > 0, `${path}.${field} 数组不能为空`);
+                for (const item of value) assert.ok((item as { __uuid__?: string })?.__uuid__, `${path}.${field} 元素缺 __uuid__`);
+            } else if ((value as { __uuid__?: string })?.__uuid__) {
+                // 直接引用的 SpriteFrame（tagLeaderFrame / tagViceFrame 等）
+                assert.ok(String((value as { __uuid__: string }).__uuid__).endsWith('@f9941'), `${path}.${field} 不是 sprite-frame 子资源`);
+            } else {
+                assert.ok(hallAt(value), `${path}.${field} 没绑`);
+            }
         }
     }
-
-    // 四个脚本必须互不相同（别把三个行都挂成同一个）
     const cids = FINGERPRINT.map(([path]) => hallCidOf(path));
     assert.equal(new Set(cids).size, 4, `四个脚本必须是四个不同的 cid，实得：${cids.join(' / ')}`);
-    // 浮层脚本不能和主脚本是同一个
     assert.notEqual(hallCidOf('TabDetail/OpsBar'), hallCidOf('LeagueHall'));
 });
 
-test('D10 行模板的 Sprite 口径：底框走九宫格、运行时赋帧的头像必须是 CUSTOM(0)', () => {
+test('D10 行模板的 Sprite 口径：新切片 SIMPLE / 底图 CUSTOM(0) / 运行时头像 CUSTOM(0)', () => {
     const spriteOf = (path: string): Entry | null => hallComp(path, 'cc.Sprite');
-    // 行底框 = `frame_Zhikuang01`（九宫格）⇒ 横向拉宽不变形
+    const frameOf = (path: string): string => String((spriteOf(path)?._spriteFrame as { __uuid__?: string } | undefined)?.__uuid__ ?? '');
+
+    // 新切片：全部 SIMPLE + CUSTOM(0)，且用图正确
     for (const [path, art] of [
-        ['TabDetail/DetailList/content/MemberRow', 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941'],
-        ['TabAllServer/ServerList/content/ServerRow', 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941'],
-        ['TabDetail/OpsBar/Bg', 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941'],
-        ['TabLog/LogList/content/LogRow/RowBg', 'dac21f1f-62e9-4f7c-98c9-8125b51c0f49@f9941'],
-        ['TabDetail/OpsBar/Group/BtnShow', '0f92b28c-0dc5-49fe-b839-8fe1bdd20a37@f9941'],
+        ['TabDetail/InfoCard', 'alliance_hall_info_card_bg'],
+        ['TabDetail/InfoCard/LabLvBg', 'alliance_hall_info_lv_bg'],
+        ['TabDetail/InfoCard/BtnHelp', 'alliance_hall_btn_help'],
+        ['TabDetail/InfoCard/BtnCopyId', 'alliance_hall_btn_copy'],
+        ['TabDetail/InfoCard/BtnSet', 'alliance_hall_btn_set'],
+        ['TabDetail/InfoCard/BtnMgr', 'alliance_hall_btn_manage'],
+        ['TabDetail/InfoCard/NoticeBg', 'alliance_hall_notice_box'],
+        ['TabDetail/InfoCard/Progress/ProgressBg', 'alliance_hall_xp_bg'],
+        ['TabDetail/InfoCard/Progress/ProgressFill', 'alliance_hall_xp_fill'],
+        ['TabDetail/DetailList/content/MemberRow/Bg', 'alliance_hall_member_card_bg'],
+        ['TabDetail/DetailList/content/MemberRow/AvatarFrame', 'alliance_hall_avatar_frame'],
+        ['TabDetail/DetailList/content/MemberRow/LevelBadge', 'alliance_hall_badge_round'],
+        ['TabDetail/DetailList/content/MemberRow/PowerBar', 'alliance_hall_power_bar'],
+        ['TabDetail/DetailList/content/MemberRow/PositionTag/TagBg', 'alliance_hall_tag_leader'],
+        ['TabLog/FilterBar', 'alliance_hall_log_filter_bar'],
+        ['TabLog/LogList/content/LogRow/Card/CardBg', 'alliance_hall_log_card_bg'],
+        ['TabLog/LogList/content/LogRow/Card/Tag', 'alliance_hall_log_tag_join'],
+        ['TabLog/LogList/content/LogRow/Divider/DividerBg', 'alliance_hall_log_date_divider'],
+        ['TabAllServer/Search/InputBg', 'alliance_hall_search_input_bg'],
+        ['TabAllServer/Search/BtnSearch', 'alliance_hall_rank_btn_search'],
+        ['TabAllServer/ServerList/content/ServerRow/CardBg', 'alliance_hall_rank_card_n'],
+        ['TabAllServer/ServerList/content/ServerRow/RankMedal', 'alliance_hall_rank_medal_1'],
+        ['TabAllServer/ServerList/content/ServerRow/RankNumber/Badge', 'alliance_hall_badge_round'],
+        ['TabAllServer/ServerList/content/ServerRow/LevelPill', 'alliance_hall_level_pill'],
+        ['TabAllServer/ServerList/content/ServerRow/PowerRibbon', 'alliance_hall_power_ribbon'],
+        ['TabAllServer/ServerList/content/ServerRow/MemberIcon', 'alliance_hall_icon_member_dark'],
+        ['TabAllServer/ServerList/content/ServerRow/BtnView', 'alliance_hall_rank_btn_view'],
+        ['TabAllServer/MyBar', 'alliance_hall_my_bar_bg'],
+        ['TabAllServer/MyBar/MyMemberIcon', 'alliance_hall_icon_member_light'],
     ] as const) {
         const sp = spriteOf(path);
         assert.ok(sp, `${path} 缺 cc.Sprite`);
-        assert.equal((sp!._spriteFrame as { __uuid__?: string })?.__uuid__, art, `${path} 用图不对`);
+        assert.equal(frameOf(path), sliceFrame(art), `${path} 用图不对`);
+        assert.equal(sp!._type, 0, `${path} 必须 SIMPLE(0)`);
+        assert.equal(sp!._sizeMode, 0, `${path} 必须 CUSTOM(0)`);
+    }
+
+    // 页签底图：BgUp / BgDown 各自用图正确
+    for (const [path, art] of [
+        ['BtnDetail/BgUp', 'alliance_hall_tab_detail_normal'], ['BtnDetail/BgDown', 'alliance_hall_tab_detail_active'],
+        ['BtnLog/BgUp', 'alliance_hall_tab_log_normal'], ['BtnLog/BgDown', 'alliance_hall_tab_log_active'],
+        ['BtnAllServer/BgUp', 'alliance_hall_tab_rank_normal'], ['BtnAllServer/BgDown', 'alliance_hall_tab_rank_active'],
+    ] as const) {
+        assert.equal(frameOf(path), sliceFrame(art), `${path} 用图不对`);
+        assert.equal(spriteOf(path)!._type, 0, `${path} 必须 SIMPLE(0)`);
+    }
+
+    // 操作浮层仍是九宫格（沿用旧树）
+    for (const [path, art] of [
+        ['TabDetail/OpsBar/Bg', SLICED_FRAME_ZHKUANG01],
+        ['TabDetail/OpsBar/Group/BtnShow', SLICED_TY_BTN07],
+    ] as const) {
+        const sp = spriteOf(path);
+        assert.ok(sp, `${path} 缺 cc.Sprite`);
+        assert.equal(frameOf(path), art, `${path} 用图不对`);
         assert.equal(sp!._type, 1, `${path} 必须 SLICED（九宫格）`);
         assert.equal(sp!._sizeMode, 0, `${path} 必须 CUSTOM(0)`);
     }
-    // ⚠️ 头像 `Avatar` 是**运行时赋帧**的（`LeagueMemberRow.applyAvatar`）：
-    //    默认 `TRIMMED(1)` 会在赋帧时把 contentSize 回写成图片的裁剪尺寸 ⇒ 80×80 的框忽大忽小。
-    //    口径同 `ui/Friend/Friend.prefab` / `ui/Friend/FriendApply.prefab` 的 `Icon`。
+
+    // 运行时赋帧：Avatar（72×72）与两处 ColorIcon 必须 CUSTOM(0)，且初始无帧
     const avatar = spriteOf('TabDetail/DetailList/content/MemberRow/Avatar');
     assert.ok(avatar, 'Avatar 缺 cc.Sprite（运行时头像无处可贴）');
     assert.equal(avatar!._sizeMode, 0, 'Avatar 的 sizeMode 必须是 CUSTOM(0)');
-    assert.equal(hallRect('TabDetail/DetailList/content/MemberRow/Avatar').w, 80, '头像框 80×80');
+    assert.equal(hallRect('TabDetail/DetailList/content/MemberRow/Avatar').w, 72, '头像 72×72');
+    assert.equal(frameOf('TabDetail/DetailList/content/MemberRow/Avatar'), '');
+    assert.equal(frameOf('TabDetail/InfoCard/Banner/ColorIcon'), '');
+    assert.equal(frameOf('TabAllServer/ServerList/content/ServerRow/Banner/ColorIcon'), '');
+
+    // 行脚本上绑定的换图帧（领/副盟主飘带、加入/离开标签、4 档排行卡底、3 枚勋章）
+    const member = hallScriptOf('TabDetail/DetailList/content/MemberRow')!;
+    assert.equal((member.tagLeaderFrame as { __uuid__?: string })?.__uuid__, sliceFrame('alliance_hall_tag_leader'));
+    assert.equal((member.tagViceFrame as { __uuid__?: string })?.__uuid__, sliceFrame('alliance_hall_tag_vice'));
+    const logRow = hallScriptOf('TabLog/LogList/content/LogRow')!;
+    assert.equal((logRow.tagJoinFrame as { __uuid__?: string })?.__uuid__, sliceFrame('alliance_hall_log_tag_join'));
+    assert.equal((logRow.tagLeaveFrame as { __uuid__?: string })?.__uuid__, sliceFrame('alliance_hall_log_tag_leave'));
+    const union = hallScriptOf('TabAllServer/ServerList/content/ServerRow')!;
+    const cardFrames = (union.cardFrames as { __uuid__?: string }[]).map((f) => f.__uuid__);
+    assert.deepEqual(cardFrames, ['1', '2', '3', 'n'].map((t) => sliceFrame(`alliance_hall_rank_card_${t}`)));
+    const medalFrames = (union.medalFrames as { __uuid__?: string }[]).map((f) => f.__uuid__);
+    assert.deepEqual(medalFrames, ['1', '2', '3'].map((t) => sliceFrame(`alliance_hall_rank_medal_${t}`)));
 });
 
 // ============================================================

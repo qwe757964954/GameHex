@@ -188,17 +188,19 @@ const PAGE_PREFAB = JSON.parse(readFileSync('assets/bundles/bigmap/ui/BigMapPage
 const prefabNode = (name: string) => PAGE_PREFAB.find((item: Record<string, unknown>) => item.__type__ === 'cc.Node' && item._name === name);
 const prefabComponent = (node: Record<string, any>, type: string) => node._components.map((ref: { __id__: number }) => PAGE_PREFAB[ref.__id__]).find((item: Record<string, unknown>) => item.__type__ === type);
 
-test('顶栏合并为一套 TopHud：透明底、5 格资源与收取按钮都在 prefab 里', () => {
+test('顶栏合并为一套 TopHud：玩家卡 + 资源栏走 HudTopBar 公共件，收取按钮都在 prefab 里', () => {
     const topHud = prefabNode('TopHud');
     assert.ok(topHud, '唯一顶栏 TopHud 必须存在');
     assert.equal(prefabNode('Header'), undefined, '旧世界 Header 已删除');
     assert.equal(prefabNode('ResourceCard'), undefined, '旧资源条已删除');
-    const topHudComponent = PAGE_PREFAB.find((item: Record<string, unknown>) => 'resourceValues' in item && 'playerCard' in item) as
-        { resourceValues: unknown[]; resourceIcons: unknown[] } | undefined;
+    const topHudComponent = PAGE_PREFAB.find((item: Record<string, unknown>) => 'hudTopBar' in item && 'queueCard' in item) as
+        Record<string, unknown> | undefined;
     assert.ok(topHudComponent, 'TopHud 必须挂 BigMapTopHud');
-    assert.equal(topHudComponent.resourceValues.length, 5, '5 格资源统一为一套');
-    assert.equal(topHudComponent.resourceIcons.length, 5);
-    assert.ok(prefabNode('HarvestAll'), '一键收获仍由页面持有，仅世界模式显示');
+    assert.equal('resourceValues' in topHudComponent!, false, 'BigMapTopHud 不再直接持有 5 格资源控件（已收归 HudTopBar 公共件）');
+    const hudUuid = JSON.parse(readFileSync('assets/resources/ui/common/HudTopBar.prefab.meta', 'utf8')).uuid;
+    assert.ok(PAGE_PREFAB.some((item: Record<string, any>) => item.__type__ === 'cc.PrefabInfo' && item.asset?.__uuid__ === hudUuid),
+        'TopHud 必须嵌套 HudTopBar 公共件');
+    assert.ok(prefabNode('HarvestAll'), '一键收获节点保留但已不在大地图显示');
     assert.equal(prefabComponent(prefabNode('HarvestAll'), 'cc.Button') !== undefined, true);
 });
 
@@ -212,7 +214,7 @@ test('详情模态交给独立PopupBase，页面不再挂InfoDim和InfoPanel', (
 test('主按钮按设计稿换皮，模式按钮的三层结构在 Prefab 中维护', () => {
     const buttonFrames: Record<string, string> = {
         HarvestAll: '016f4b94-22b3-4aeb-9d87-e3b5d2b9fd88@f9941',
-        BuildTab: '6147996f-4583-4596-874b-a760b9f8484f@f9941',
+        BuildTab: '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941',
     };
     const harvest = prefabNode('HarvestAll');
     assert.ok(prefabComponent(harvest, 'cc.Button'));
@@ -223,7 +225,11 @@ test('主按钮按设计稿换皮，模式按钮的三层结构在 Prefab 中维
     const buildTab = prefabNode('BuildTab');
     assert.ok(buildTab, '设计稿顶行建造按钮必须存在');
     assert.ok(prefabComponent(buildTab, 'cc.Button'), 'BuildTab 必须自带点击组件');
-    assert.equal(prefabComponent(buildTab, 'cc.Sprite')._spriteFrame.__uuid__, buttonFrames.BuildTab);
+    const buildTabSprite = prefabComponent(buildTab, 'cc.Sprite');
+    assert.equal(buildTabSprite._spriteFrame.__uuid__, buttonFrames.BuildTab, 'BuildTab 复用公共九宫黄钮 btn_primary_yellow');
+    assert.equal(buildTabSprite._type, 1, '公共九宫按钮必须 SLICED');
+    assert.equal(buildTabSprite._sizeMode, 0, '公共九宫按钮必须 CUSTOM');
+    assert.equal(buildTabSprite._isTrimmedMode, false, '公共九宫按钮必须关 trim');
     const toggle = prefabNode('BaseWorldToggle');
     const names = toggle._children.map((ref: { __id__: number }) => PAGE_PREFAB[ref.__id__]._name);
     assert.deepEqual(names, ['ModeFrameFallback', 'ModeFrame', 'ModeIcon', 'ModeLabel']);

@@ -5,7 +5,7 @@ import { ZCGameHudPlayerRow } from './ZCGameHudPlayerRow';
 import { VirtualScrollView } from '../../../vscrollview/VScrollView';
 import { HeadArt } from '../../HeadArt';
 import type { IRankSeatProfile } from '../model/ZCRankBoard';
-import { type ZCOwner, ZC_MAP_ZOOM_MAX_DEFAULT, ZC_MAP_ZOOM_MIN_DEFAULT, type ZCHexConfig } from '../model/ZCMapConfig';
+import { ZCOwner, ZC_MAP_ZOOM_MAX_DEFAULT, ZC_MAP_ZOOM_MIN_DEFAULT, type ZCHexConfig } from '../model/ZCMapConfig';
 
 import { mapToViewX, mapToViewY, ZC_HEX_VIEW_WIDTH, ZC_HEX_VIEW_HEIGHT, ZC_MAP_PRESENTATION_SCALE, zcMapSettleScaleOf } from './ZCGameViewUtil';
 import { ZCGameUiEvent } from '../application/ZCGameHudEvents';
@@ -245,7 +245,7 @@ export class ZCGameHUDView extends Component {
 
     private rowDeadOf: ((owner: ZCOwner, index: number) => boolean) | null = null;
 
-    private hidePlayerBasicInfo = false;
+    private defenceMode = false;
 
     private spawnSelectionMode = false;
     private mapOffsetX = 0;
@@ -405,6 +405,10 @@ export class ZCGameHUDView extends Component {
         this.startCameraAnimation('settlement', scale, center.x, center.y, 0, ZCGameHUDView.MAP_SETTLEMENT_ZOOM_SECONDS);
     }
 
+    setDefenceMode(active: boolean): void {
+        this.defenceMode = active;
+    }
+
     setSeatProfiles(
         profiles: Map<ZCOwner, IRankSeatProfile>,
         loadHeadFrame: (avatarId: string) => Promise<SpriteFrame | null> = (avatarId) => HeadArt.loadHeadFrame(avatarId),
@@ -413,6 +417,7 @@ export class ZCGameHUDView extends Component {
         const owners = Array.from(profiles.keys());
         this.paintPlayerRows(owners);
         for (const [owner, profile] of profiles) {
+            if (!this.rowOwnerVisible(owner)) continue;
             if (!profile.headKey || this.headFrames.has(owner)) continue;
             void loadHeadFrame(profile.headKey).then((frame) => {
                 if (!this.isValid) return;
@@ -423,13 +428,21 @@ export class ZCGameHUDView extends Component {
         }
     }
 
+    private rowOwnerVisible(owner: ZCOwner): boolean {
+        return !this.defenceMode || owner === ZCOwner.Player;
+    }
+
+    private visiblePlayerRowOwners(owners: readonly ZCOwner[]): readonly ZCOwner[] {
+        return this.defenceMode ? owners.filter((owner) => this.rowOwnerVisible(owner)) : owners;
+    }
+
     private paintPlayerRows(
         owners: readonly ZCOwner[],
         unitTextOf?: (owner: ZCOwner, index: number) => string | null,
         deadOf?: (owner: ZCOwner, index: number) => boolean,
         deferRepaint = true,
     ): void {
-        this.rowOwners = owners;
+        this.rowOwners = this.visiblePlayerRowOwners(owners);
         this.rowUnitTextOf = unitTextOf ?? null;
         this.rowDeadOf = deadOf ?? null;
         this.repaintPlayerRows();
@@ -479,7 +492,6 @@ private fillPlayerRow(node: Node, index: number): void {
             name: profile ? profile.name : '',
             head: this.headFrames.get(owner) ?? null,
             unitText,
-            basicInfoVisible: !this.hidePlayerBasicInfo,
             buffA: null,
             buffB: null,
             dead: this.rowDeadOf?.(owner, index) ?? false,
@@ -488,7 +500,7 @@ private fillPlayerRow(node: Node, index: number): void {
 
     render(model: IZCBattleRenderModel): void {
         const state = model.snapshot;
-        const defence = model.defenceWaveProgress;
+        const defence = model.defenceWaveProgress ?? null;
 
         this.bossWarningProgress = defence;
         this.playBossWarningEffect();
@@ -548,7 +560,7 @@ private fillPlayerRow(node: Node, index: number): void {
         }
         if (layoutDirty) this.scoreLayout.updateLayout();
 
-        this.hidePlayerBasicInfo = defence !== null;
+        if (defence !== null) this.defenceMode = true;
 
         const units = state.units;
         for (let unitIndex = 0; unitIndex < units.length; unitIndex += 1) {

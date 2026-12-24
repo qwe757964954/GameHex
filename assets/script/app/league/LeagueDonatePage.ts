@@ -1,14 +1,13 @@
 import { _decorator, Button, Label, Node } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
+import { RewardItemView } from '../common/RewardItemView';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { PopupBase } from '../../framework/ui/PopupBase';
-import { LeagueAdButton, LeagueAdButtonPage } from './LeagueAdButton';
+import { LeagueAdButton } from './LeagueAdButton';
 import { LeagueDonateEvent, type ILeagueDonateViewState, LeagueDonateIntent } from './LeagueDonateEvents';
 import type { ILeagueDonateSnapshot } from './LeagueRepository';
-import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
-import { LeagueRewardSlot } from './LeagueRewardSlot';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
-import { LEAGUE_COIN_RES_ID } from './LeagueTable';
+import { hasLeagueDonateRedDot } from './LeagueTable';
 
 const { ccclass, property } = _decorator;
 
@@ -19,50 +18,42 @@ export class LeagueDonatePage extends PopupBase {
     @property({ type: PanelHeader, tooltip: 'TitleBg：标题栏（木牌 + 标题 + 关闭钮）' })
     header: PanelHeader = null!;
 
-    @property({ type: LeagueRewardSlot, tooltip: 'ItemCoin/Reward：铜币奖励格' })
-    coinSlot: LeagueRewardSlot = null!;
+    @property({ type: Node, tooltip: 'RewardContainer/CardAllianceCoin/SlotFrame：公共物品格 RewardItem 实例' })
+    coinSlot: Node = null!;
 
-    @property({ type: Label, tooltip: 'ItemCoin/Name：labName「联盟金币*300」' })
+    @property({ type: Label, tooltip: 'RewardContainer/CardAllianceCoin/LblName：labName「联盟金币*300」' })
     coinName: Label = null!;
 
-    @property({ type: LeagueRewardSlot, tooltip: 'ItemExp/Reward：贡献奖励格' })
-    expSlot: LeagueRewardSlot = null!;
+    @property({ type: Node, tooltip: 'RewardContainer/CardAllianceContrib/SlotFrame：公共物品格 RewardItem 实例' })
+    expSlot: Node = null!;
 
-    @property({ type: Label, tooltip: 'ItemExp/Name：labName「联盟贡献*10」' })
+    @property({ type: Label, tooltip: 'RewardContainer/CardAllianceContrib/LblName：labName「联盟贡献*10」' })
     expName: Label = null!;
 
-    @property({ type: Label, tooltip: 'LabCount：剩余捐献次数' })
+    @property({ type: Label, tooltip: 'RemainInfoBar/LblRemain：剩余捐献次数' })
     countLabel: Label = null!;
 
-    @property({ type: LeagueAdButton, tooltip: 'BtnFree：免费捐献（广告未接入 ⇒ 只提示）' })
+    @property({ type: LeagueAdButton, tooltip: 'BtnFreeAd：免费广告捐献' })
     freeButton: LeagueAdButton = null!;
 
-    @property({ type: LeagueAdButton, tooltip: 'BtnBuy：金币捐献' })
+    @property({ type: LeagueAdButton, tooltip: 'BtnDiamondDonate：钻石捐献' })
     buyButton: LeagueAdButton = null!;
-
-    private art: ILeagueRewardArt | null = null;
-    private artSnapshot: ILeagueDonateSnapshot | null = null;
-    private artRequestSnapshot: ILeagueDonateSnapshot | null = null;
 
     private busy = false;
 
     protected onInit(): void {
-        this.header.bindClose(() => this.onCloseClick());
+        this.header.bindClose(this.onCloseClick);
 
-        this.bindClick(this.freeButton, () => this.emitFree());
-        this.bindClick(this.buyButton, () => this.emitCoin());
+        this.bindClick(this.freeButton, this.emitFree);
+        this.bindClick(this.buyButton, this.emitCoin);
     }
 
     protected async onOpen(): Promise<void> {
-        this.art = null;
-        this.artSnapshot = null;
-        this.artRequestSnapshot = null;
         this.busy = false;
     }
 
     protected onClose(): void {
         this.busy = false;
-        this.artRequestSnapshot = null;
     }
 
     onDestroy(): void {
@@ -88,51 +79,29 @@ export class LeagueDonatePage extends PopupBase {
         const snapshot = state.snapshot;
         if (!snapshot) return;
         this.present(snapshot);
-        void this.applyArt(snapshot);
     }
 
     private present(snapshot: ILeagueDonateSnapshot): void {
+        const coinView = this.coinSlot.getComponent(RewardItemView);
+        if (coinView) coinView.render({ resId: snapshot.coinResId, amount: snapshot.config.donateGainCoin });
+        const expView = this.expSlot.getComponent(RewardItemView);
+        if (expView) expView.render({ resId: snapshot.expResId, amount: snapshot.config.donateGainExp });
+
         this.coinName.string = snapshot.coinNameText;
         this.expName.string = snapshot.expNameText;
 
         this.countLabel.string = snapshot.remainText;
 
-        this.freeButton.setPage(LeagueAdButtonPage.Free);
-        const advRest = Math.max(0, snapshot.config.donateAdvCount - snapshot.todayDonateAdvTimes);
-        this.freeButton.setFreeLabel(
-            fillLeagueText(LEAGUE_TEXTS.donate.freeCountTemplate, advRest, snapshot.config.donateAdvCount),
+        const advLimit = snapshot.adLimit ?? snapshot.config.donateAdvCount;
+        const advRest = Math.max(0, advLimit - snapshot.todayDonateAdvTimes);
+        this.freeButton.setLabel(
+            fillLeagueText(LEAGUE_TEXTS.donate.freeCountTemplate, advRest, advLimit),
         );
-        this.freeButton.setRedDot(false);
+        // 老端 hasDonateRD：广告捐献剩余次数 > 0 时按钮亮红点。
+        this.freeButton.setRedDot(hasLeagueDonateRedDot(snapshot.todayDonateAdvTimes, advLimit));
 
-        this.buyButton.setPage(LeagueAdButtonPage.Coin);
         this.buyButton.setCost(snapshot.config.donateCost);
         this.buyButton.setRedDot(false);
-    }
-
-    private async applyArt(snapshot: ILeagueDonateSnapshot): Promise<void> {
-        if (this.artSnapshot === snapshot && this.art) {
-            this.paintArt(snapshot, this.art);
-            return;
-        }
-        if (this.artRequestSnapshot === snapshot) return;
-        this.artRequestSnapshot = snapshot;
-        const art = await loadLeagueRewardArt(
-            [snapshot.coinResId, snapshot.expResId, LEAGUE_COIN_RES_ID],
-            snapshot.items,
-            snapshot.resources,
-        );
-        if (!this.alive || this.artRequestSnapshot !== snapshot) return;
-        this.art = art;
-        this.artSnapshot = snapshot;
-        this.paintArt(snapshot, art);
-    }
-
-    private paintArt(snapshot: ILeagueDonateSnapshot, art: ILeagueRewardArt): void {
-        const coinFrames = art.framesOf(snapshot.coinResId);
-        this.coinSlot.render(coinFrames.frame, coinFrames.icon, snapshot.config.donateGainCoin, true);
-        const expFrames = art.framesOf(snapshot.expResId);
-        this.expSlot.render(expFrames.frame, expFrames.icon, snapshot.config.donateGainExp, true);
-        this.buyButton.setCostIcon(art.iconFrameOf(LEAGUE_COIN_RES_ID));
     }
 
     private bindClick(button: LeagueAdButton | null, handler: () => void): void {
@@ -149,9 +118,9 @@ export class LeagueDonatePage extends PopupBase {
         comp.node.on(Button.EventType.CLICK, handler, this);
     }
 
-    private onCloseClick(): void {
+    private readonly onCloseClick = (): void => {
         this.closeByButton();
-    }
+    };
 
     private get alive(): boolean {
         return this.isPopupOpen && (!this.node || this.node.isValid);

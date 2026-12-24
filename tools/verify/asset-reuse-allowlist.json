@@ -1,6 +1,6 @@
 {
  "version": 1,
- "reviewedAt": "2026-12-22",
+ "reviewedAt": "2026-12-24",
  "ignoredExtensions": [
   ".pac"
  ],
@@ -1678,14 +1678,6 @@
    "reason": "P1 白名单：同目录序列帧重复受目录帧数/帧序/动画与测试契约约束，不合并（留 P2/P3 加载器改造后评估）"
   },
   {
-   "hash": "fe3b51bf476d79ae8735c0d64d974974",
-   "paths": [
-    "bundles/bigmap/image/concept/popup/btn_fight.png",
-    "bundles/main-pages/image/carddetail/skill/btn_01.png"
-   ],
-   "reason": "P1 白名单：跨分包两侧均有消费（数据表/场景/测试钉住），暂无唯一 resources canonical；留 P2 统一迁移"
-  },
-  {
    "hash": "9dc4ef04985764b8b5ce1499b6edc88e",
    "paths": [
     "bundles/bigmap/image/concept/popup/cost_bg.png",
@@ -1722,9 +1714,7 @@
    "paths": [
     "bundles/main-pages/image/activity/act_bar_bg.png",
     "bundles/main-pages/image/battletoken/bt_bar_bg.png",
-    "bundles/main-pages/image/chat/ct_input_bg.png",
-    "resources/image/art/公用_九宫_进度条01底.png",
-    "resources/image/common/cu_9g_bar_01_bg.png"
+    "resources/image/art/公用_九宫_进度条01底.png"
    ],
    "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
@@ -1733,8 +1723,7 @@
    "paths": [
     "bundles/main-pages/image/activity/act_bar_fill.png",
     "bundles/main-pages/image/battletoken/bt_bar_fill.png",
-    "resources/image/art/公用_九宫_进度条02.png",
-    "resources/image/common/cu_9g_bar_02.png"
+    "resources/image/art/公用_九宫_进度条02.png"
    ],
    "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
@@ -1742,42 +1731,9 @@
    "hash": "0931f9593d1dba8f2ef1dd7a528b1e73",
    "paths": [
     "bundles/main-pages/image/activity/act_box_check.png",
-    "bundles/main-pages/image/league/tag_gou.png",
-    "resources/image/common/cu_tag_gou.png"
+    "bundles/main-pages/image/league/tag_gou.png"
    ],
    "reason": "P1 白名单：LeagueArt 与联盟测试钉住 image/league 资源名/uuid/九宫；留 P2 公共件统一迁移"
-  },
-  {
-   "hash": "86d954e8d33f59cc146cf65be296999d",
-   "paths": [
-    "bundles/main-pages/image/activity/act_btn_blue.png",
-    "resources/image/common/ui/button/cu_zb_btn02.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "a11ad47c49fd06d479291c8e47e18388",
-   "paths": [
-    "bundles/main-pages/image/activity/act_btn_gray.png",
-    "resources/image/common/cu_ty_btn29.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "c235b4e3f458bfa44bb13dad2677328a",
-   "paths": [
-    "bundles/main-pages/image/activity/act_btn_green.png",
-    "resources/image/common/cu_ty_btn28.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "2552f4d544145b4fe48d32ff118dbdef",
-   "paths": [
-    "bundles/main-pages/image/activity/act_btn_red.png",
-    "resources/image/common/ui/button/cu_ty_btn27.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
   {
    "hash": "e9f255283165fd83a01310ba5fccbfc0",
@@ -1786,24 +1742,6 @@
     "bundles/main-pages/image/sevenDay/sd_medal.png"
    ],
    "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
-  },
-  {
-   "hash": "89678de49311c8e2c923e564d6cd9b34",
-   "paths": [
-    "bundles/main-pages/image/activity/act_panel_bg.png",
-    "bundles/main-pages/image/league/panel_window_02_9gong.png",
-    "bundles/main-pages/image/sevenDay/sd_panel.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "7e1484a5da2e084ca5bdc63aea223bb6",
-   "paths": [
-    "bundles/main-pages/image/activity/act_row_bg.png",
-    "bundles/main-pages/image/league/frame_Zhikuang01.png",
-    "resources/image/common/ui/panel/cu_frame_zhikuang01.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
   {
    "hash": "cd11ce49f5ed5bb10942861a8e2e65f6",
@@ -1820,14 +1758,6 @@
     "bundles/main-pages/image/celebration/os_kfqd06.png"
    ],
    "reason": "P1 白名单：同图但 SpriteFrame meta 不同（trimType / 九宫 border 差异），不合并"
-  },
-  {
-   "hash": "1a1a33dea196145f778fd4d5a5fd19cf",
-   "paths": [
-    "bundles/main-pages/image/battletoken/bt_lock.png",
-    "resources/image/common/cu_icon_lock_01.png"
-   ],
-   "reason": "P1 白名单：BattleTokenArt.BT_ART_NAMES 与 battletoken 测试钉住 15 张自有图及 bt_lock 名称；留 P2 公共件处理"
   },
   {
    "hash": "ab0e5b962a870eb5cb08ffc437836d25",
@@ -1862,30 +1792,6 @@
    "reason": "P1 白名单：同图但 SpriteFrame meta 不同（trimType / 九宫 border 差异），不合并"
   },
   {
-   "hash": "0bf7275439f699d288f80f1adc6f30fa",
-   "paths": [
-    "bundles/main-pages/image/card_board/btn_01.png",
-    "bundles/main-pages/image/guide/guide_tab.png"
-   ],
-   "reason": "P1 白名单：同图但 SpriteFrame meta 不同（trimType / 九宫 border 差异），不合并"
-  },
-  {
-   "hash": "aed11395c02b3aa996e3d62c35983823",
-   "paths": [
-    "bundles/main-pages/image/card_lineup/btn_04.png",
-    "bundles/main-pages/image/role/btn_04.png"
-   ],
-   "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
-  },
-  {
-   "hash": "2f41eb8c9e1c01f8c5b547e1bfa5d404",
-   "paths": [
-    "bundles/main-pages/image/carddetail/upgrade/btn_s_02.png",
-    "bundles/main-pages/image/tabbar/tab_bg_on.png"
-   ],
-   "reason": "P1 白名单：同图但 SpriteFrame meta 不同（trimType / 九宫 border 差异），不合并"
-  },
-  {
    "hash": "65f4944f85df4fb9b71e581e1e67cad4",
    "paths": [
     "bundles/main-pages/image/carddetail/upgrade/shuxing_bg.png",
@@ -1898,8 +1804,7 @@
    "paths": [
     "bundles/main-pages/image/celebration/os_img_touxiang01.png",
     "bundles/main-pages/image/friend/fd_head_frame.png",
-    "bundles/main-pages/image/league/img_Touxiang_01.png",
-    "bundles/main-pages/image/playerinfo/pi_head_frame.png"
+    "bundles/main-pages/image/league/img_Touxiang_01.png"
    ],
    "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
   },
@@ -1907,37 +1812,9 @@
    "hash": "a6d96b1d959d36c0cf71a6e94219bc93",
    "paths": [
     "bundles/main-pages/image/celebration/os_kfqd01.png",
-    "bundles/main-pages/image/gift/gf_discount.png",
-    "bundles/main-pages/image/store/kfqd01.png"
+    "bundles/main-pages/image/gift/gf_discount.png"
    ],
    "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
-  },
-  {
-   "hash": "46897a3761faf39ef27c2ec90bf1c589",
-   "paths": [
-    "bundles/main-pages/image/celebration/os_zx_btn01.png",
-    "bundles/main-pages/image/league/zx_btn01.png",
-    "bundles/main-pages/image/store/zx_btn01.png"
-   ],
-   "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
-  },
-  {
-   "hash": "cd3abeaa7451df97da532984fe55c280",
-   "paths": [
-    "bundles/main-pages/image/chat/ct_bubble_bg.png",
-    "bundles/main-pages/image/league/frame_01_9gong.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "b081015be00d774cb0324d7be4e31bb4",
-   "paths": [
-    "bundles/main-pages/image/friend/fd_btn_dark.png",
-    "bundles/main-pages/image/league/TY_btn07.png",
-    "resources/image/common/cu_bb_pic20.png",
-    "resources/image/common/cu_ty_btn07.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
   {
    "hash": "c3c62ba1ac92fcd291164bf9045a165e",
@@ -1960,8 +1837,7 @@
    "hash": "8c04f0a558221750e58ce8f1f016f6da",
    "paths": [
     "bundles/main-pages/image/gift/gf_btn_jingshi.png",
-    "bundles/main-pages/image/league/TY_btn21.png",
-    "resources/image/common/ui/button/cu_ty_btn21.png"
+    "bundles/main-pages/image/league/TY_btn21.png"
    ],
    "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
@@ -1974,108 +1850,10 @@
    "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
   },
   {
-   "hash": "3610c133450290bbf99cfd4a92429046",
-   "paths": [
-    "bundles/main-pages/image/hang/hj_ad.png",
-    "bundles/main-pages/image/league/img_video.png",
-    "bundles/main-pages/image/store/img_video.png"
-   ],
-   "reason": "P1 白名单：多页面共用图被 ArtPaths/测试契约分别钉住，暂不合并，待 P2 统一引用"
-  },
-  {
    "hash": "b276a26036f5eb071466b9ceb16b75ab",
    "paths": [
     "bundles/main-pages/image/hang/hj_ui_chip.png",
     "resources/image/common/ui/panel/chip_cream.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "875e11e52ccff11f94eeb3aa4fe6686c",
-   "paths": [
-    "bundles/main-pages/image/itemdetail/id_row_bg.png",
-    "resources/image/common/cu_tycb_pt.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "1aacf1cc4d89fba88461018550e6dfd2",
-   "paths": [
-    "bundles/main-pages/image/league/BB_img03.png",
-    "resources/image/common/cu_bb_img03.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "d4dc8aba11a6aa79cbfea776eb5842f5",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn06.png",
-    "resources/image/common/ui/button/cu_ty_btn06.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "6ad137cf2d3d2bee5239be79821a8e6d",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn09.png",
-    "resources/image/common/cu_ty_btn09.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "87367ea90f0417796b1504d7b0319a76",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn10.png",
-    "bundles/main-pages/image/store/TY_btn10.png",
-    "resources/image/common/cu_ty_btn10.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "9f75ee0af81eb326eed939b7c0c3cc79",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn13.png",
-    "resources/image/common/cu_ty_btn13.png"
-   ],
-   "reason": "P1 白名单：LeagueArt 与联盟测试钉住 image/league 资源名/uuid/九宫；留 P2 公共件统一迁移"
-  },
-  {
-   "hash": "7f7317fed5e6405c8d1b411dd5242165",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn14.png",
-    "resources/image/common/cu_ty_btn14.png"
-   ],
-   "reason": "P1 白名单：LeagueArt 与联盟测试钉住 image/league 资源名/uuid/九宫；留 P2 公共件统一迁移"
-  },
-  {
-   "hash": "c95c0cc436ee47e5c0b8bceaff38011b",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn23.png",
-    "resources/image/common/ui/button/cu_ty_btn23.png"
-   ],
-   "reason": "P1 白名单：LeagueArt 与联盟测试钉住 image/league 资源名/uuid/九宫；留 P2 公共件统一迁移"
-  },
-  {
-   "hash": "28a8952f087acb76c8af7cb202bd9205",
-   "paths": [
-    "bundles/main-pages/image/league/TY_btn24.png",
-    "resources/image/common/cu_ty_btn24.png"
-   ],
-   "reason": "P1 白名单：LeagueArt 与联盟测试钉住 image/league 资源名/uuid/九宫；留 P2 公共件统一迁移"
-  },
-  {
-   "hash": "3348c5b86b3abd71178c67f7bc108deb",
-   "paths": [
-    "bundles/main-pages/image/league/diban_BG.png",
-    "resources/image/common/cu_diban_bg.png"
-   ],
-   "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
-  },
-  {
-   "hash": "e488de0ed248f44a69b50c9d069c2c48",
-   "paths": [
-    "bundles/main-pages/image/league/panel_window_01_9gong.png",
-    "resources/image/common/ui/panel/cu_panel_window_01_9gong.png"
    ],
    "reason": "P1 白名单：PNG 字节相同但 SpriteFrame meta 不同（九宫/trimType/packable/type 等），合并会改渲染"
   },
@@ -2672,6 +2450,14 @@
    "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   },
   {
+   "hash": "65d459253eb4d66c14df911a2201cebc",
+   "paths": [
+    "bundles/bigmap/image/rally/icon_crown_leader.png",
+    "bundles/main-pages/image/league/icon_crown_leader.png"
+   ],
+   "reason": "P1 联盟信息弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 alliance_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
+  },
+  {
    "hash": "a7e11f73cc86b17d14e057a4edc71eb5",
    "paths": [
     "bundles/bigmap/image/rally/bg_list_content.png",
@@ -2688,26 +2474,10 @@
    "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   },
   {
-   "hash": "a7069cef2abe60248ebe350e6b594ac6",
-   "paths": [
-    "bundles/bigmap/image/rally/bg_header_wood.png",
-    "bundles/main-pages/image/mail/bg_header_wood.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
    "hash": "a167f13f72c46eab38a43671d7e4aae2",
    "paths": [
     "bundles/bigmap/image/rally/bg_summary_bar.png",
     "bundles/main-pages/image/friend/bg_summary_bar.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
-   "hash": "1baa50773c0450b4402320eadf9b0020",
-   "paths": [
-    "bundles/bigmap/image/rally/btn_blue_primary.png",
-    "bundles/main-pages/image/mail/btn_blue_primary.png"
    ],
    "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   },
@@ -2736,30 +2506,6 @@
    "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   },
   {
-   "hash": "e54899b84b390356585a7f2a3d9b707d",
-   "paths": [
-    "bundles/bigmap/image/rally/btn_yellow_primary.png",
-    "bundles/main-pages/image/mail/btn_yellow_primary.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
-   "hash": "ef76a85b0931e3a2798f23d25ea97aa4",
-   "paths": [
-    "bundles/bigmap/image/rally/btn_green_primary.png",
-    "bundles/main-pages/image/mail/btn_green_primary.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
-   "hash": "12ba3b31d477919041ea8acea9363cdd",
-   "paths": [
-    "bundles/bigmap/image/rally/tab_selected.png",
-    "bundles/main-pages/image/chat/tab_selected.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
    "hash": "b233e9399e1c03e45c2ce360d2036eab",
    "paths": [
     "bundles/bigmap/image/rally/btn_tan_secondary.png",
@@ -2772,14 +2518,6 @@
    "paths": [
     "bundles/bigmap/image/rally/divider_ornament.png",
     "bundles/main-pages/image/mail/divider_ornament.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
-   "hash": "0d6331298f9f42b5ced96c19d9580e72",
-   "paths": [
-    "bundles/bigmap/image/rally/tab_normal.png",
-    "bundles/main-pages/image/chat/tab_normal.png"
    ],
    "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   },
@@ -2832,14 +2570,6 @@
    "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
   },
   {
-   "hash": "dafc481373b55728d831510e2aa60a57",
-   "paths": [
-    "bundles/bigmap/image/rally/icon_refresh.png",
-    "bundles/main-pages/image/friend/icon_refresh.png"
-   ],
-   "reason": "P1 集结 5 屏弹窗切图：bigmap/image/rally 下为随包副本（弹窗 Prefab 不可跨分包引用 main-pages 公共图），按 rally_ui_slices 效果图切图落地；待后续统一迁移 resources canonical 后移除"
-  },
-  {
    "hash": "affa21d8b4e24ad434cd90342a7876a7",
    "paths": [
     "bundles/bigmap/image/rally/badge_level.png",
@@ -2877,19 +2607,7 @@
   },
   {
    "prefab": "TestKapai.scene",
-   "target": "bundles/main-pages/image/carddetail/skill/btn_01.png",
-   "sourceKind": "scene",
-   "reason": "存量跨分包反向引用（测试场景 TestKapai.scene 直接引用 main-pages 卡牌图，调试场景不进包）；P2/P3 前冻结基线，后续迁入 resources 或标明仅测试使用"
-  },
-  {
-   "prefab": "TestKapai.scene",
    "target": "bundles/main-pages/image/carddetail/skill/text_bg_01.png",
-   "sourceKind": "scene",
-   "reason": "存量跨分包反向引用（测试场景 TestKapai.scene 直接引用 main-pages 卡牌图，调试场景不进包）；P2/P3 前冻结基线，后续迁入 resources 或标明仅测试使用"
-  },
-  {
-   "prefab": "TestKapai.scene",
-   "target": "bundles/main-pages/image/carddetail/upgrade/btn_03.png",
    "sourceKind": "scene",
    "reason": "存量跨分包反向引用（测试场景 TestKapai.scene 直接引用 main-pages 卡牌图，调试场景不进包）；P2/P3 前冻结基线，后续迁入 resources 或标明仅测试使用"
   },

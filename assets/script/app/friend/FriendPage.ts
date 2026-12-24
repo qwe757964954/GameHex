@@ -6,6 +6,7 @@ import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { loadArt } from '../card/CardLineupIcons';
 import { ChatPage } from '../chat/ChatPage';
 import { ChatChannel } from '../chat/ChatTable';
+import { PlayerInfoOtherPage } from '../playerinfo/PlayerInfoOtherPage';
 import { RedDot } from '../common/RedDot';
 import { RED_DOT_TYPE_NUMBER } from '../common/RedDotState';
 import { PanelHeader } from '../common/PanelHeader';
@@ -211,6 +212,7 @@ export class FriendPage extends PopupBase {
 
         this.rowList.spacing = ROW_SPACING;
         this.rowList.renderItemFn = (node, index) => this.renderRow(node, index);
+        this.rowList.onItemClickFn = (_node, index) => void this.onRowClick(index);
         const content = this.rowList.content;
         if (content) {
             content.on(Node.EventType.TRANSFORM_CHANGED, this.updateScrollThumb, this);
@@ -484,6 +486,15 @@ export class FriendPage extends PopupBase {
             return;
         }
         await ChatPage.open({ userData: { channel: ChatChannel.Private, roleId: id } });
+    }
+
+    private async onRowClick(index: number): Promise<void> {
+        if (this.busy || this.deleteMode) return;
+        const view = this.rows[index];
+        if (!view || !view.id) return;
+        await PlayerInfoOtherPage.open({
+            userData: { roleId: view.id, serverId: view.serverId },
+        });
     }
 
     private async onRowRemove(id: string): Promise<void> {

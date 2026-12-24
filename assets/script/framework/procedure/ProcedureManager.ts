@@ -76,7 +76,7 @@ export class ProcedureManager extends Component {
      * 覆盖页应当留到流程真正切走的这一刻再关，所以这里给一个落定钩子；
      * 预加载失败时它同样会收到 `false`，覆盖页据此撤掉自己的「正在进入」态。
      */
-    private readonly switchSettled = new Set<(entered: boolean) => void>();
+    private readonly switchSettled = new Set<(entered: boolean, nextRoute?: string) => void>();
 
     /** 逻辑帧间隔累计（用于把真实 dt 切分为固定逻辑步长）。 */
     private readonly fixedDelta = 1 / 60;
@@ -239,11 +239,12 @@ export class ProcedureManager extends Component {
         this.committing = true;
         try {
             // 覆盖页必须在旧宿主离开之前同步关闭。true 表示开始切出。
-            this.settleSwitch(true);
+            const nextRoute = Array.from(this.routes).find(([, type]) => this.procedures.get(type) === next)?.[0];
+            this.settleSwitch(true, nextRoute);
             if (token !== this.switchToken) return;
             const previous = this.current;
             try {
-                previous?.onLeave();
+                previous?.onLeave(nextRoute);
             } catch (error) {
                 console.error(`[ProcedureManager] ${previous?.className}.onLeave 失败`, error);
                 this.current = null;
@@ -320,13 +321,13 @@ export class ProcedureManager extends Component {
      * ⚠️ 回调在 `onLeave` **之前**同步执行 —— 宿主（主界面）还活着，
      * 覆盖页关闭时回调宿主刷新底栏高亮才是安全的。
      */
-    subscribeSwitchSettled(listener: (entered: boolean) => void): () => void {
+    subscribeSwitchSettled(listener: (entered: boolean, nextRoute?: string) => void): () => void {
         this.switchSettled.add(listener);
         return () => { this.switchSettled.delete(listener); };
     }
 
     /** 静态入口：业务页面不持有管理器实例时也能订阅（语义同 `navigate`）。 */
-    static onSwitchSettled(listener: (entered: boolean) => void): () => void {
+    static onSwitchSettled(listener: (entered: boolean, nextRoute?: string) => void): () => void {
         const mgr = ProcedureManager._instance;
         if (!mgr) {
             console.error('[ProcedureManager] 尚未初始化，无法订阅流程切换落定');
@@ -335,13 +336,13 @@ export class ProcedureManager extends Component {
         return mgr.subscribeSwitchSettled(listener);
     }
 
-    private settleSwitch(entered: boolean): void {
+    private settleSwitch(entered: boolean, nextRoute?: string): void {
         if (this.switchSettled.size === 0) return;
         // 不在这里清空：一次订阅可能要跨多次切换（例如先被取消、再真正进入）。
         // 订阅方在回调里自己 `stop()` —— 覆盖页那一侧就是这么写的。
         for (const listener of Array.from(this.switchSettled)) {
             try {
-                listener(entered);
+                listener(entered, nextRoute);
             } catch (error) {
                 console.error('[ProcedureManager] 切换落定回调失败', error);
             }

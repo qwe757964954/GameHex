@@ -32,7 +32,7 @@ function makeHarness(): IRepoHarness {
         level: [{ level: 6, exp: 100 }],
         gameConfig: [{ key: 'renameItemId', value: 10116 }, { key: 'renameCostGem', value: 500 }],
         item: [{ resId: 10116, icon: 'icons/common/图标_改名卡' }],
-        roleProperty: [{ resId: 10, key: 'coin', icon: '图标_幻灵玉' }],
+        roleProperty: [{ resId: 10, key: 'coin', icon: '图标_钻石' }],
         equip: [{ resId: 501, equipType: 1, icon: 'equip_icon', quality: 3 }],
         head: [
             { resId: 70001, icon: 'head_a', name: '头像A' },
@@ -273,7 +273,7 @@ test('★ loadRenameCost：配置/道具/货币图标拼接，表热更自动刷
         gemCost: 500,
         coinResId: 10,
         itemIconPath: 'icons/common/图标_改名卡',
-        coinIconPath: 'icons/resource/图标_幻灵玉',
+        coinIconPath: 'icons/resource/图标_钻石',
     });
 
     h.tables.gameConfig = [{ key: 'renameItemId', value: 10116 }, { key: 'renameCostGem', value: 800 }];

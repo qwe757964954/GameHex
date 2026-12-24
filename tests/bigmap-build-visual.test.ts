@@ -57,3 +57,22 @@ test('主城配置 visualScale=1.5、其余建筑 = 1（client/sever/remoteRef �
     assert.equal(remote.v[0][idx], 1.5, 'remoteRef 主城 1.5');
     assert.equal(remote.v[1][idx], 1, 'remoteRef 其余 1');
 });
+
+test('建造选择态六边形地块为统一绿填充 + 内外两侧淡绿发光', () => {
+    const { BIGMAP_SKIN_COLORS: colors } = loadTheme();
+    // 填充：可放区与足迹两档同色系绿，不再用白蒙版透出橙色沙地。
+    assert.deepEqual([colors.plotArea.r, colors.plotArea.g, colors.plotArea.b], [148, 240, 76]);
+    assert.deepEqual([colors.plotFootprint.r, colors.plotFootprint.g, colors.plotFootprint.b], [148, 240, 76]);
+    assert.ok(colors.plotFootprint.a > colors.plotArea.a, '足迹比可放区更实，两档可分');
+    // 边缘：统一绿主边 + 内外淡绿发光（均高于主边亮度、带透明）。
+    assert.deepEqual([colors.placeOk.r, colors.placeOk.g, colors.placeOk.b], [148, 240, 76]);
+    for (const key of ['placeGlowOuter', 'placeGlowInner']) {
+        const c = colors[key];
+        assert.ok(c.g >= 240 && c.r >= 180 && c.b >= 140, `${key} 必须是淡绿`);
+        assert.ok(c.a > 100 && c.a < 255, `${key} 带发光透明度`);
+    }
+    // 选中态底光也统一到绿色，不再透出黄色/黑色。
+    assert.deepEqual([colors.glowFill.r, colors.glowFill.g, colors.glowFill.b], [148, 240, 76]);
+    assert.equal('selectOuter' in colors, false, '旧的黑色选中外环已移除');
+    assert.equal('selectInner' in colors, false, '旧的金色选中内环已移除');
+});

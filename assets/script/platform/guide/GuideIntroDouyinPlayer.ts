@@ -23,11 +23,17 @@ interface DouyinOffscreenVideo {
     videoWidth?: number;
     videoHeight?: number;
     onCanplay?(callback: () => void): void;
+    offCanplay?(callback: () => void): void;
     onCandraw?(callback: () => void): void;
+    offCandraw?(callback: () => void): void;
     onPlay?(callback: () => void): void;
+    offPlay?(callback: () => void): void;
     onTimeUpdate?(callback: (event?: DouyinTimeUpdateEvent) => void): void;
+    offTimeUpdate?(callback: (event?: DouyinTimeUpdateEvent) => void): void;
     onEnded?(callback: () => void): void;
+    offEnded?(callback: () => void): void;
     onError?(callback: (error: unknown) => void): void;
+    offError?(callback: (error: unknown) => void): void;
     play(): void | Promise<void>;
     pause?(): void;
     destroy(): void;
@@ -109,6 +115,16 @@ export class GuideIntroDouyinVideoPlayer implements IGuideIntroVideoPlayer {
         this.video = null;
         if (video) {
             try {
+                video.offCanplay?.(this.onCanplay);
+                video.offCandraw?.(this.onCandraw);
+                video.offPlay?.(this.onPlay);
+                video.offTimeUpdate?.(this.onTimeUpdate);
+                video.offEnded?.(this.onEnded);
+                video.offError?.(this.onError);
+            } catch (error) {
+                console.warn('[GuideIntroDouyinVideoPlayer] 解绑抖音离屏视频监听失败', error);
+            }
+            try {
                 video.pause?.();
             } catch (error) {
                 console.warn('[GuideIntroDouyinVideoPlayer] 暂停抖音离屏视频失败', error);
@@ -150,6 +166,7 @@ export class GuideIntroDouyinVideoPlayer implements IGuideIntroVideoPlayer {
         transform.setContentSize(size.width, size.height);
         const sprite = node.addComponent(Sprite);
         sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+        sprite.trim = false;
         sprite.type = Sprite.Type.SIMPLE;
         const widget = node.addComponent(Widget);
         widget.isAlignLeft = true;

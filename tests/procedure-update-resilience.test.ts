@@ -324,7 +324,7 @@ test('原生下载缺少 percent 时文案与进度条统一使用 percentByFile
     h.procedure.onEnter();
     await flush();
 
-    assert.ok(h.uiStatuses.some((status) => status.includes('正在下载资源更新 50%') && status.includes('1/2 文件')));
+    assert.ok(h.uiStatuses.some((status) => status.includes('正在下载资源更新50%') && status.includes('1/2 文件')));
     assert.ok(h.uiProgressValues.some((value) => typeof value === 'number' && Math.abs(value - 0.3) < 1e-9));
     assert.deepEqual(h.navigations.map((item) => item.route), ['login']);
 

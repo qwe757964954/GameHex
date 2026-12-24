@@ -5804,6 +5804,19 @@
 
     
 
+    declare class CmdSlgBaseBattleResultInfo {
+        win: number;
+        cmdGoods?: (CmdGoods[]|null);
+    }
+
+    
+
+    declare class CmdBaseBattleResultInfo {
+        cmdGoods?: (CmdGoods[]|null);
+    }
+
+    
+
     declare class CmdBattleFrameInfo {
         frameId: number;
         unitId: number;
@@ -6995,6 +7008,30 @@
 
     
 
+    declare class CmdItemBattleInfo {
+        type: number;
+        level: number;
+    }
+
+    
+
+    declare class CmdItemBattleInfoReqMsg {
+    }
+
+    
+
+    declare class CmdItemBattleInfoRspMsg {
+        items?: (CmdItemBattleInfo[]|null);
+    }
+
+    
+
+    declare class CmdItemBattleSyncBroMsg {
+        info: CmdItemBattleInfo;
+    }
+
+    
+
     declare enum MessageId {
         CmdTakeDayChallengeActRewardRspMsg = 1731012380,
         CmdTakeDayActProgressRewardRspMsg = 381806326,
@@ -7143,6 +7180,7 @@
         CmdHeroOpenRspMsg = 1722636353,
         CmdHeroUnlockGetInfoRspMsg = 647497073,
         CmdHeroUnlockRewardRspMsg = 2024711478,
+        CmdItemBattleInfoRspMsg = 1572442986,
         CmdItemUseRspMsg = 486417821,
         CmdItemBoxUseRspMsg = 522720460,
         CmdItemComposRspMsg = 1879302909,
@@ -7333,6 +7371,7 @@
         CmdFriendAgreeOneKeyBroMsg = 831238063,
         CmdFriendRefuseOneKeyBroMsg = 1287890183,
         CmdGranaryUpdateBroMsg = 789546177,
+        CmdItemBattleSyncBroMsg = 901577634,
         CmdItemRewardBroMsg = 283150558,
         CmdRefreshLimitedTimeBundleBroMsg = 1678727286,
         CmdBuyLimitedTimeBundleBroMsg = 937248641,
@@ -8294,6 +8333,8 @@ declare type MessageProtoName =
 | "CmdChapterBattleResultInfo"
 | "CmdSlgMonsterBattleResultInfo"
 | "CmdSlgCampBattleResultInfo"
+| "CmdSlgBaseBattleResultInfo"
+| "CmdBaseBattleResultInfo"
 | "CmdBattleFrameInfo"
 | "CmdPvpMapInfo"
 | "CmdPvpUnitHomeIndex"
@@ -8458,6 +8499,10 @@ declare type MessageProtoName =
 | "CmdAutoJoinStopReqMsg"
 | "CmdAutoJoinStopRspMsg"
 | "CmdAutoJoinBroMsg"
+| "CmdItemBattleInfo"
+| "CmdItemBattleInfoReqMsg"
+| "CmdItemBattleInfoRspMsg"
+| "CmdItemBattleSyncBroMsg"
 | "ClientCmdData"
 | "CmdCache"
 | "CmdCacheField"
@@ -8780,6 +8825,7 @@ declare type ReqMsgProtoName =
 | "CmdRallyKickReqMsg"
 | "CmdAutoJoinSetReqMsg"
 | "CmdAutoJoinStopReqMsg"
+| "CmdItemBattleInfoReqMsg"
 
 declare interface protoCacheGen{CmdActivity:{c:CmdActivity, c_k:CmdActivity_Key}
 CmdRole:{c:CmdRole, c_k:CmdRole_Key}

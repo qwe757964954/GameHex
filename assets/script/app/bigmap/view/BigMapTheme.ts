@@ -73,22 +73,22 @@ export interface IBigMapButton {
 
 export const BIGMAP_SKIN_COLORS = Object.freeze({
     text: Object.freeze(new Color(245, 233, 205)),
-    nameOutline: Object.freeze(new Color(34, 30, 24, 255)),
     muted: Object.freeze(new Color(189, 180, 161)),
     gold: Object.freeze(new Color(255, 202, 92)),
     dark: Object.freeze(new Color(41, 32, 21)),
-    selectOuter: Object.freeze(new Color(20, 18, 14, 210)),
-    selectInner: Object.freeze(new Color(255, 202, 92, 255)),
-    placeOk: Object.freeze(new Color(24, 92, 40, 235)),
+    // 选中态与建造选择态统一：六边形绿色，内外两侧各 1~2px 淡绿发光。
+    placeOk: Object.freeze(new Color(148, 240, 76, 240)),
+    placeGlowOuter: Object.freeze(new Color(198, 255, 160, 180)),
+    placeGlowInner: Object.freeze(new Color(224, 255, 198, 220)),
     placeBad: Object.freeze(new Color(122, 26, 26, 235)),
     placeLocked: Object.freeze(new Color(110, 110, 110, 150)),
     placeConfirmDisabled: Object.freeze(new Color(255, 255, 255, 140)),
-    glowFill: Object.freeze(new Color(255, 226, 150, 64)),
+    glowFill: Object.freeze(new Color(148, 240, 76, 76)),
 
-    plotArea: Object.freeze(new Color(255, 255, 255, 80)),
+    plotArea: Object.freeze(new Color(148, 240, 76, 150)),
     plotLocked: Object.freeze(new Color(96, 96, 96, 48)),
 
-    plotFootprint: Object.freeze(new Color(150, 233, 150, 140)),
+    plotFootprint: Object.freeze(new Color(148, 240, 76, 205)),
     ringUnder: Object.freeze(new Color(28, 24, 18, 150)),
     // 游戏内统一绿色进度：与战斗掉落宝箱读条同一档绿 [148,240,76]。
     ringDone: Object.freeze(new Color(148, 240, 76, 255)),

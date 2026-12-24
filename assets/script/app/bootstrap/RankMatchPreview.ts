@@ -51,6 +51,8 @@ export async function mountRankMatchPreview(
 const SAMPLE_NAMES = ['青松', '长风', '石桥', '远山', '秋水', '松月', '白露', '晚晴', '云帆', '星河'];
 const SAMPLE_AVATARS = [70024, 70023, 70001, 70005, 70026, 70009, 70017, 70003, 70007, 70022];
 const SAMPLE_PLAYER = { name: '暴区Ⅲ', gradeId: 1006, point: 1460, rank: 28, avatar: 70027 };
+/** 样例/离线预览下顶部战力胶囊展示的本地阵容战力（真实环境读 cardRepository）。 */
+export const RANK_MATCH_PREVIEW_POWER = 21600;
 
 function sampleLong(value: number): Long {
     // Creator 预览把 CommonJS 包放在默认导出下；声明只描述编解码需要的 Long 子集。

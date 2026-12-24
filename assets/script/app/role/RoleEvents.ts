@@ -25,6 +25,9 @@ export enum RoleIntent {
     PowerTip = 'powerTip',
 }
 
+/** 背包装备详情弹窗上的直接操作：分解 / 穿戴（不再经过二级选择弹窗）。 */
+export type RoleEquipBagAction = 'decompose' | 'wear';
+
 export type RoleIntentEvent =
     | { readonly kind: RoleIntent.Bag; readonly tab: RoleBagTabId }
     | { readonly kind: RoleIntent.Nav; readonly navId: RoleNavId }
@@ -33,7 +36,7 @@ export type RoleIntentEvent =
     | { readonly kind: RoleIntent.Compose }
     | { readonly kind: RoleIntent.Decompose; readonly ids: readonly string[] }
     | { readonly kind: RoleIntent.Forge; readonly partId?: number }
-    | { readonly kind: RoleIntent.Equip; readonly id: string; readonly manage?: boolean }
+    | { readonly kind: RoleIntent.Equip; readonly id: string; readonly action?: RoleEquipBagAction }
     | { readonly kind: RoleIntent.EquipPart; readonly partId: number }
     | { readonly kind: RoleIntent.GemFilter }
     | { readonly kind: RoleIntent.GemFilterPick; readonly id: number; readonly name: string }

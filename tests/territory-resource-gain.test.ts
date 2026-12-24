@@ -1317,10 +1317,11 @@ test('key 的真源是 roleProperty 表：7 行 key=gold / 9 行 key=end（且�
 });
 
 test('HUD 资源栏必须真的摆着这两格（改回 gold,gem 就会让体力图标无处可落）', () => {
-    const prefab = read(assetPath('ui/main/ArenaRoot.prefab'));
-    const keys = /"propertyPath"\s*:\s*\[\s*"resKeys"\s*\]\s*,\s*"value"\s*:\s*"([^"]*)"/.exec(prefab);
-    assert.ok(keys, 'ArenaRoot.prefab 里找不到 ResBar 实例的 resKeys 覆盖项');
-    const list = keys![1].split(',').map((key) => key.trim());
+    // 领地顶栏已收归公共件 HudTopBar.prefab（ArenaRoot 嵌套其实例），resKeys 的真源在这个公共件里。
+    const prefab = JSON.parse(read(assetPath('ui/common/HudTopBar.prefab'))) as Array<Record<string, unknown>>;
+    const resBar = prefab.find((item) => item && typeof item === 'object' && 'resKeys' in item);
+    assert.ok(resBar && typeof resBar.resKeys === 'string', 'HudTopBar.prefab 里找不到 ResBar 组件的 resKeys');
+    const list = String(resBar.resKeys).split(',').map((key) => key.trim());
     assert.deepEqual(list, ['gold', 'end'], 'HUD 两格 = 银币 + 体力（2026-10-26 用户口径）');
     for (const resId of TERRITORY_WALLET_RES_IDS) {
         assert.ok(

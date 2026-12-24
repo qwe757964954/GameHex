@@ -51834,6 +51834,130 @@ return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdSlgCampBattleResultInfo";
 };
 return CmdSlgCampBattleResultInfo;
 })();
+cmd.CmdSlgBaseBattleResultInfo = (function() {
+function CmdSlgBaseBattleResultInfo(properties) {
+this.cmdGoods = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdSlgBaseBattleResultInfo.prototype.win = 0;
+CmdSlgBaseBattleResultInfo.prototype.cmdGoods = $util.emptyArray;
+CmdSlgBaseBattleResultInfo.create = function create(properties) {
+return new CmdSlgBaseBattleResultInfo(properties);
+};
+CmdSlgBaseBattleResultInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.win);
+if (message.cmdGoods != null && message.cmdGoods.length)
+for (let i = 0; i < message.cmdGoods.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdGoods.encode(message.cmdGoods[i], writer.uint32(  18).fork(), q + 1).ldelim();
+return writer;
+};
+CmdSlgBaseBattleResultInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.win = reader.uint32();
+break;
+}
+case 2: {
+if (!(message.cmdGoods && message.cmdGoods.length))
+message.cmdGoods = [];
+message.cmdGoods.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("win"))
+throw $util.ProtocolError("missing required 'win'", { instance: message });
+return message;
+};
+CmdSlgBaseBattleResultInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdSlgBaseBattleResultInfo";
+};
+return CmdSlgBaseBattleResultInfo;
+})();
+cmd.CmdBaseBattleResultInfo = (function() {
+function CmdBaseBattleResultInfo(properties) {
+this.cmdGoods = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdBaseBattleResultInfo.prototype.cmdGoods = $util.emptyArray;
+CmdBaseBattleResultInfo.create = function create(properties) {
+return new CmdBaseBattleResultInfo(properties);
+};
+CmdBaseBattleResultInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.cmdGoods != null && message.cmdGoods.length)
+for (let i = 0; i < message.cmdGoods.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdGoods.encode(message.cmdGoods[i], writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdBaseBattleResultInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdBaseBattleResultInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.cmdGoods && message.cmdGoods.length))
+message.cmdGoods = [];
+message.cmdGoods.push($root.com.xkhy.tafang.cmd.CmdGoods.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdBaseBattleResultInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdBaseBattleResultInfo";
+};
+return CmdBaseBattleResultInfo;
+})();
 cmd.CmdBattleFrameInfo = (function() {
 function CmdBattleFrameInfo(properties) {
 this.params = [];
@@ -62574,6 +62698,229 @@ return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdAutoJoinBroMsg";
 };
 return CmdAutoJoinBroMsg;
 })();
+cmd.CmdItemBattleInfo = (function() {
+function CmdItemBattleInfo(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdItemBattleInfo.prototype.type = 0;
+CmdItemBattleInfo.prototype.level = 0;
+CmdItemBattleInfo.create = function create(properties) {
+return new CmdItemBattleInfo(properties);
+};
+CmdItemBattleInfo.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+writer.uint32(  8).uint32(message.type);
+writer.uint32(  16).uint32(message.level);
+return writer;
+};
+CmdItemBattleInfo.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleInfo();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.type = reader.uint32();
+break;
+}
+case 2: {
+message.level = reader.uint32();
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("type"))
+throw $util.ProtocolError("missing required 'type'", { instance: message });
+if (!message.hasOwnProperty("level"))
+throw $util.ProtocolError("missing required 'level'", { instance: message });
+return message;
+};
+CmdItemBattleInfo.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleInfo";
+};
+return CmdItemBattleInfo;
+})();
+cmd.CmdItemBattleInfoReqMsg = (function() {
+function CmdItemBattleInfoReqMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdItemBattleInfoReqMsg.create = function create(properties) {
+return new CmdItemBattleInfoReqMsg(properties);
+};
+CmdItemBattleInfoReqMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+return writer;
+};
+CmdItemBattleInfoReqMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdItemBattleInfoReqMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleInfoReqMsg";
+};
+return CmdItemBattleInfoReqMsg;
+})();
+cmd.CmdItemBattleInfoRspMsg = (function() {
+function CmdItemBattleInfoRspMsg(properties) {
+this.items = [];
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdItemBattleInfoRspMsg.prototype.items = $util.emptyArray;
+CmdItemBattleInfoRspMsg.create = function create(properties) {
+return new CmdItemBattleInfoRspMsg(properties);
+};
+CmdItemBattleInfoRspMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+if (message.items != null && message.items.length)
+for (let i = 0; i < message.items.length; ++i)
+$root.com.xkhy.tafang.cmd.CmdItemBattleInfo.encode(message.items[i], writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdItemBattleInfoRspMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+if (!(message.items && message.items.length))
+message.items = [];
+message.items.push($root.com.xkhy.tafang.cmd.CmdItemBattleInfo.decode(reader, reader.uint32(), undefined, long + 1));
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+return message;
+};
+CmdItemBattleInfoRspMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleInfoRspMsg";
+};
+return CmdItemBattleInfoRspMsg;
+})();
+cmd.CmdItemBattleSyncBroMsg = (function() {
+function CmdItemBattleSyncBroMsg(properties) {
+if (properties)
+for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+if (properties[keys[i]] != null && keys[i] !== "__proto__")
+this[keys[i]] = properties[keys[i]];
+}
+CmdItemBattleSyncBroMsg.prototype.info = null;
+CmdItemBattleSyncBroMsg.create = function create(properties) {
+return new CmdItemBattleSyncBroMsg(properties);
+};
+CmdItemBattleSyncBroMsg.encode = function encode(message, writer, q) {
+if (!writer)
+writer = $Writer.create();
+if (q === undefined)
+q = 0;
+if (q > $util.recursionLimit)
+throw Error("max depth exceeded");
+$root.com.xkhy.tafang.cmd.CmdItemBattleInfo.encode(message.info, writer.uint32(  10).fork(), q + 1).ldelim();
+return writer;
+};
+CmdItemBattleSyncBroMsg.decode = function decode(reader, length, error, long) {
+if (!(reader instanceof $Reader))
+reader = $Reader.create(reader);
+if (long === undefined)
+long = 0;
+if (long > $Reader.recursionLimit)
+throw Error("maximum nesting depth exceeded");
+let end = length === undefined ? reader.len : reader.pos + length, message = new $root.com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg();
+while (reader.pos < end) {
+let tag = reader.uint32();
+if (tag === error)
+break;
+switch (tag >>> 3) {
+case 1: {
+message.info = $root.com.xkhy.tafang.cmd.CmdItemBattleInfo.decode(reader, reader.uint32(), undefined, long + 1);
+break;
+}
+default:
+reader.skipType(tag & 7, long);
+break;
+}
+}
+if (!message.hasOwnProperty("info"))
+throw $util.ProtocolError("missing required 'info'", { instance: message });
+return message;
+};
+CmdItemBattleSyncBroMsg.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+if (typeUrlPrefix === undefined) {
+typeUrlPrefix = "type.googleapis.com";
+}
+return typeUrlPrefix + "/com.xkhy.tafang.cmd.CmdItemBattleSyncBroMsg";
+};
+return CmdItemBattleSyncBroMsg;
+})();
 cmd.MessageId = (function() {
 const valuesById = {}, values = Object.create(valuesById);
 values[valuesById[1731012380] = "CmdTakeDayChallengeActRewardRspMsg"] = 1731012380;
@@ -62723,6 +63070,7 @@ values[valuesById[200868985] = "CmdHeroLevelUpOneKeyRspMsg"] = 200868985;
 values[valuesById[1722636353] = "CmdHeroOpenRspMsg"] = 1722636353;
 values[valuesById[647497073] = "CmdHeroUnlockGetInfoRspMsg"] = 647497073;
 values[valuesById[2024711478] = "CmdHeroUnlockRewardRspMsg"] = 2024711478;
+values[valuesById[1572442986] = "CmdItemBattleInfoRspMsg"] = 1572442986;
 values[valuesById[486417821] = "CmdItemUseRspMsg"] = 486417821;
 values[valuesById[522720460] = "CmdItemBoxUseRspMsg"] = 522720460;
 values[valuesById[1879302909] = "CmdItemComposRspMsg"] = 1879302909;
@@ -62913,6 +63261,7 @@ values[valuesById[61711178] = "CmdFriendSendEndOneKeyBroMsg"] = 61711178;
 values[valuesById[831238063] = "CmdFriendAgreeOneKeyBroMsg"] = 831238063;
 values[valuesById[1287890183] = "CmdFriendRefuseOneKeyBroMsg"] = 1287890183;
 values[valuesById[789546177] = "CmdGranaryUpdateBroMsg"] = 789546177;
+values[valuesById[901577634] = "CmdItemBattleSyncBroMsg"] = 901577634;
 values[valuesById[283150558] = "CmdItemRewardBroMsg"] = 283150558;
 values[valuesById[1678727286] = "CmdRefreshLimitedTimeBundleBroMsg"] = 1678727286;
 values[valuesById[937248641] = "CmdBuyLimitedTimeBundleBroMsg"] = 937248641;

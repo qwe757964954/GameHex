@@ -1,4 +1,4 @@
-import { COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
+import { COMMON_ART_ROOT, TABBAR_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { resIconRoot } from '../common/ResTypes';
 import { resolveItemIconRef, type IItemIconRef } from '../common/RewardIcon';
 
@@ -38,7 +38,7 @@ export const GIFT_RES_ICON_ART: Readonly<Record<number, string>> = Object.freeze
     7: '图标_铜币',
     8: '图标_洗炼石',
     9: '图标_体力',
-    10: '图标_幻灵玉',
+    10: '图标_钻石',
 });
 
 export function giftResIconRef(resId: number): IItemIconRef | null {
@@ -53,10 +53,10 @@ export function giftCurrencyIconRef(): IItemIconRef {
 }
 
 const GIFT_SHARED_ART: Readonly<Record<string, { root: string; name: string }>> = Object.freeze({
-    back: { root: COMMON_ART_ROOT, name: 'ui/button/cu_btn_fan_hui' },
-    bottomBar: { root: COMMON_ART_ROOT, name: 'cu_diban_bg' },
-    btnLingYu: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn27' },
-    btnBuy: { root: COMMON_ART_ROOT, name: 'ui/button/cu_ty_btn22' },
+    back: { root: COMMON_ART_ROOT, name: 'ui/button/btn_back' },
+    bottomBar: { root: TABBAR_ART_ROOT, name: 'tabbar_bg' },
+    btnLingYu: { root: COMMON_ART_ROOT, name: 'ui/button/btn_primary_yellow' },
+    btnBuy: { root: COMMON_ART_ROOT, name: 'ui/button/btn_secondary_green' },
 });
 
 export function giftArtPath(key: string): string | null {

@@ -1,11 +1,12 @@
 import { EventMgr } from '../../framework/event/EventMgr';
 import { LeagueRewardEvent, type ILeagueRewardIntent, type ILeagueRewardCompletion, LeagueRewardAction } from './LeagueRewardEvents';
 
-import { _decorator, Node } from 'cc';
+import { _decorator, Label, Node } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
 import { FW } from '../../framework/FW';
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
+import { leagueStoreSlotFramePath } from './LeagueArt';
 import {
     leagueRepository,
     type ILeagueRepository,
@@ -15,7 +16,7 @@ import {
 import { loadLeagueRewardArt, type ILeagueRewardArt } from './LeagueRewardArt';
 import { settleLeagueWrite } from './LeagueWriteFlow';
 import { LeagueStoreRow } from './LeagueStoreRow';
-import { type ILeagueStoreRowView } from './LeagueTable';
+import { type ILeagueStoreRowView, formatLeagueBalance } from './LeagueTable';
 import { LEAGUE_TEXTS, fillLeagueText } from './LeagueTexts';
 
 const { ccclass, property } = _decorator;
@@ -29,6 +30,12 @@ export class LeagueStorePage extends PopupBase {
 
     @property({ type: VirtualScrollView, tooltip: 'StoreListView：商品列表（虚拟列表 + Mask）' })
     storeList: VirtualScrollView = null!;
+
+    @property({ type: Label, tooltip: 'SilverPill/SilverValue：联盟银币余额' })
+    silverLabel: Label = null!;
+
+    @property({ type: Label, tooltip: 'GoldPill/GoldValue：联盟金币余额' })
+    goldLabel: Label = null!;
 
     private rows: ILeagueStoreRowView[] = [];
 
@@ -83,15 +90,15 @@ export class LeagueStorePage extends PopupBase {
     }
 
     private async loadArtFrames(snapshot: ILeagueStoreSnapshot): Promise<ILeagueRewardArt> {
-        const resIds = new Set<number>();
-        for (const row of snapshot.rows) {
-            resIds.add(row.rewardResId);
-            resIds.add(row.priceType);
-        }
-        return loadLeagueRewardArt(resIds, snapshot.items, snapshot.resources);
+        const priceTypes = new Set<number>();
+        for (const row of snapshot.rows) priceTypes.add(row.priceType);
+        return loadLeagueRewardArt(priceTypes, snapshot.items, snapshot.resources);
     }
 
     private present(): void {
+        const snapshot = this.snapshot;
+        this.silverLabel.string = formatLeagueBalance(snapshot?.silverBalance ?? 0);
+        this.goldLabel.string = formatLeagueBalance(snapshot?.goldBalance ?? 0);
         this.storeList.refreshList(this.rows);
         this.storeList.scrollToTop(false);
     }
@@ -105,8 +112,9 @@ export class LeagueStorePage extends PopupBase {
         }
         node.active = true;
         const art = this.art;
-        const reward = art ? art.framesOf(view.rewardResId) : { frame: null, icon: null };
-        row.render(view, reward.frame, reward.icon, art ? art.iconFrameOf(view.priceType) : null);
+        const info = this.snapshot?.items.get(view.rewardResId) ?? this.snapshot?.resources.get(view.rewardResId) ?? null;
+        const framePath = info ? leagueStoreSlotFramePath(info.quality) : undefined;
+        row.render(view, framePath, art ? art.iconFrameOf(view.priceType) : null);
         row.onBuy = (current) => void this.buy(current);
     }
 

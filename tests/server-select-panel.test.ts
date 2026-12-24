@@ -45,15 +45,15 @@ const SCRIPT_DIR = path.join(ROOT, 'assets/script/app/login');
 const ART = {
     /** common/ui/panel/bg（极简九宫公共铆钉底板） */
     panelBg: 'ec3652f0',
-    /** login/login_title */
-    titleBg: '1c600b0a',
+    /** common/ui/panel/title（公共标题木牌） */
+    titleBg: '39dc5aa1',
     /** common/ui/close/btn_close_red —— 公共红色圆形关闭钮 92×91 */
     close: '25830478',
-    /** login/login_server_row —— 选服未选中条目底九宫 160×96，九宫 36/36/30/30 */
+    /** login/login_server_row —— 选服未选中条目底九宫 59×96，九宫 29/29/30/30 */
     rowBg: '643a528e',
-    /** login/login_server_row_selected —— 选服选中金框条目底九宫 160×96，九宫 36/36/30/30 */
+    /** login/login_server_row_selected —— 选服选中金框条目底九宫 59×96，九宫 29/29/30/30 */
     rowSelected: '5b8d148f',
-    /** login/login_server_row_disabled —— 选服维护置灰条目底九宫 160×96，九宫 36/36/30/30 */
+    /** login/login_server_row_disabled —— 选服维护置灰条目底九宫 59×96，九宫 29/29/30/30 */
     rowDisabled: 'ac069b0e',
     /** login/login_server_dot —— 选服状态圆点 64×64 */
     dot: 'b68c2d6b',
@@ -175,17 +175,18 @@ test('黑遮罩 Bg：满屏 + 内置白图染 rgba(0,0,0,160)（与 GMPanel.Bg �
     assert.equal(findComp(objects, bg, 'cc.Button'), undefined, '遮罩不该有 Button');
 });
 
-test('选服弹窗复用登录木质框与标题，保留列表尺寸', () => {
+test('选服弹窗复用公共底板与公共标题木牌，保留列表尺寸', () => {
     const objects = loadPrefab('ServerSelectPanel.prefab');
 
     const panelBg = nodeByName(objects, 'PanelBg');
-    assert.equal(sfPrefix(objects, panelBg), ART.panelBg, 'PanelBg 应复用登录木质框');
+    assert.equal(sfPrefix(objects, panelBg), ART.panelBg, 'PanelBg 应复用 common/ui/panel/bg');
     assert.deepEqual(sizeOf(objects, panelBg), { width: 618, height: 360 }, '与登录卡同宽；单服时 360 高');
     assert.equal(findComp(objects, panelBg, 'cc.Sprite')!._type, 1, '九宫图必须 SLICED(1)');
     assert.equal(findComp(objects, panelBg, 'cc.Sprite')!._sizeMode, 0, '口径：_sizeMode 一律 CUSTOM(0)');
 
     const titleBg = nodeByName(objects, 'TitleBg');
-    assert.equal(sfPrefix(objects, titleBg), ART.titleBg, 'TitleBg 应复用登录标题');
+    assert.equal(sfPrefix(objects, titleBg), ART.titleBg, 'TitleBg 应复用 common/ui/panel/title');
+    assert.equal(findComp(objects, titleBg, 'cc.Sprite')!._type, 0, '标题木牌必须是 SIMPLE(0)');
     assert.equal(findComp(objects, titleBg, 'cc.Sprite')!._sizeMode, 0);
 
     const closeBtn = nodeByName(objects, 'CloseBtn');
@@ -197,6 +198,7 @@ test('选服弹窗复用登录木质框与标题，保留列表尺寸', () => {
     // 旧选服资源与过期 login-slices.json 已清理
     for (const obsolete of [
         'login_close.png',
+        'login_title.png',
         'login-slices.json',
         'server_row.png',
         'server_row_selected.png',

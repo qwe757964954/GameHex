@@ -56,8 +56,13 @@ export enum BigMapIntent {
     SearchMonster = 'searchMonster',
     CampRoles = 'campRoles',
     AttackPlayer = 'attackPlayer',
+    ViewBaseDefense = 'viewBaseDefense',
+    EnterOtherBase = 'enterOtherBase',
+    AttackOtherBase = 'attackOtherBase',
     OpenRallyList = 'openRallyList',
     OpenRallyAutoJoin = 'openRallyAutoJoin',
+    /** 「迁城」按钮点击后先由页面弹通用确认弹窗，确定再发 Primary。 */
+    ConfirmCampMove = 'confirmCampMove',
 }
 
 export type BigMapIntentEvent =
@@ -72,7 +77,8 @@ export type BigMapIntentEvent =
     | { readonly kind: BigMapIntent.Primary | BigMapIntent.Secondary | BigMapIntent.Clear | BigMapIntent.ToggleBuildMenu | BigMapIntent.CloseBuildMenu | BigMapIntent.HarvestAll | BigMapIntent.PlaceConfirm }
 
     | { readonly kind: BigMapIntent.SearchMonster | BigMapIntent.CampRoles }
-    | { readonly kind: BigMapIntent.OpenRallyList | BigMapIntent.OpenRallyAutoJoin };
+    | { readonly kind: BigMapIntent.ViewBaseDefense | BigMapIntent.EnterOtherBase | BigMapIntent.AttackOtherBase }
+    | { readonly kind: BigMapIntent.OpenRallyList | BigMapIntent.OpenRallyAutoJoin | BigMapIntent.ConfirmCampMove };
 
 export interface IBigMapIntentEvent { readonly intent: BigMapIntentEvent; readonly scope?: string }
 
@@ -81,11 +87,13 @@ export enum BigMapViewCommand {
     FocusBase = 'focusBase',
     Feedback = 'feedback',
     Rewards = 'rewards',
+    CampMoveBuilt = 'campMoveBuilt',
 }
 
 export type BigMapViewCommandEvent =
     | { readonly kind: BigMapViewCommand.FocusWorld | BigMapViewCommand.FocusBase; readonly hexId: number }
     | { readonly kind: BigMapViewCommand.Feedback; readonly ok: boolean; readonly message: string }
-    | { readonly kind: BigMapViewCommand.Rewards; readonly rewards: readonly IBigMapSlgReward[] };
+    | { readonly kind: BigMapViewCommand.Rewards; readonly rewards: readonly IBigMapSlgReward[] }
+    | { readonly kind: BigMapViewCommand.CampMoveBuilt; readonly hexId: number };
 export interface IBigMapViewCommandEvent { readonly command: BigMapViewCommandEvent; readonly scope?: string }
 export interface IBigMapRenderEvent { readonly state: IBigMapViewState; readonly scope?: string }

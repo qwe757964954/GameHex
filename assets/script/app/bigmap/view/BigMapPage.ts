@@ -13,6 +13,7 @@ import { PopupCloseReason } from '../../../framework/ui/PopupDef';
 import { PopupManager } from '../../../framework/ui/PopupManager';
 import { showRewardQueued } from '../../showReward/ShowRewardLauncher';
 import { Toast } from '../../common/Toast';
+import { CommonTips } from '../../common/CommonTips';
 import { BigMapCityPopup, type IBigMapCityPopupContent } from './BigMapCityPopup';
 import { BigMapInfoPopup, type IBigMapInfoPopupContent } from './BigMapInfoPopup';
 import { BigMapMonsterPopup, type IBigMapMonsterPopupContent } from './BigMapMonsterPopup';
@@ -22,12 +23,13 @@ import {
     buildBigMapCityPopupContent,
     buildBigMapInfoPopupContent,
     buildBigMapMonsterPopupContent,
+    buildBigMapOtherBaseDefenseContent,
     buildBigMapPlotCardContent,
 } from './BigMapPageContent';
 import { BIGMAP_TOP_HUD_HEIGHT } from './BigMapTopHudTypes';
 
 import { EventMgr } from '../../../framework/event/EventMgr';
-import { BigMapUiEvent, BigMapViewEvent, type BigMapIntentEvent, type IBigMapRenderEvent, type IBigMapViewCommandEvent, BigMapIntent, BigMapViewCommand } from '../application/BigMapEvents';
+import { BigMapUiEvent, BigMapViewEvent, type IBigMapIntentEvent, type IBigMapRenderEvent, type IBigMapViewCommandEvent, BigMapIntent, BigMapViewCommand } from '../application/BigMapEvents';
 
 const { ccclass } = _decorator;
 
@@ -40,6 +42,8 @@ const BIGMAP_WORLD_PREFAB_PATH = 'ui/BigMapWorldView';
 export class BigMapPage extends Component {
     private data: IBigMapViewState | null = null;
     private ready = false;
+    private baseBuilt = false;
+    private initialWorldFocus: number | undefined;
 
     private eventScope = '';
 
@@ -78,12 +82,14 @@ export class BigMapPage extends Component {
 
     async initialize(data: IBigMapViewState, resources: IControllerResources, background = '', navigationHeight = FOOTER_HEIGHT,
         playerPortraitLoader: ((scope: ResourceScope) => Promise<SpriteFrame | null>) | null = null,
-        eventScope = ''): Promise<void> {
+        eventScope = '', returnHexId?: number): Promise<void> {
         this.controllerResources = resources;
         this.data = data;
         this.eventScope = eventScope;
+        this.initialWorldFocus = returnHexId;
         EventMgr.instance.on(BigMapViewEvent.Render, this.onRender, this);
         EventMgr.instance.on(BigMapViewEvent.Command, this.onCommand, this);
+        EventMgr.instance.on(BigMapUiEvent.Intent, this.onIntent, this);
         this.navigationHeight = navigationHeight;
         this.playerPortraitLoader = playerPortraitLoader;
         await Promise.all([
@@ -95,11 +101,11 @@ export class BigMapPage extends Component {
         this.layout?.setEventScope?.(this.eventScope);
         this.worldView?.setEventScope?.(this.eventScope);
         this.buildUi(this.data);
-        this.applyArt();
         this.ready = true;
         this.render(this.data);
         if (this.eventScope) EventMgr.instance.emit(BigMapUiEvent.Ready, { scope: this.eventScope });
         else EventMgr.instance.emit(BigMapUiEvent.Ready);
+        this.initialWorldFocus = undefined;
     }
 
     setDockVisibilityListener(listener: ((visible: boolean) => void) | null): void {
@@ -184,17 +190,18 @@ export class BigMapPage extends Component {
 
     private buildUi(data: IBigMapViewState): void {
         const { width, height } = this.size;
+        this.baseBuilt = false;
         const ui = this.layout;
         ui.initialize(data, this.navigationHeight);
         ui.setRallyAutoJoinOpen(this.rallyAutoJoinOpen);
         ui.mountWorld(this.worldView.node);
         this.worldView.node.setPosition(0, 0, 0);
 
-        if (this.art) this.worldView.setArt(this.art);
+        this.applyArt();
         const insets = { top: BIGMAP_TOP_HUD_HEIGHT, bottom: this.navigationHeight };
-        this.worldView.build(data, width, height, insets);
-        ui.buildBase(data, width, height, (insets.bottom - insets.top) / 2);
+        this.worldView.build(data, width, height, insets, this.initialWorldFocus);
         this.mode = data.ui.mode;
+        this.ensureBase(data);
         this.applyMode();
     }
 
@@ -202,13 +209,36 @@ export class BigMapPage extends Component {
         this.worldView.node.active = this.mode === BigMapMode.World;
     }
 
-    private sendIntent(intent: BigMapIntentEvent): void {
+    private sendIntent(intent: IBigMapIntentEvent['intent']): void {
         if (!this.ready || this.enteringBattle) return;
         EventMgr.instance.emit(BigMapUiEvent.Intent, this.eventScope ? { intent, scope: this.eventScope } : { intent });
     }
 
     private acceptsScope(scope?: string): boolean {
         return !this.eventScope || scope === this.eventScope;
+    }
+    private onIntent(event: IBigMapIntentEvent): void {
+        if (!this.acceptsScope(event.scope)) return;
+        const data = this.data;
+        if (event.intent.kind !== BigMapIntent.ConfirmCampMove || !data || !data.ui.campMoveTargetValid) return;
+        const name = this.campMoveTargetName(data, data.ui.selectedBaseHexId);
+        void CommonTips.open({
+            userData: {
+                content: `是否把基地搬到这个【${name}】所在的范围`,
+                sureText: '确定',
+                cancelText: '取消',
+                onSure: () => this.sendIntent({ kind: BigMapIntent.Primary }),
+                onCancel: () => this.sendIntent({ kind: BigMapIntent.Clear }),
+            },
+        });
+    }
+    private campMoveTargetName(data: IBigMapViewState, hexId: number): string {
+        for (const city of data.cities.values()) {
+            if (city.hexId === hexId) return city.name;
+        }
+        const base = data.world.bases.find((entry) => entry.hexId === hexId);
+        if (base) return base.name;
+        return data.cities.get(data.ui.pendingCampMoveId)?.name ?? '据点名';
     }
     private onRender(event: IBigMapRenderEvent): void {
         if (!this.acceptsScope(event.scope)) return;
@@ -221,8 +251,11 @@ export class BigMapPage extends Component {
         const command = event.command;
         if (command.kind === BigMapViewCommand.Rewards) {
             showRewardQueued(command.rewards.map(reward => ({ resId: reward.resId, number: reward.amount })));
-        } else if (command.kind === BigMapViewCommand.Feedback) this.feedback(command);
-        else if (command.kind === BigMapViewCommand.FocusWorld) this.worldView.focusOn(command.hexId);
+        }         else if (command.kind === BigMapViewCommand.Feedback) this.feedback(command);
+        else if (command.kind === BigMapViewCommand.FocusWorld) {
+            if (command.hexId !== this.initialWorldFocus) this.worldView.focusOn(command.hexId);
+        }
+        else if (command.kind === BigMapViewCommand.CampMoveBuilt) this.worldView.playCampMoveBuildFx(command.hexId);
         else this.layout.focusBase(command.hexId);
     }
     private render(data: IBigMapViewState): void {
@@ -239,7 +272,15 @@ export class BigMapPage extends Component {
         this.refreshAll(data);
     }
 
+    private ensureBase(data: IBigMapViewState): void {
+        if (this.mode !== BigMapMode.Base || this.baseBuilt) return;
+        const { width, height } = this.size;
+        this.layout.buildBase(data, width, height, (this.navigationHeight - BIGMAP_TOP_HUD_HEIGHT) / 2);
+        this.baseBuilt = true;
+    }
+
     private refreshAll(data: IBigMapViewState): void {
+        this.ensureBase(data);
         this.loadRolePortraits(data);
         this.layout.render(data);
         this.refreshInfo(data);
@@ -305,7 +346,21 @@ export class BigMapPage extends Component {
         return buildBigMapCityPopupContent(city);
     }
     private refreshInfoContent(data: IBigMapViewState): void {
-
+        if (data.ui.pendingCampMoveId > 0 && data.ui.selectedBaseHexId >= 0) {
+            this.closeCityPopup();
+            this.closeMonsterPopup();
+            this.closeInfoPopup();
+            return;
+        }
+        if (data.ui.otherBaseDefenseVisible && data.ui.selectedOtherBaseHexId >= 0) {
+            this.closeCityPopup();
+            this.closeMonsterPopup();
+            const defense = buildBigMapOtherBaseDefenseContent(data);
+            if (defense) {
+                this.showInfoPopup(defense);
+                return;
+            }
+        }
         this.layout.renderPlotCard(this.buildPlotCardContent(data));
         const city = this.mode === BigMapMode.World && this.selectedCityId !== 0 ? data.cities.get(this.selectedCityId) : null;
         if (city && data.ui.campRolesVisible) {
@@ -466,6 +521,14 @@ export class BigMapPage extends Component {
         this.rolePortraits.set(avatarId, frame);
         this.worldView.setRolePortrait(avatarId, frame);
         if (this.data) this.refreshInfo(this.data);
+    }
+
+    suspendForBattle(): void {
+        this.enteringBattle = true;
+        this.closeInfoPopup();
+        this.closeMonsterPopup();
+        this.closeCityPopup();
+        this.setRallyAutoJoinOpen(false);
     }
 
     onDestroy(): void {

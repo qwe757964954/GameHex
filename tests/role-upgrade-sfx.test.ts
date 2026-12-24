@@ -38,6 +38,7 @@ const CARD_PAGE_SRC = read('assets/script/app/card/CardUpgradedPage.ts');
 const MONSTER_PANEL_SRC = read('assets/script/app/territory/view/TerritoryMonsterBoxPanel.ts');
 const GEM_POPUP_SRC = read('assets/script/app/role/RoleGemInfoPopup.ts');
 const ROLE_CONTROLLER_SRC = read('assets/script/app/role/RoleController.ts');
+const MILITIA_TALENT_SRC = read('assets/script/app/role/MilitiaTalentPage.ts');
 const FX_SRC = read('assets/script/app/common/UiUpgradeFx.ts');
 
 // ============================================================
@@ -147,8 +148,7 @@ test('C2｜巡逻宝箱：成功 = 升级成功音，失败 = 升级失败音，
     assert.match(MONSTER_PANEL_SRC, /if \(this\.closing\) return;/, '关闭途中不播（节点马上跟着销毁）');
 });
 
-test('C3｜装备升级（等级 +1）用「升级成功」字、装备强化（品阶 +1）用「升阶成功」字，两者都配通用成功音', () => {
-    // 2026-12-09 第 171 批：口径改成「等级 +1 = 升级 / 品阶 +1 = 强化」（用户截图报过文案与图标反了），
+test('C3｜装备升级（等级 +1）用「升级成功」字、装备强化（品阶 +1）用「升阶成功」字，两者都配通用成功音', () => {    // 2026-12-09 第 171 批：口径改成「等级 +1 = 升级 / 品阶 +1 = 强化」（用户截图报过文案与图标反了），
     // 字特效跟着**行为**走：等级（单件 + 一键）→ levelUp(shengji)；品阶 → rankUp(shengjie)。
     const buildBlock = EQUIP_PAGE_SRC.slice(
         EQUIP_PAGE_SRC.indexOf('private async onBuildClick'),
@@ -190,4 +190,20 @@ test('C4｜宝石镶嵌成功播通用成功音；卸下不播', () => {
     assert.equal(RoleActions.isGemInlaySuccess({ kind: 'down' } as never), false);
     assert.doesNotMatch(ROLE_CONTROLLER_SRC, /AudioMgr|playSound/,
         '控制器不许自己引音频（`AudioMgr` 带 cc）');
+});
+
+test('C5｜天赋激活成功播通用成功音 + 升级成功字特效，字特效没演成才退回文案提示', () => {
+    assert.match(MILITIA_TALENT_SRC, /this\.upgradeFx = new UiUpgradeFx\(this\.node\);/);
+    assert.match(MILITIA_TALENT_SRC,
+        /private playUpgradeSuccess\(\): boolean \{\s*void AudioMgr\.instance\.playSound\(GAME_AUDIO\.upgradeSuccess, this\.resourceScope\);\s*return this\.upgradeFx\?\.play\(UI_UPGRADE_ANIMATION\.LevelUp\) === true;/,
+        '天赋激活成功要一把起通用成功音和「升级成功」字特效');
+    assert.match(MILITIA_TALENT_SRC, /if \(!this\.playUpgradeSuccess\(\)\) FW\.showTip\(ROLE_TEXTS\.talentUpOk\);/,
+        '字特效能播就不叠 toast；播不成才退回文案');
+    assert.match(MILITIA_TALENT_SRC,
+        /protected onOpen\(\): void \{[\s\S]{0,600}?this\.upgradeFx\?\.reset\(\);\s*this\.upgradeFx\?\.load\(this\.assets\);/);
+    assert.match(MILITIA_TALENT_SRC, /protected update\(\): void \{\s*this\.upgradeFx\?\.step\(\);/,
+        'update 里推进到点收起');
+    assert.match(MILITIA_TALENT_SRC,
+        /public _internalReleaseResources\(\): void \{\s*this\.upgradeFx\?\.reset\(\);/,
+        '交还资源时收干净');
 });

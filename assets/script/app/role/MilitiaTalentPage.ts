@@ -2,6 +2,10 @@ import { _decorator, Button, Label, Node, Sprite, UITransform, type SpriteFrame 
 import { PopupBase } from '../../framework/ui/PopupBase';
 import { EventMgr } from '../../framework/event/EventMgr';
 import { FW } from '../../framework/FW';
+import { AudioMgr } from '../../framework/audio/AudioMgr';
+import { UiUpgradeFx } from '../common/UiUpgradeFx';
+import { UI_UPGRADE_ANIMATION } from '../common/UiUpgradeFxTable';
+import { GAME_AUDIO } from '../ResConst';
 import { VirtualScrollView } from '../../vscrollview/VScrollView';
 import { RefUtil } from '../../framework/ref/RefUtil';
 import { REWARD_ITEM_DETAIL_INTENT } from '../common/RewardItemEvents';
@@ -21,7 +25,7 @@ import { ITEM_TABLE } from '../../core/config/TableNames';
 import { NetRequestStatus } from '../net/RequestGuard';
 const { ccclass, property } = _decorator;
 
-const GOLD_ICON_PATH = 'icons/resource/图标_幻灵玉';
+const GOLD_ICON_PATH = 'icons/resource/图标_钻石';
 const WATER = {
     duration: 450,
     initialDepth: 0.75,
@@ -122,8 +126,10 @@ export class MilitiaTalentPage extends PopupBase {
     private patternTransform: UITransform = null!;
     private patternTileWidth = 0;
     private patternTileHeight = 0;
+    private upgradeFx: UiUpgradeFx | null = null;
 
     protected onInit(): void {
+        this.upgradeFx = new UiUpgradeFx(this.node);
         this.viewport = this.list.node.getComponent(UITransform);
         this.waterArtAspect = this.water.height / this.water.width;
         this.patternTransform = this.waterPattern.node.getComponent(UITransform);
@@ -153,6 +159,8 @@ export class MilitiaTalentPage extends PopupBase {
         this.water.node.active = false;
         this.waterPatternClip.node.active = false;
         this.waterPatternStartedAt = performance.now();
+        this.upgradeFx?.reset();
+        this.upgradeFx?.load(this.assets);
     }
 
     protected onViewReady(): Promise<void> {
@@ -160,6 +168,7 @@ export class MilitiaTalentPage extends PopupBase {
     }
 
     protected update(): void {
+        this.upgradeFx?.step();
         if (this.isPopupOpen && (!this.isCovered || this.pendingSnapshot)) this.renderWaterAndDetail();
     }
 
@@ -167,6 +176,17 @@ export class MilitiaTalentPage extends PopupBase {
         this.unschedule(this.refreshListViewport);
         this.pendingSnapshot = null;
         this.hideInfo();
+    }
+
+    public onDestroy(): void {
+        this.upgradeFx?.reset();
+        this.upgradeFx = null;
+        super.onDestroy();
+    }
+
+    public _internalReleaseResources(): void {
+        this.upgradeFx?.reset();
+        super._internalReleaseResources();
     }
 
     private onListResize(): void {
@@ -353,7 +373,7 @@ export class MilitiaTalentPage extends PopupBase {
                 FW.showTip(result === NetRequestStatus.Offline ? ROLE_TEXTS.offline : ROLE_TEXTS.failed);
                 return;
             }
-            FW.showTip(ROLE_TEXTS.talentUpOk);
+            if (!this.playUpgradeSuccess()) FW.showTip(ROLE_TEXTS.talentUpOk);
             EventMgr.instance.emit(RoleEvent.TalentChanged);
             await this.refresh();
         } finally {
@@ -362,6 +382,12 @@ export class MilitiaTalentPage extends PopupBase {
                 button.interactable = true;
             }
         }
+    }
+
+    /** 天赋激活成功：通用「升级成功」音 + 屏正中字特效；字特效能播就不再叠 toast。 */
+    private playUpgradeSuccess(): boolean {
+        void AudioMgr.instance.playSound(GAME_AUDIO.upgradeSuccess, this.resourceScope);
+        return this.upgradeFx?.play(UI_UPGRADE_ANIMATION.LevelUp) === true;
     }
 
     private async showInfo(detail: IMilitiaTalentDetail): Promise<void> {

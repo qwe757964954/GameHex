@@ -87,13 +87,11 @@ import {
     MAIL_TEXTS,
     formatText,
 } from '../assets/script/app/mail/MailTexts';
-import { assetPath } from './helpers/asset-paths';
+import { assetExists, assetPath } from './helpers/asset-paths';
 
 const MAIL_DIR = assetPath('ui/Mail');
 const PREFAB_MAIN = `${MAIL_DIR}/Mail.prefab`;
 const PREFAB_DETAIL = `${MAIL_DIR}/MailDetail.prefab`;
-/** 槽位组件的 cid（`MailRewardSlot.ts.meta` 的 uuid 压缩形；C3 会逐个反解核一遍）。 */
-const SLOT_CID = 'b0e99pgWGhJdaYFY7VNPNqA';
 /** `VirtualScrollView` 的 cid（同上）。 */
 const LIST_CID = '544earF5qRLB4JTuTnSr11+';
 
@@ -430,8 +428,8 @@ test('A19 `buildMailRowView` 的标题缺省给空串（不把 undefined 写进 
     assert.equal(view.title, '');
 });
 
-test('A20 奖励列表的四个几何口径值（容器 512×110 / 一格 108 / colGap 16）', () => {
-    assert.equal(MAIL_REWARD_SLOT_SIZE, 108);
+test('A20 奖励列表的四个几何口径值（容器 512×110 / 一格 96（公共 RewardItem）/ colGap 16）', () => {
+    assert.equal(MAIL_REWARD_SLOT_SIZE, 96);
     assert.equal(MAIL_REWARD_SLOT_GAP, 16);
     assert.equal(MAIL_REWARD_LIST_WIDTH, 512);
     assert.equal(MAIL_REWARD_LIST_HEIGHT, 110);
@@ -455,17 +453,19 @@ test('A21 ⚠️ 居中的**唯一真源**是 `VirtualScrollView.autoCenter` —
 // B. 美术口径
 // ============================================================
 
-test('B1 邮件新切图 17 张 + 共用印章都在 `image/mail/` / `image/common/`（少一张就是一个白框，且**不报错**）', () => {
+test('B1 邮件切图与公共面板/印章都落盘（少一张就是一个白框，且**不报错**）', () => {
     for (const [key, name] of Object.entries(MAIL_ART_NAMES)) {
-        if (key === 'takenStamp') continue;
+        if (key === 'takenStamp' || key === 'popupFrame' || key === 'headerWood') continue;
         const file = assetPath(`${MAIL_ART_ROOT}/${name}.png`);
         assert.ok(existsSync(file), `缺图：${file}（逻辑名 ${key}）`);
         assert.ok(existsSync(`${file}.meta`), `缺 .meta：${file}.meta`);
         assert.equal(metaOf(file).packable, false, `${name} 必须 packable=false（切片图集会破坏九宫 / 尺寸）`);
         assert.equal(/^[A-Za-z0-9_]+$/.test(name), true, `图片文件名必须纯 ASCII：${name}`);
     }
+    assert.equal(existsSync(assetPath('image/common/ui/panel/bg.png')), true, '公共面板底框没落盘');
+    assert.equal(existsSync(assetPath('image/common/ui/panel/title.png')), true, '公共标题木牌没落盘');
     assert.equal(existsSync(assetPath('image/common/act_taken_stamp.png')), true, '印章共用图没落盘');
-    assert.equal(Object.keys(MAIL_ART_NAMES).length, 18, '17 张邮件切图 + 1 张共用印章');
+    assert.equal(Object.keys(MAIL_ART_NAMES).length, 16, '13 张邮件切图 + 2 张公共面板件 + 1 张共用印章');
 });
 
 test('B2 复用的 2 张公共图确实存在（关闭钮与印章，不另存第二份）', () => {
@@ -476,14 +476,13 @@ test('B2 复用的 2 张公共图确实存在（关闭钮与印章，不另存�
     }
 });
 
-test('B3 ⚠️ 九宫 9 张：边框必须落在 `.png.meta`，且 `rawW − left − right === 中心格宽`', () => {
+test('B3 ⚠️ 九宫 8 张：边框必须落在 `.png.meta`，且 `rawW − left − right === 中心格宽`', () => {
     // 边框值来自切图包规范 `mail_slice_spec_720x1280.md`：border(L/R/T/B) 与中心格 grid。
     // `rawW/rawH` 同时与 PNG 的 IHDR 对账。未读胶囊已改成按效果图 1:1 绘制的整图（92×38，SIMPLE）。
     const want: Record<string, { grid: [number, number, number, number]; raw: [number, number] }> = {
-        bg_popup_frame: { grid: [46, 46, 128, 168], raw: [220, 260] },
         bg_list_content: { grid: [28, 28, 144, 210], raw: [200, 266] },
         bg_item_card: { grid: [28, 28, 144, 180], raw: [200, 236] },
-        bg_letter_paper: { grid: [32, 32, 176, 136], raw: [240, 200] },
+        bg_letter_paper: { grid: [60, 60, 410, 134], raw: [530, 254] },
         divider_ornament: { grid: [24, 0, 232, 24], raw: [280, 24] },
         btn_blue_primary: { grid: [24, 20, 132, 28], raw: [180, 68] },
         btn_yellow_primary: { grid: [22, 18, 80, 20], raw: [124, 56] },
@@ -541,19 +540,25 @@ test('B5 `mailArtPath`：未知 key 返 null（不抛）；已知 key 给**装�
     assert.equal(mailArtPath('nope'), null);
     // 记忆规则 57：`resources` 索引里只登记 `<path>/spriteFrame`，裸路径 load 不到
     assert.equal(mailArtPath('takenStamp'), `${COMMON_ART_ROOT}/act_taken_stamp/spriteFrame`);
+    assert.equal(mailArtPath('popupFrame'), 'image/common/ui/panel/bg/spriteFrame');
+    assert.equal(mailArtPath('headerWood'), 'image/common/ui/panel/title/spriteFrame');
     for (const [key, name] of Object.entries(MAIL_ART_NAMES)) {
-        if (key === 'takenStamp') continue;
+        if (key === 'takenStamp' || key === 'popupFrame' || key === 'headerWood') continue;
         assert.equal(mailArtPath(key), `${MAIL_ART_ROOT}/${name}/spriteFrame`, `逻辑名 ${key}`);
     }
 });
 
-test('B6 奖励格使用邮件切图包自带底图 `slot_item_blue`（不再叠 `image/frame` 品质框）', () => {
-    const file = assetPath(`${MAIL_ART_ROOT}/${MAIL_ART_NAMES.slotFrame}.png`);
-    const meta = JSON.parse(readFileSync(`${file}.meta`, 'utf8')) as { uuid?: string };
-    assert.ok(meta.uuid, '槽位底图必须已导入');
+test('B6 详情奖励格使用工程公共 `RewardItem.prefab`（不再保留邮件自带 `slot_item_blue` / 示例图标）', () => {
+    assert.equal('slotFrame' in MAIL_ART_NAMES, false, 'slotFrame 已随公共 RewardItem 退场');
+    assert.equal('slotIconSample' in MAIL_ART_NAMES, false, 'slotIconSample 已随公共 RewardItem 退场');
+    assert.equal(assetExists(`${MAIL_ART_ROOT}/slot_item_blue.png`), false, '邮件切图包不再保留 slot_item_blue 副本');
     const detail = readFileSync('assets/script/app/mail/MailDetailPage.ts', 'utf8');
-    assert.equal(detail.includes('QUALITY_FRAME'), false, '详情页不再依赖品质框目录');
-    assert.equal(detail.includes('qualityFrameName'), false, '详情页不再叠加品质框');
+    assert.ok(detail.includes("from '../common/RewardItemView'"), '详情页应引用公共 RewardItemView');
+    assert.ok(detail.includes('node.getComponent(RewardItemView)'), '奖励格应取节点上的公共 RewardItemView');
+    assert.ok(detail.includes('slot.render({ resId: reward.resId, amount: reward.number, quality: reward.quality })'),
+        '奖励格按邮件奖励数据渲染公共物品');
+    assert.equal(detail.includes('MailRewardSlot'), false, '旧 MailRewardSlot 槽组件已退场');
+    assert.equal(detail.includes('mailRewardIconRef'), false, '奖励图标不再走邮件自解析');
 });
 
 // ============================================================
@@ -632,7 +637,7 @@ test('C3 ⚠️ 脚本组件的 `__type__` 都能从对应 `.ts.meta` 的 uuid �
         'assets/script/app/mail/MailPage.ts',
         'assets/script/app/mail/MailDetailPage.ts',
         'assets/script/app/mail/MailRow.ts',
-        'assets/script/app/mail/MailRewardSlot.ts',
+        'assets/script/app/common/RewardItemView.ts',
         'assets/script/app/common/PanelHeader.ts',
         'assets/script/app/common/RedDot.ts',
     );
@@ -646,10 +651,10 @@ test('C3 ⚠️ 脚本组件的 `__type__` 都能从对应 `.ts.meta` 的 uuid �
 test('C4 ⚠️ 几何：反解回 720×1280 画布后必须等于效果图布局（差分 0.5px）', () => {
     const P = loadPrefab(PREFAB_MAIN);
     assertCanvas(P, 'PanelBg', { left: 50, top: 169, w: 620, h: 952 });
-    assertCanvas(P, 'TitleBg', { cx: 360, cy: 176, w: 460, h: 98 });
-    assertCanvas(P, 'Title', { cx: 360, cy: 174, w: 300, h: 64 });
+    assertCanvas(P, 'TitleBg', { cx: 360, cy: 176, w: 420, h: 122 });
+    assertCanvas(P, 'Title', { cx: 360, cy: 178, w: 300, h: 54 });
     assertCanvas(P, 'CloseBtn', { cx: 644, cy: 189, w: 64, h: 64 });
-    assertCanvas(P, 'MailBanner', { left: 90, top: 271, w: 540, h: 234 });
+    assertCanvas(P, 'MailBanner', { left: 90, top: 271, w: 540, h: 236 });
     assertCanvas(P, 'MailBanner/BannerTitle', { left: 121, cy: 413 });
     assertCanvas(P, 'MailBanner/BannerSub', { left: 121, cy: 465 });
     assertCanvas(P, 'MailBanner/UnreadChip', { cx: 564, cy: 310, w: 92, h: 38 });
@@ -667,14 +672,15 @@ test('C4 ⚠️ 几何：反解回 720×1280 画布后必须等于效果图布�
 
     const D = loadPrefab(PREFAB_DETAIL);
     assertCanvas(D, 'PanelBg', { left: 50, top: 210, w: 620, h: 892 });
-    assertCanvas(D, 'TitleBg', { cx: 360, cy: 214, w: 460, h: 98 });
-    assertCanvas(D, 'Title', { cx: 360, cy: 212, w: 300, h: 64 });
-    assertCanvas(D, 'CloseBtn', { cx: 644, cy: 228, w: 64, h: 64 });
+    // 标题木牌 / 标题字与邮件列表共用公共件：420×122 木牌 + 40/50 字样式，相对面板顶边的落点与列表一致
+    assertCanvas(D, 'TitleBg', { cx: 360, cy: 216, w: 420, h: 122 });
+    assertCanvas(D, 'Title', { cx: 360, cy: 218, w: 300, h: 54 });
+    assertCanvas(D, 'CloseBtn', { cx: 644, cy: 230, w: 64, h: 64 });
     assertCanvas(D, 'MailTitle', { cx: 360, cy: 338, w: 440, h: 46 });
     assertCanvas(D, 'SenderLabel', { left: 127, right: 357, cy: 386 });
     assertCanvas(D, 'RemainLabel', { left: 395, cy: 386 });
     assertCanvas(D, 'SplitLine', { cx: 360, cy: 423, w: 530, h: 22 });
-    assertCanvas(D, 'LetterPaper', { left: 95, top: 449, w: MAIL_LETTER_WIDTH, h: MAIL_LETTER_HEIGHT_WITH_REWARD });
+    assertCanvas(D, 'LetterPaper', { left: 95, top: 451, w: MAIL_LETTER_WIDTH, h: MAIL_LETTER_HEIGHT_WITH_REWARD });
     assertCanvas(D, 'LetterPaper/ContentView', { left: 131, top: 483, w: 466, h: MAIL_CONTENT_HEIGHT_WITH_REWARD });
     assertCanvas(D, 'AttachTitle', { cx: 360, cy: 748, w: 530, h: 42 });
     assertCanvas(D, 'AttachTitle/LineLeft', { cx: 195, cy: 748, w: 200, h: 17 });
@@ -686,35 +692,34 @@ test('C4 ⚠️ 几何：反解回 720×1280 画布后必须等于效果图布�
     // 奖励列表：视口 anchor (0,0.5)，盒内左内边距 9（95 + 9 = 104）
     assertCanvas(D, 'RewardBox/RewardList', { left: 104, top: 796, w: 512, h: 110 });
     assertCanvas(D, 'RewardBox/RewardList/content', { left: 104, top: 796, w: 512, h: 110 });
-    // item 模板：108×108，落在 content 局部 x=54（= itemW/2，横向公式第一格的中心）
-    assertCanvas(D, 'RewardBox/RewardList/content/RewardSlotTemplate', {
-        cx: 104 + 54, cy: 851, w: MAIL_REWARD_SLOT_SIZE, h: MAIL_REWARD_SLOT_SIZE,
-    });
-    assertCanvas(D, 'RewardBox/RewardList/content/RewardSlotTemplate/Icon', { cx: 157, cy: 850, w: 64, h: 80 });
-    // 一格 = 108 + colGap 16 ⇒ 步进 124：配置项在下面钉死、真机位置由端到端探针量。
+    // 奖励格走公共 RewardItem.prefab（96×96，itemPrefab 实例化，content 下不再预摆模板节点）
+    assert.equal(D.pick('RewardBox/RewardList/content/RewardSlotTemplate'), null, 'content 下不该再有 RewardSlotTemplate');
+    // 一格 = 96 + colGap 16 ⇒ 步进 112：配置项在下面钉死、真机位置由端到端探针量。
     const contentWidth = (n: number): number =>
         n * MAIL_REWARD_SLOT_SIZE + (n - 1) * MAIL_REWARD_SLOT_GAP;
-    // 「装得下」的边界：4 格 480 < 512（居中）、5 格 604 > 512（从左边排起）
+    // 「装得下」的边界：4 格 432 < 512（居中，左右各 40）、5 格 544 > 512（从左边排起）
     assert.ok(contentWidth(4) < MAIL_REWARD_LIST_WIDTH, '4 格应当装得下（居中那支）');
     assert.ok(contentWidth(5) > MAIL_REWARD_LIST_WIDTH, '5 格应当装不下（offset 0 那支）');
-    assert.equal((MAIL_REWARD_LIST_WIDTH - contentWidth(4)) / 2, 16);
+    assert.equal((MAIL_REWARD_LIST_WIDTH - contentWidth(4)) / 2, 40);
 });
 
-test('C4b 标题木牌文字：字号 46、行高 56、粗体 + 描边 3px；收件箱暖米白字，详情纯白字', () => {
-    for (const [file, text, color, outline] of [
-        [PREFAB_MAIN, '邮件', { __type__: 'cc.Color', r: 249, g: 241, b: 208, a: 255 }, { __type__: 'cc.Color', r: 80, g: 48, b: 24, a: 255 }],
-        [PREFAB_DETAIL, '邮件详情', { __type__: 'cc.Color', r: 255, g: 255, b: 255, a: 255 }, { __type__: 'cc.Color', r: 72, g: 40, b: 24, a: 255 }],
-    ] as const) {
-        const P = loadPrefab(file);
-        const label = P.comp(P.pick('Title'), 'cc.Label');
-        assert.equal(label._string, text);
-        assert.equal(label._fontSize, 46);
-        assert.equal(label._lineHeight, 56);
-        assert.equal(label._isBold, true);
-        assert.deepEqual(label._color, color);
-        assert.equal(label._enableOutline, true);
-        assert.equal(label._outlineWidth, 3);
-        assert.deepEqual(label._outlineColor, outline);
+test('C4b 标题木牌文字：收件箱与详情统一公共标题样式（40/50 + 2px 描边），不再出现两套风格', () => {
+    const P = loadPrefab(PREFAB_MAIN);
+    const D = loadPrefab(PREFAB_DETAIL);
+    const main = P.comp(P.pick('Title'), 'cc.Label');
+    assert.equal(main._string, '邮件');
+    const detail = D.comp(D.pick('Title'), 'cc.Label');
+    assert.equal(detail._string, '邮件详情');
+    for (const [name, label] of [['Mail', main], ['MailDetail', detail]] as const) {
+        assert.equal(label._fontSize, 40, `${name} 标题字号`);
+        assert.equal(label._lineHeight, 50, `${name} 标题行高`);
+        assert.equal(label._spacingX, 4, `${name} 标题字距`);
+        assert.equal(label._isBold, true, `${name} 标题粗体`);
+        assert.deepEqual(label._color, { __type__: 'cc.Color', r: 255, g: 250, b: 235, a: 255 }, `${name} 标题颜色`);
+        assert.equal(label._enableOutline, true, `${name} 标题描边开关`);
+        assert.equal(label._outlineWidth, 2, `${name} 标题描边宽度`);
+        assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 92, g: 45, b: 12, a: 255 }, `${name} 标题描边色`);
+        assert.equal(label._enableShadow, false, `${name} 标题阴影`);
     }
     // 关闭按钮的形态与落点由 `tests/close-button-placement.test.ts` 全局守
 });
@@ -756,7 +761,7 @@ test('C4c 关键字号/行高按效果图实测对齐（横幅、行卡、主按
     dbox('MailTitle', 36, 46);
     dbox('SenderLabel', 24, 32);
     dbox('RemainLabel', 24, 32);
-    dbox('LetterPaper/ContentView', 29, 44);
+    dbox('LetterPaper/ContentView', 29, 45);
     dbox('AttachTitle/Title', 30, 38);
     dbox('TakeBtn/Label', 33, 41);
 });
@@ -768,7 +773,11 @@ test('C4d 字体：两个 prefab 的 Label 全部使用系统中文字体 Micros
         const labels = prefab.objs.filter((o: any) => o && o.__type__ === 'cc.Label');
         assert.ok(labels.length > 0, `${name} 必须有 Label`);
         for (const label of labels) {
-            assert.equal(label._fontFamily, 'Microsoft YaHei', `${name} ${label._string} 字体族`);
+            // 顶部标题木牌字（两页共用公共字样式）走 Arial，其余标签走系统中文字体
+            const isPanelTitle = (name === 'Mail' && label._string === '邮件')
+                || (name === 'MailDetail' && label._string === '邮件详情');
+            const wantFamily = isPanelTitle ? 'Arial' : 'Microsoft YaHei';
+            assert.equal(label._fontFamily, wantFamily, `${name} ${label._string} 字体族`);
             assert.equal(label._isSystemFontUsed, true, `${name} ${label._string} 必须用系统字体`);
         }
     }
@@ -780,7 +789,7 @@ test('C4d 字体：两个 prefab 的 Label 全部使用系统中文字体 Micros
     for (const path of ['RowView/content/RowTemplate/Time', 'AutoDeleteLabel']) {
         assert.equal(P.comp(P.pick(path), 'cc.Label')._isBold, false, `${path} 应为常规体`);
     }
-    for (const path of ['Title', 'MailTitle', 'LetterPaper/ContentView', 'AttachTitle/Title', 'RewardBox/RewardList/content/RewardSlotTemplate/Amount', 'TakeBtn/Label']) {
+    for (const path of ['Title', 'MailTitle', 'LetterPaper/ContentView', 'AttachTitle/Title', 'TakeBtn/Label']) {
         assert.equal(D.comp(D.pick(path), 'cc.Label')._isBold, true, `${path} 应加粗`);
     }
     for (const path of ['SenderLabel', 'RemainLabel']) {
@@ -852,30 +861,33 @@ test('C6 虚拟列表三件套：视口 / content 的 anchor 都是 (0.5,1)，�
 
 test('C7 ⚠️ 九宫格：`cc.Sprite._type` = 1(SLICED) + `_sizeMode` = 0(CUSTOM)，整图保持 SIMPLE', () => {
     const P = loadPrefab(PREFAB_MAIN);
-    for (const path of ['ListBg', 'RowView/content/RowTemplate', 'RowView/content/RowTemplate/ClaimBtn',
+    for (const path of ['PanelBg', 'ListBg', 'RowView/content/RowTemplate', 'RowView/content/RowTemplate/ClaimBtn',
         'RowView/content/RowTemplate/ViewBtn',
         'BatchRemoveBtn', 'GetOneKeyBtn']) {
         const sp = P.comp(P.pick(path), 'cc.Sprite');
         assert.equal(sp._type, 1, `${path} 必须是 SLICED`);
         assert.equal(sp._sizeMode, 0, `${path} 的 sizeMode 必须是 CUSTOM（否则 spriteFrame 回写尺寸）`);
     }
-    for (const path of ['PanelBg', 'TitleBg', 'MailBanner', 'MailBanner/UnreadChip', 'TagRow/TagLineLeft', 'TagRow/TagLineRight',
+    for (const path of ['TitleBg', 'MailBanner', 'MailBanner/UnreadChip', 'TagRow/TagLineLeft', 'TagRow/TagLineRight',
         'RowView/content/RowTemplate/MailIcon', 'RowView/content/RowTemplate/UnreadBadge']) {
         const sp = P.comp(P.pick(path), 'cc.Sprite');
         assert.equal(sp._type, 0, `${path} 是整图，必须 SIMPLE`);
         assert.equal(sp._sizeMode, 0, `${path} 的 sizeMode 必须是 CUSTOM`);
     }
     const D = loadPrefab(PREFAB_DETAIL);
-    for (const path of ['LetterPaper', 'RewardBox', 'TakeBtn']) {
+    for (const path of ['PanelBg', 'LetterPaper', 'RewardBox', 'TakeBtn']) {
         const sp = D.comp(D.pick(path), 'cc.Sprite');
         assert.equal(sp._type, 1, `${path} 必须是 SLICED`);
+        assert.equal(sp._sizeMode, 0, `${path} 的 sizeMode 必须是 CUSTOM`);
     }
-    for (const path of ['PanelBg', 'TitleBg', 'SplitLine', 'RewardBox/RewardList/content/RewardSlotTemplate',
-        'AttachTitle/LineLeft', 'AttachTitle/LineRight']) {
+    for (const path of ['TitleBg', 'SplitLine', 'AttachTitle/LineLeft', 'AttachTitle/LineRight']) {
         assert.equal(D.comp(D.pick(path), 'cc.Sprite')._type, 0, `${path} 必须 SIMPLE`);
     }
-    assert.equal(P.comp(P.pick('PanelBg'), 'cc.Sprite')._spriteFrame.__uuid__, '391d5668-7ed7-4e1f-7194-63b6358eee09@f9941');
-    assert.equal(D.comp(D.pick('PanelBg'), 'cc.Sprite')._spriteFrame.__uuid__, 'f7449f2f-5e20-e7c7-1e4d-32ae5a30c638@f9941');
+    // 背景框 / 标题木牌与邮件列表复用同一张公共件（common/ui/panel/bg + title）
+    assert.equal(P.comp(P.pick('PanelBg'), 'cc.Sprite')._spriteFrame.__uuid__, 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941');
+    assert.equal(P.comp(P.pick('TitleBg'), 'cc.Sprite')._spriteFrame.__uuid__, '39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941');
+    assert.equal(D.comp(D.pick('PanelBg'), 'cc.Sprite')._spriteFrame.__uuid__, 'ec3652f0-bef3-4dfc-b253-7038644cc174@f9941');
+    assert.equal(D.comp(D.pick('TitleBg'), 'cc.Sprite')._spriteFrame.__uuid__, '39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941');
 });
 
 test('C8 行模板的 `@property` 全回填，`button` 指向**本节点**上的 `cc.Button`', () => {
@@ -914,7 +926,7 @@ test('C8 行模板的 `@property` 全回填，`button` 指向**本节点**上的
     assert.match(source, /TITLE_COLOR_READ/);
 });
 
-test('C9 ⚠️ 奖励列表：`RewardBox > RewardList(横向 VirtualScrollView + Mask) > content > 模板`，只有一颗槽组件', () => {
+test('C9 ⚠️ 奖励列表：`RewardBox > RewardList(横向 VirtualScrollView + Mask) > content` 走公共 `RewardItem.prefab`（itemPrefab 模式）', () => {
     const P = loadPrefab(PREFAB_DETAIL);
     const box = P.pick('RewardBox');
     assert.ok(box, '没有 RewardBox');
@@ -930,7 +942,10 @@ test('C9 ⚠️ 奖励列表：`RewardBox > RewardList(横向 VirtualScrollView 
     assert.equal(P.comp(list, 'cc.UITransform')._anchorPoint.x, 0);
     assert.equal(P.comp(list, 'cc.UITransform')._anchorPoint.y, 0.5);
     assert.equal(listScript.direction, 1, 'direction 必须是 1(HORIZONTAL)');
-    assert.equal(listScript.itemCreationMode, 0, 'itemCreationMode 必须是 0(NODE：模板取 content 首子节点)');
+    assert.equal(listScript.itemCreationMode, 1, 'itemCreationMode 必须是 1(PREFAB：格子取公共 RewardItem.prefab)');
+    assert.equal(listScript.itemNode, null, 'PREFAB 模式不再挂内联模板节点');
+    const rewardPrefabUuid = (JSON.parse(readFileSync(assetPath('ui/common/RewardItem.prefab.meta'), 'utf8')) as any).uuid;
+    assert.equal(listScript.itemPrefab?.__uuid__, rewardPrefabUuid, 'itemPrefab 必须指向公共 RewardItem.prefab');
     assert.equal(listScript.gridCount, 1, '一行');
     assert.equal(listScript.spacing, MAIL_REWARD_SLOT_GAP, 'spacing 必须 = 槽间距 16');
     assert.equal(listScript.autoCenter, true, 'autoCenter 必须开 —— 不够一屏时居中');
@@ -938,7 +953,7 @@ test('C9 ⚠️ 奖励列表：`RewardBox > RewardList(横向 VirtualScrollView 
     // ③ 没有 Mask ⇒ 多格会实打实画到弹窗外面
     assert.ok(P.comp(list, 'cc.Mask'), 'RewardList 必须有 cc.Mask');
 
-    // ④ content 与视口同锚点、lpos(0,0)、挂 Widget
+    // ④ content 与视口同锚点、lpos(0,0)、挂 Widget；不再预摆模板节点（格子由 itemPrefab 实例化）
     const content = P.pick('RewardBox/RewardList/content');
     assert.equal(P.comp(content, 'cc.UITransform')._anchorPoint.x, 0);
     assert.equal(P.comp(content, 'cc.UITransform')._anchorPoint.y, 0.5);
@@ -946,31 +961,18 @@ test('C9 ⚠️ 奖励列表：`RewardBox > RewardList(横向 VirtualScrollView 
     assert.equal(content._lpos.y, 0);
     assert.ok(P.comp(content, 'cc.Widget'), 'content 必须挂 cc.Widget（跟着视口高度）');
     assert.equal(listScript.content.__id__, P.objs.indexOf(content), 'RewardList.content 应指向 content 节点');
+    assert.deepEqual((content._children ?? []).map((c) => P.byId(c.__id__)._name), [], 'content 下不该再有预摆模板');
 
-    // ⑤ 模板：一颗，挂槽组件，`frame`/`icon`/`amountLabel` 指对节点；列表按 content 的**首子节点**取模板
-    assert.deepEqual((content._children as any[]).map((c) => P.byId(c.__id__)._name), ['RewardSlotTemplate']);
-    const template = P.objs[content._children[0].__id__];
-    assert.equal(template._lpos.x, MAIL_REWARD_SLOT_SIZE / 2, '模板 x = itemW/2（横向公式第一格的中心）');
-    const slot = P.comp(template, SLOT_CID);
-    assert.ok(slot, '模板必须挂 MailRewardSlot');
-    const nodeName = (ref: any) => P.byId(P.byId(ref.__id__).node.__id__)._name;
-    assert.equal(nodeName(slot.frame), 'RewardSlotTemplate');
-    assert.equal(nodeName(slot.icon), 'Icon');
-    assert.equal(nodeName(slot.amountLabel), 'Amount');
-    const sf = (name: string) => `${(JSON.parse(readFileSync(assetPath(`${MAIL_ART_ROOT}/${name}.png.meta`), 'utf8')) as any).uuid}@f9941`;
-    assert.equal(P.comp(template, 'cc.Sprite')._spriteFrame.__uuid__, sf(MAIL_ART_NAMES.slotFrame),
-        '模板底图必须是 slot_item_blue');
-    assert.equal(P.comp(P.pick('RewardBox/RewardList/content/RewardSlotTemplate/Icon'), 'cc.Sprite')._spriteFrame.__uuid__,
-        sf(MAIL_ART_NAMES.slotIconSample), '图标默认填示例图标（运行时按奖励替换）');
-    const amount = P.comp(P.pick('RewardBox/RewardList/content/RewardSlotTemplate/Amount'), 'cc.Label');
-    assert.equal(amount._fontSize, 25);
-    assert.equal(amount._isBold, true);
-    assert.equal(amount._enableOutline, true);
-    assert.equal(P.comp(P.pick('RewardBox/RewardList/content/RewardSlotTemplate/Amount'), 'cc.UITransform')._anchorPoint.x, 1);
+    // ⑤ 槽位尺寸与公共 RewardItem 根节点一致（MailTable.MAIL_REWARD_SLOT_SIZE 对账真源）
+    const item = loadPrefab(assetPath('ui/common/RewardItem.prefab'));
+    const itemUt = item.comp(item.root, 'cc.UITransform');
+    assert.equal(itemUt._contentSize.width, MAIL_REWARD_SLOT_SIZE, '槽宽应等于公共 RewardItem 根节点宽');
+    assert.equal(itemUt._contentSize.height, MAIL_REWARD_SLOT_SIZE, '槽高应等于公共 RewardItem 根节点高');
 
-    // ⑥ 全文档**只许一颗** MailRewardSlot：多出来就是又走回「预摆 N 格」
-    const slotCids = P.objs.filter((o: any) => o && o.__type__ === SLOT_CID);
-    assert.equal(slotCids.length, 1, `MailRewardSlot 只该有 1 个（模板），实得 ${slotCids.length} 个`);
+    // ⑥ 旧自定义槽组件（MailRewardSlot / RewardSlotTemplate）整棵退场
+    assert.equal(P.pick('RewardBox/RewardList/content/RewardSlotTemplate'), null, '旧 RewardSlotTemplate 应删除');
+    const oldSlotCids = P.objs.filter((o: any) => o && o.__type__ === 'b0e99pgWGhJdaYFY7VNPNqA');
+    assert.equal(oldSlotCids.length, 0, 'prefab 里不该再有 MailRewardSlot 组件');
 });
 
 test('C10 两个页面的 `@property` 全部回填（详情页认一个 `rewardList`，不再认 `rewardSlots`）', () => {
@@ -1120,14 +1122,18 @@ test('D9 文案全在 `MailTexts`，页面不造字符串（自动删除提示�
         '页面头部之外不许出现中文字面量');
 });
 
-test('D10 ⚠️ 详情页奖励列表的接线：`renderItemFn` 属性赋值 + 开箱后等一帧再 `refreshList`', () => {
+test('D10 ⚠️ 详情页奖励列表的接线：`renderItemFn` 属性赋值 + 公共 RewardItemView 渲染 + 开箱后 `refreshList`', () => {
     const text = stripSourceComments(src('MailDetailPage.ts'));
     // ① item 回调：普通属性赋值，不是事件订阅；每次 onInit 写同一组回调即可。
     assert.equal(text.includes('rewardRendererBound'), false, '属性赋值不需要布尔门闩');
     assert.ok(text.includes('renderItemFn'), '详情页没接 renderItemFn');
     assert.ok(/renderRewardSlot\(node, index\)/.test(text), '回调应转发到 renderRewardSlot(node, index)');
-    // ② 图必须**先取完再铺**（renderItemFn 是同步的，里面现加载会闪上一份奖励的图）
-    assert.ok(/this\.rewardFrames\[index\]/.test(text), 'renderRewardSlot 应只读预取好的 rewardFrames[index]');
+    // ② 物品格取公共 RewardItemView，按当前邮件详情数据现取奖励（不再预加载自定义图标帧）
+    assert.ok(text.includes('node.getComponent(RewardItemView)'), 'renderRewardSlot 应取节点上的公共 RewardItemView');
+    assert.ok(/this\.detail\?\.rewards\[index\]/.test(text), '奖励数据应按 index 从当前详情现取');
+    assert.ok(text.includes('slot.render({ resId: reward.resId, amount: reward.number, quality: reward.quality })'),
+        '公共 RewardItemView 应拿到 resId / amount / quality');
+    assert.equal(text.includes('rewardFrames'), false, '不再保留自定义图标预取数组');
     // ③ `RewardBox` 出厂 active=false ⇒ 激活后 `VirtualScrollView` 会在首次 `start()` 时自动消耗待铺条数；
     //    顺序必须是「开箱（rewardBox.active = hasReward）→ refreshList」，不再手动 nextPopupFrame。
     const boxAt = text.indexOf('this.rewardBox.active = hasReward');
@@ -1163,13 +1169,13 @@ test('D12 `open.json` 里 `LayerMail` 已登记（refId=301 / belond=3 / order=7
     assert.deepEqual(row.condition, [], 'condition 应为空');
 });
 
-test('D13 详情正文与信纸高度口径（有奖励 192/256，无奖励 332/396，由 applyContentHeight 切换）', () => {
+test('D13 详情正文与信纸高度口径（有奖励 192/254，无奖励 332/394，由 applyContentHeight 切换）', () => {
     const text = src('MailDetailPage.ts');
     assert.ok(text.includes('applyContentHeight'), '详情页应通过 applyContentHeight 切换正文/信纸高度');
     assert.equal(MAIL_CONTENT_HEIGHT_WITH_REWARD, 192);
     assert.equal(MAIL_CONTENT_HEIGHT_NO_REWARD, 332);
-    assert.equal(MAIL_LETTER_HEIGHT_WITH_REWARD, 256);
-    assert.equal(MAIL_LETTER_HEIGHT_NO_REWARD, 396);
+    assert.equal(MAIL_LETTER_HEIGHT_WITH_REWARD, 254);
+    assert.equal(MAIL_LETTER_HEIGHT_NO_REWARD, 394);
     assert.equal(MAIL_LETTER_WIDTH, 530);
     // 信纸与附件区都随奖励显隐
     assert.ok(text.includes('this.attachTitle.active = hasReward'));

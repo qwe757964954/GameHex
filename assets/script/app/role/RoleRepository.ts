@@ -16,7 +16,7 @@ import { ROLE_TEXTS } from './RoleTexts';
 import { EQUIP_EXTRA_ATTR_KEYS } from './RolePowerTable';
 const GEM_LOCK_WEAR = 2;
 
-const GOLD_ICON_PATH = 'icons/resource/图标_幻灵玉';
+const GOLD_ICON_PATH = 'icons/resource/图标_钻石';
 
 function indexBy<T>(rows: readonly T[] | null | undefined, field: keyof T): Map<number, T> {
     const map = new Map<number, T>();
@@ -125,8 +125,9 @@ class RoleRepository {
         const kind = ROLE_BAG_TAB_KINDS[tab];
         // 宝石背包已镶嵌（装备中）的宝石隐藏不展示（2026-12-21）；findGem/findBagEntry 仍查全量 _gemBag。
         if (kind === 'gem') return sortBagEntries(visibleGemBagEntries(this._gemBag));
-        const source = kind === 'equip' ? this._equipBag : this._itemBag;
-        return sortBagEntries(source);
+        // 装备背包已穿戴的装备隐藏不展示（2026-12-23）；findBagEntry/_equipBag 仍保留全量供详情/槽位查询。
+        if (kind === 'equip') return sortBagEntries(this._equipBag.filter(entry => !entry.equipped));
+        return sortBagEntries(this._itemBag);
     }
 
     decomposeCandidates(): IRoleBagEntry[] {

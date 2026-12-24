@@ -88,6 +88,7 @@ function friend(id: string, todayReceive: boolean, todayTake: boolean): IFriendR
         level: 1,
         power: '0',
         avatarId: '',
+        serverId: 0,
         online: false,
         lastOfflineMs: 0,
         todaySend: false,
@@ -366,10 +367,10 @@ test('D4 ⚠️ 只认 `true`：真值不是 `true`（1 / 字符串 / 对象）�
     assert.equal(leagueRedDot({ north: {} as unknown as boolean }), false);
 });
 
-test('D5 ⚠️ 老端的「捐献」判据本端**有意不接**（广告链路未迁）—— 多塞进来也不该点亮', () => {
-    // `ILeagueRedDotLike` 里没有 `donate`；上游真塞一个也不参与判定。
-    // 这条同时是「将来补广告时别忘了在 `leagueRedDot` 里加一条」的提醒位。
-    assert.equal(leagueRedDot({ donate: true } as unknown as ILeagueRedDotLike), false);
+test('D5 老端的「捐献」判据已接入 —— `donate: true` 点亮 RDLeague，非 boolean 不亮', () => {
+    assert.equal(leagueRedDot({ donate: true }), true);
+    assert.equal(leagueRedDot({ donate: false }), false);
+    assert.equal(leagueRedDot({ donate: 1 as unknown as boolean }), false);
 });
 
 function transpileRdModule(path: string): string {
@@ -552,7 +553,7 @@ test('C3 监听缓存与判定接线按运行时行为验证', async () => {
         RDStoreFree: ['CmdRole'],
         RDBattleToken: ['CmdBattleToken'],
         RDFriend: ['CmdFriendApply', 'CmdFriend'],
-        RDLeague: ['CmdRoleUnion', 'CmdTask', 'CmdUnionActivity'],
+        RDLeague: ['CmdRoleUnion', 'CmdTask', 'CmdUnionActivity', 'CmdRole'],
         RDEquipLevelUp: ['CmdEquipPart', 'CmdEquipPage', 'CmdItem', 'CmdRole'],
         RDGift: ['CmdActivity'],
         RDGiftOnce: ['CmdActivity'],

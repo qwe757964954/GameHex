@@ -1,18 +1,26 @@
 import { RefUtil } from '../../framework/ref/RefUtil';
+import { cardRepository } from '../card/CardRepository';
+import { UpgradeHeroResult } from '../card/CardUpgradeResults';
 import { readItemCounts } from '../card/ItemBag';
-import { RequestArmyUpLevel } from '../generated/requestMsg/RequestArmyMsg';
 import { CacheMgr } from '../cache/CacheMgr';
-import { GameNet } from '../net/GameNet';
 import { NetRequestStatus, toCount } from '../net/RequestGuard';
 import {
     buildMilitiaSnapshot,
     parseMilitiaLevelRows,
     parseMilitiaModifiers,
+    rowOfLevel,
     talentAttrsOf,
     talentDescsOf,
     talentDetailOf,
 } from './MilitiaTable';
-import { type IMilitiaLevelRow, type IMilitiaModifierRow, type IMilitiaTalentDetail, type IMilitiaTalentSnapshot, MILITIA_ARMY_ID } from './MilitiaTypes';
+import {
+    type IMilitiaLevelRow,
+    type IMilitiaModifierRow,
+    type IMilitiaTalentDetail,
+    type IMilitiaTalentSnapshot,
+    LEAD_LEVEL_ID,
+    MILITIA_DEFAULT_LEVEL,
+} from './MilitiaTypes';
 
 export type MilitiaUpgradeResult = NetRequestStatus;
 
@@ -24,14 +32,15 @@ class MilitiaRepository {
         const [levelRows, modifierRows] = await Promise.all([
             RefUtil.instance.getRefAllAsync('leadLevel'),
             RefUtil.instance.getRefAllAsync('skillAttrModifier'),
+            cardRepository.loadHeroLevel(LEAD_LEVEL_ID),
         ]);
         this.rows = parseMilitiaLevelRows((levelRows ?? []) as unknown[]);
         this.modifiers = parseMilitiaModifiers((modifierRows ?? []) as unknown[]);
     }
 
     level(): number {
-        const cmd = CacheMgr.instance.getCmdArmyLevel(MILITIA_ARMY_ID) as { level?: unknown } | null;
-        return toCount(cmd?.level as number);
+        const level = toCount(cardRepository.getCachedHeroLevel(LEAD_LEVEL_ID));
+        return level > 0 ? level : MILITIA_DEFAULT_LEVEL;
     }
 
     gold(): number {
@@ -46,7 +55,7 @@ class MilitiaRepository {
 
     snapshot(): IMilitiaTalentSnapshot {
         const level = this.level();
-        const row = this.rows.find((r) => r.level === level);
+        const row = rowOfLevel(this.rows, level);
         const itemOwned = row ? this.itemCount(row.costItemID) : 0;
         return buildMilitiaSnapshot(this.rows, level, this.modifiers, this.gold(), itemOwned);
     }
@@ -59,13 +68,18 @@ class MilitiaRepository {
     }
 
     detailOf(level: number): IMilitiaTalentDetail | null {
-        const row = this.rows.find((r) => r.level === level);
+        const row = rowOfLevel(this.rows, level - 1) ?? rowOfLevel(this.rows, level);
         const itemOwned = row ? this.itemCount(row.costItemID) : 0;
         return talentDetailOf(this.rows, this.level(), level, this.gold(), itemOwned, this.modifiers);
     }
 
-    async requestLevelUp(caller: object, armyId: number = MILITIA_ARMY_ID): Promise<MilitiaUpgradeResult> {
-        return GameNet.sendRequest(() => new RequestArmyUpLevel({ armyId }, caller), { tag: 'MilitiaRepository' });
+    async requestLevelUp(caller: object, heroId: number = LEAD_LEVEL_ID): Promise<MilitiaUpgradeResult> {
+        const result = await cardRepository.upgradeHero(heroId, caller);
+        if (result.kind === UpgradeHeroResult.Success) {
+            cardRepository.applyHeroLevel(result.heroId, result.level);
+            return NetRequestStatus.Ok;
+        }
+        return result.kind === UpgradeHeroResult.Offline ? NetRequestStatus.Offline : NetRequestStatus.Failed;
     }
 }
 

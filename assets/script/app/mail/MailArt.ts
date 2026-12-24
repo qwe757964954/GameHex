@@ -1,6 +1,4 @@
-import { ART_ROOT, COMMON_ART_ROOT, spriteFramePath } from '../ArtPaths';
-import { resolveRewardIconRef } from '../common/RewardIcon';
-import { rewardGoodsOf, type IResGoodsInfo as IActivityGoodsInfo } from '../common/ResTypes';
+import { ART_ROOT, COMMON_ART_ROOT, UI_PANEL_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { MAIL_STATE_TAKEN, MAIL_STATE_UNREAD } from './MailTable';
 
 export const MAIL_ART_ROOT = `${ART_ROOT}/mail`;
@@ -9,8 +7,8 @@ export const MAIL_ROW_ICON_UNREAD_NAME = 'icon_mail_unread';
 export const MAIL_ROW_ICON_READ_NAME = 'icon_mail_read';
 
 export const MAIL_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
-    popupFrame: 'bg_popup_frame',
-    headerWood: 'bg_header_wood',
+    popupFrame: 'bg',
+    headerWood: 'title',
     banner: 'banner_mail_inbox',
     listContent: 'bg_list_content',
     itemCard: 'bg_item_card',
@@ -20,8 +18,6 @@ export const MAIL_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     iconRead: MAIL_ROW_ICON_READ_NAME,
     unreadBadge: 'badge_alert_exclaim',
     letterPaper: 'bg_letter_paper',
-    slotFrame: 'slot_item_blue',
-    slotIconSample: 'icon_stamina_bolt',
     btnBlue: 'btn_blue_primary',
     btnYellow: 'btn_yellow_primary',
     btnGreen: 'btn_green_primary',
@@ -31,6 +27,8 @@ export const MAIL_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
 
 export function mailArtPath(key: string): string | null {
     if (key === 'takenStamp') return spriteFramePath(COMMON_ART_ROOT, 'act_taken_stamp');
+    if (key === 'popupFrame') return spriteFramePath(UI_PANEL_ART_ROOT, MAIL_ART_NAMES.popupFrame);
+    if (key === 'headerWood') return spriteFramePath(UI_PANEL_ART_ROOT, MAIL_ART_NAMES.headerWood);
     const name = MAIL_ART_NAMES[key];
     return name ? spriteFramePath(MAIL_ART_ROOT, name) : null;
 }
@@ -50,13 +48,3 @@ export function mailUnreadBadgeVisible(state: number): boolean {
 export function mailStampVisible(state: number): boolean {
     return state === MAIL_STATE_TAKEN;
 }
-
-export function mailRewardIconRef(
-    resId: number,
-    items: ReadonlyMap<number, IActivityGoodsInfo>,
-    resources: ReadonlyMap<number, IActivityGoodsInfo>,
-): { root: string; name: string } | null {
-    return resolveRewardIconRef(rewardGoodsOf(resId, items, resources));
-}
-
-export type { IActivityGoodsInfo };

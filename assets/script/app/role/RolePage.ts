@@ -1,4 +1,4 @@
-import { _decorator, Button, Component, Label, Node, sp, UITransform } from 'cc';
+import { _decorator, Button, Component, Label, Node, sp } from 'cc';
 import { RoleEvent, RoleIntent } from './RoleEvents';
 import { EventMgr } from '../../framework/event/EventMgr';
 import type { IRoleDecomposeResult, IRoleSnapshot, RoleBagTabId } from './RoleTypes';
@@ -84,8 +84,6 @@ export class RolePage extends Component {
     private defaultHeroSkin: sp.SkeletonData | null = null;
     private port: IRoleUiPort | null = null;
 
-    private gemHeaderHeight = 0;
-
     protected onLoad(): void {
         this.defaultHeroSkin = this.heroSkeleton.skeletonData;
         this.powerTipBtn.on(Button.EventType.CLICK, this.onPowerTip);
@@ -93,7 +91,6 @@ export class RolePage extends Component {
         this.composeBtn.on(Button.EventType.CLICK, this.onCompose);
         this.filterBtn.on(Button.EventType.CLICK, this.onFilter);
         this.forgeBtn.on(Button.EventType.CLICK, this.onForge);
-        this.gemHeaderHeight = this.gemEntry.getComponent(UITransform).height;
     }
 
     private onPowerTip = (): void => {
@@ -149,7 +146,6 @@ export class RolePage extends Component {
         } else if (isEquip) {
             this.gemEntryTitle.string = ROLE_TEXTS.decomposeEntry;
         }
-        this.bagPanelComp.setTopExtra(tab === 3 ? this.gemHeaderHeight : 0);
         this.updateComposeRedDot();
     }
 

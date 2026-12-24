@@ -101,7 +101,6 @@ export const TERRITORY_TEXTS = {
     levelUnlock: '解锁后开战',
 
     resourceNotEnoughFallback: '资源不足',
-
     busyUnlock: '解锁中…',
     busyPass: '通关中…',
     busyBattle: COMMON_TEXTS.territoryBusyBattle,
@@ -141,6 +140,9 @@ export const TERRITORY_FALLBACK_WALLET = {
     silver: 10000,
     stamina: 100,
 } as const;
+
+/** 银币不足提示对应顶栏资源栏（`ResBar`）的资源 key（银币 = `gold`）。 */
+export const TERRITORY_SILVER_RES_KEY = 'gold';
 
 export const TERRITORY_DEFAULT_PLAYER_COUNT = 2;
 

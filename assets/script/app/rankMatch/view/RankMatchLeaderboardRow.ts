@@ -1,29 +1,21 @@
-import { _decorator, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { _decorator, Component, Label, Sprite } from 'cc';
 import type { IRankMatchLeaderboardRowState } from '../application/RankMatchEvents';
+import { RANK_MATCH_THEME } from './RankMatchTheme';
 
 const { ccclass, property } = _decorator;
 
 @ccclass('RankMatchLeaderboardRow')
 export class RankMatchLeaderboardRow extends Component {
-    @property(Sprite) rankMedalSprite: Sprite = null!;
-    @property(Node) rankWoodNode: Node = null!;
-    @property(Label) rankNumberLabel: Label = null!;
+    @property(Label) rankLabel: Label = null!;
     @property(Sprite) avatarSprite: Sprite = null!;
     @property(Label) nameLabel: Label = null!;
     @property(Label) pointLabel: Label = null!;
 
-    render(
-        state: IRankMatchLeaderboardRowState,
-        topMedals: readonly SpriteFrame[],
-    ): void {
-        const isTopThree = state.rank >= 1 && state.rank <= 3 && topMedals.length >= 3;
-        this.rankMedalSprite.node.active = isTopThree;
-        this.rankWoodNode.active = !isTopThree;
-        if (isTopThree) {
-            this.rankMedalSprite.spriteFrame = topMedals[state.rank - 1];
-        } else {
-            this.rankNumberLabel.string = String(state.rank);
-        }
+    render(state: IRankMatchLeaderboardRowState): void {
+        this.rankLabel.string = String(state.rank);
+        this.rankLabel.color = state.rank >= 1 && state.rank <= 3
+            ? RANK_MATCH_THEME.rankTopText
+            : RANK_MATCH_THEME.rankNormalText;
         this.nameLabel.string = state.name;
         this.pointLabel.string = state.pointText;
     }

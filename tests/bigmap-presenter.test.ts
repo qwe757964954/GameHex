@@ -124,6 +124,12 @@ test('建造列表跟着冒险章节解锁，未解锁带人话原因', () => {
     assert.equal(grain.maxOwnNum, 5);
     const coin = unlocked.find((item) => item.kind === 5)!;
     assert.equal(coin.unlocked, false, '货币田-1 要第 15 章');
+    // 装饰雕像同类成员按配置顺序先推进到积分购买的 71021（sort 3，恒锁），
+    // 不能跳过它去拿后面的 71018（sort 4），否则列表显示可建、提交却被服务端拒「建筑未解锁」。
+    const decor = unlocked.find((item) => item.kind === 8)!;
+    assert.equal(decor.unlocked, false, '装饰雕像未解锁');
+    assert.equal(decor.buildingId, 0, '未解锁时不下发可建 id');
+    assert.match(decor.reason, /赛季小玩法商店/, '展示积分购买的解锁条件');
     assert.equal(presenter.upgradeUnlocked(), true);
 });
 

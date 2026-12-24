@@ -3,7 +3,7 @@ import { missileLog } from '../ZCMissileSkillDiagnostics';
 import { hexGridDistance, buildHexGridLayout } from '../../../core/hex/HexGridLayout';
 import { zcMonsterPosition } from '../model/systems/ZCNeutralFeatureSystem';
 import type { IZCDeferredBattleArt } from '../application/ZCGamePreparedResources';
-import { Color, EffectAsset, game, Graphics, instantiate, Material, Node, Prefab, Sprite, SpriteFrame, UIOpacity, UITransform, Vec3 } from 'cc';
+import { Color, EffectAsset, game, Graphics, instantiate, Material, Node, Prefab, Sprite, SpriteFrame, UITransform, Vec3 } from 'cc';
 import { findCatalogCard, resolveUnitDefinition, ZCCombatEventType, ZCUnitId, type ZCAttackTrait } from '../model/ZCCombatCatalog';
 import {
     neutralResourceItemOf, neutralResourceVisualOf, ZCNeutralResourceVisual,
@@ -75,7 +75,7 @@ import { ZCEffectPool } from './ZCEffectPool';
 import { ZCWallGeometry } from './ZCWallGeometry';
 import { ZCWallRenderer } from './ZCWallRenderer';
 import { ZCNeutralRewardFx } from './ZCNeutralRewardFx';
-import { ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS, zcFactionColor, zcMutableColor, zcTowardWhite } from './ZCTheme';
+import { ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS, zcCachedAlphaColor, zcFactionColor, zcMutableColor, zcTowardWhite } from './ZCTheme';
 
 enum ZCRenderEntityKind {
     Hex = 'hex',
@@ -250,8 +250,8 @@ export class ZCGameRenderWorld {
             color: zcTowardWhite(zcFactionColor(owner), 0.55 * level / ZC_VICTORY_SWEEP_PULSE_LEVELS),
         })));
 
-    private static readonly CLAIMABLE_TILE_GLOW_STYLE = { lineWidth: 5, color: ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS.glow };
-    private static readonly CLAIMABLE_TILE_CORE_STYLE = { lineWidth: 2.5, color: ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS.core };
+    private static readonly CLAIMABLE_TILE_GLOW_STYLE = { lineWidth: 7, color: ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS.glow };
+    private static readonly CLAIMABLE_TILE_CORE_STYLE = { lineWidth: 3.5, color: ZC_CLAIMABLE_TILE_HIGHLIGHT_COLORS.core };
 
     private static readonly CLAIMABLE_TILE_CANVAS_PAD = 96;
 
@@ -432,11 +432,12 @@ export class ZCGameRenderWorld {
 
     private claimableTileHighlightNode: Node | null = null;
     private claimableTileHighlightGraphics: Graphics | null = null;
-    private claimableTileHighlightOpacity: UIOpacity | null = null;
 
     private claimableTileHighlightOn = false;
 
     private claimableTileHighlightStartedAt = 0;
+
+    private claimableTileHighlightDrawnAlpha = -1;
 
     private readonly claimableTilePoints: number[] = [];
 
@@ -1081,6 +1082,7 @@ export class ZCGameRenderWorld {
         this.claimableTileHighlightOn = on;
 
         this.claimableTileDrawnPoints.length = 0;
+        this.claimableTileHighlightDrawnAlpha = -1;
         if (on) {
             this.claimableTileHighlightStartedAt = game.totalTime;
             return;
@@ -1090,16 +1092,14 @@ export class ZCGameRenderWorld {
             this.claimableTileHighlightGraphics.enabled = false;
         }
         if (this.claimableTileHighlightNode) this.claimableTileHighlightNode.active = false;
-        if (this.claimableTileHighlightOpacity) this.claimableTileHighlightOpacity.opacity = 0;
     }
 
     private stepClaimableTileHighlight(frame: ZCGameRenderFrame): void {
         if (!this.claimableTileHighlightOn) return;
         this.ensureClaimableTileHighlight();
         const graphics = this.claimableTileHighlightGraphics;
-        const opacity = this.claimableTileHighlightOpacity;
         const node = this.claimableTileHighlightNode;
-        if (!graphics || !opacity || !node) return;
+        if (!graphics || !node) return;
 
         const points = this.claimableTilePoints;
         points.length = 0;
@@ -1118,16 +1118,17 @@ export class ZCGameRenderWorld {
                 if (points[i] !== drawn[i]) { same = false; break; }
             }
         }
-        if (!same) {
-            this.strokeClaimableTileHighlight(points);
-            this.fitClaimableTileCanvas(points);
-            drawn.length = 0;
-            for (let i = 0; i < points.length; i += 1) drawn.push(points[i]);
-        }
 
         const elapsed = (game.totalTime - this.claimableTileHighlightStartedAt) / 1000;
+        const alpha = Math.round(255 * zcClaimableTileHighlightAlpha(elapsed));
+        if (!same || alpha !== this.claimableTileHighlightDrawnAlpha) {
+            this.strokeClaimableTileHighlight(points, alpha);
+            if (!same) this.fitClaimableTileCanvas(points);
+            drawn.length = 0;
+            for (let i = 0; i < points.length; i += 1) drawn.push(points[i]);
+            this.claimableTileHighlightDrawnAlpha = alpha;
+        }
 
-        opacity.opacity = Math.round(255 * zcClaimableTileHighlightAlpha(elapsed));
         graphics.enabled = points.length > 0;
         node.active = true;
     }
@@ -1150,16 +1151,24 @@ export class ZCGameRenderWorld {
         transform.setContentSize(width, height);
     }
 
-    private strokeClaimableTileHighlight(points: ReadonlyArray<number>): void {
+    private strokeClaimableTileHighlight(points: ReadonlyArray<number>, alpha: number): void {
         const graphics = this.claimableTileHighlightGraphics;
         if (!graphics) return;
         resetOutlineSegments();
         const glow = ZCGameRenderWorld.CLAIMABLE_TILE_GLOW_STYLE;
         const core = ZCGameRenderWorld.CLAIMABLE_TILE_CORE_STYLE;
+        const glowStyle = {
+            lineWidth: glow.lineWidth,
+            color: zcCachedAlphaColor(glow.color, glow.color.a * alpha / 255),
+        };
+        const coreStyle = {
+            lineWidth: core.lineWidth,
+            color: zcCachedAlphaColor(core.color, core.color.a * alpha / 255),
+        };
         for (let i = 0; i < points.length; i += 2) {
 
-            appendHexPulseOutlineSegments(points[i], points[i + 1], glow);
-            appendHexPulseOutlineSegments(points[i], points[i + 1], core);
+            appendHexPulseOutlineSegments(points[i], points[i + 1], glowStyle);
+            appendHexPulseOutlineSegments(points[i], points[i + 1], coreStyle);
         }
         flushOutlineSegments(graphics);
     }
@@ -1170,7 +1179,6 @@ export class ZCGameRenderWorld {
         if (alive) return;
         this.claimableTileHighlightNode = null;
         this.claimableTileHighlightGraphics = null;
-        this.claimableTileHighlightOpacity = null;
         const board = this.options.board;
         if (!board || !board.isValid) return;
         const layer = board.getChildByName('CooldownOverlay');
@@ -1184,12 +1192,9 @@ export class ZCGameRenderWorld {
         node.addComponent(UITransform).setContentSize(width, height);
         const graphics = node.addComponent(Graphics);
         graphics.enabled = false;
-        const opacity = node.addComponent(UIOpacity);
-        opacity.opacity = 0;
         node.setParent(layer);
         this.claimableTileHighlightNode = node;
         this.claimableTileHighlightGraphics = graphics;
-        this.claimableTileHighlightOpacity = opacity;
     }
 
     private renderNeutralHint(frame: ZCGameRenderFrame): void {

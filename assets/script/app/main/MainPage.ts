@@ -22,8 +22,10 @@ import { ChestEntryFx } from './ChestEntryFx';
 import { chestDropHitScale, type IChestDropPoint } from './ChestDropFlight';
 import { CHEST_EMPTY_SLOT_STAMINA_COST, CHEST_SLOT_COUNT, ChestSlotAction, ChestSlotState, chestActionCaption, chestEntryEmptySlotsHinted, chestEntryIdleShakeHinted, formatChestCountdown, type IChestDetailData, type IChestSlotData } from './ChestTypes';
 import { MainTaskEntry } from '../maintask/MainTaskEntry';
+import { FundEntry } from '../fund/FundEntry';
 import type { ITerritoryHostHudRefs, MainTerritoryMap } from './MainTerritoryMap';
 import { TerritoryBattleIntroDir } from '../territory/view/TerritoryBattleIntro';
+import { ChapterCollectEntryView } from '../territory/view/ChapterCollectEntryView';
 import { GameNet } from '../net/GameNet';
 import { ChapterSelectPanel } from './ChapterSelectPanel';
 import { loadChapterSelectRows } from '../territory/application/ChapterSelectLoader';
@@ -144,11 +146,17 @@ export class MainPage extends Component {
     @property({ type: [UIOpacity], tooltip: '进战斗过场向左推出的 HUD UIOpacity（PlayerCard / LeftList）' })
     battleIntroLeftOpacities: UIOpacity[] = [];
 
-    @property({ type: [UIOpacity], tooltip: '进战斗过场向右推出的 HUD UIOpacity（EntryBar / ResBarLayer / RightList / OSRankEntry / ChestBar）' })
+    @property({ type: [UIOpacity], tooltip: '进战斗过场向右推出的 HUD UIOpacity（EntryBar / ResBar / RightList / OSRankEntry / ChestBar）' })
     battleIntroRightOpacities: UIOpacity[] = [];
 
     @property({ type: [UIOpacity], tooltip: '进战斗过场向下推出的 HUD UIOpacity（BeginGame / BottomHud）' })
     battleIntroDownOpacities: UIOpacity[] = [];
+
+    @property({ type: ChapterCollectEntryView, tooltip: 'TopHud/ChapterCollectEntry：领地常驻章节收集进度入口' })
+    chapterCollectEntry: ChapterCollectEntryView = null!;
+
+    @property({ type: FundEntry, tooltip: 'TopHud/FundEntry：成长基金入口（open 表显示闸）' })
+    fundEntry: FundEntry = null!;
 
     hasTerritoryMap = false;
     territoryMap: MainTerritoryMap | null = null;
@@ -189,17 +197,31 @@ export class MainPage extends Component {
     private presentationResources: IControllerResources = null!;
     initialize(resources: IControllerResources): void {
         this.presentationResources = resources;
+        this.chapterCollectEntry?.initialize(resources, this.dropFxHost);
         resources.scope.defer(() => {
             this.suspended = true;
             this.cancelPopupRequests();
         });
     }
 
-    setDropFxHost(host: Node | null): void { this.dropFxHost = host; }
+    setDropFxHost(host: Node | null): void {
+        this.dropFxHost = host;
+        this.chapterCollectEntry?.setFxHost(host);
+    }
+
+    setChapterEntryVisible(visible: boolean): void {
+        this.chapterCollectEntry?.setGateVisible(visible);
+    }
+
+    setFundEntryVisible(visible: boolean): void {
+        if (!this.fundEntry) return;
+        this.fundEntry.setGateVisible(visible);
+    }
 
     suspendForTabSwitch(): void {
         this.suspended = true;
         this.cancelPopupRequests();
+        this.chapterCollectEntry?.interruptAnimations();
         if (this.chestBar?.opened) this.setChestPanelOpen(false);
     }
 
@@ -221,17 +243,19 @@ export class MainPage extends Component {
     }
 
     get territoryHudRefs(): Pick<ITerritoryHostHudRefs,
-        'topHudTransform' | 'bottomInsetTransforms' | 'introTargets'> {
+        'topHudTransform' | 'bottomInsetTransforms' | 'introTargets' | 'chapterCollectEntry' | 'taskEntryTransform'> {
         const taskTransform = this.mainTaskEntryView?.viewTransform
             ?? (this.mainTaskEntry?.isValid ? this.mainTaskEntry.getComponent(UITransform) : null);
         return {
             topHudTransform: this.topHudTransform,
             bottomInsetTransforms: [this.beginGameTransform, this.chestBarTransform, taskTransform],
+            taskEntryTransform: taskTransform,
             introTargets: [
                 ...this.introTargetsOf(this.battleIntroLeftOpacities, TerritoryBattleIntroDir.Left),
                 ...this.introTargetsOf(this.battleIntroRightOpacities, TerritoryBattleIntroDir.Right),
                 ...this.introTargetsOf(this.battleIntroDownOpacities, TerritoryBattleIntroDir.Down),
             ],
+            chapterCollectEntry: this.chapterCollectEntry ?? null,
         };
     }
 
@@ -343,7 +367,20 @@ export class MainPage extends Component {
 
     private readonly onBattleLevelCacheUpdate = (): void => { this.refreshOpenGates(); };
 
-    private readonly onChapterCellStateChanged = (): void => { this.refreshOpenGates(); };
+    private readonly onChapterCellStateChanged = (): void => {
+        this.refreshOpenGates();
+        const panel = PopupManager.inst.get(ChapterSelectPanel);
+        if (panel) this.syncChapterPanel(panel);
+    };
+
+    private syncChapterPanel(panel: ChapterSelectPanel): void {
+        const source = readTerritoryChapterCellState();
+        if (!source) return;
+        for (const chapterId of TerritoryChapterInfoRepository.instance.availableChapters) {
+            const cells = source.readCells(chapterId);
+            if (cells) panel.updatePassedCells(chapterId, cells.passed);
+        }
+    }
 
     private refreshOpenGates(): void {
         let rows: readonly EntranceVisibleRow[] | null = null;
@@ -670,6 +707,9 @@ export class MainPage extends Component {
 
         this.territoryStageByCell = event.state.stageByCell ?? null;
         this.territoryProgress = event.state.progress ?? null;
+        if (event.state.collectProgress) {
+            this.chapterCollectEntry?.applyState(event.state.collectProgress, event.state.art?.tileCleared ?? null);
+        }
         this.rememberPassedTerritoryLevels();
         this.rememberActivatedTerritoryLevels();
         this.refreshOpenGates();
@@ -680,16 +720,24 @@ export class MainPage extends Component {
     private async openChapterSelect(): Promise<void> {
         if (this.suspended || !this.hasTerritoryMap || PopupManager.inst.get(ChapterSelectPanel)) return;
         if (this.chapterScope && !this.chapterScope.disposed) return;
+        this.chapterCollectEntry?.interruptAnimations();
         const scope = new ResourceScope('main-chapter-select');
         this.chapterScope = scope;
         try {
-            const rows = await loadChapterSelectRows(this.presentationResources, this.currentChapterId, TerritoryChapterInfoRepository.instance);
+            const rows = await loadChapterSelectRows(
+                this.presentationResources,
+                this.currentChapterId,
+                TerritoryChapterInfoRepository.instance,
+                readTerritoryChapterCellState(),
+            );
             if (!this.isValid || scope.disposed || PopupManager.inst.get(ChapterSelectPanel)) return;
             const currentIndex = rows.findIndex((row) => row.current);
             const panel = await ChapterSelectPanel.open({
                 userData: { rows, currentIndex }, scope, onClose: () => scope.dispose(),
             });
             if (!this.isValid || scope.disposed || !panel) return;
+            // 补齐 Prefab 加载期间到达的快照。
+            this.syncChapterPanel(panel);
         } catch (error) {
             if (!scope.disposed && !isResourceLoadCancelled(error)) console.warn('[MainPage] 章节列表加载失败', error);
         } finally {

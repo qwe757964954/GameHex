@@ -137,6 +137,21 @@ export class TerritoryProgress {
         return this.unlockable.has(cellId);
     }
 
+    get serverPassedCellCount(): number {
+        return this.serverOwned.size;
+    }
+
+    /** 同步后只认服务端通关记录。加载快照前沿用本地已占领格，排除默认起始格。 */
+    get passedCellCount(): number {
+        if (this.serverStateKnown) return this.serverPassedCellCount;
+        let localOnly = 0;
+        for (const cell of this.owned) {
+            if (cell === this.map.startCellId || this.serverOwned.has(cell)) continue;
+            localOnly += 1;
+        }
+        return this.serverOwned.size + localOnly;
+    }
+
     get confirmedOpenedCellCount(): number {
         return this.confirmedOpened.size;
     }
@@ -198,6 +213,15 @@ export class TerritoryProgress {
         this.explorations.delete(cellId);
         this.disabled.delete(cellId);
         this.owned.add(cellId);
+    }
+
+    markServerCellPassed(cellId: number): boolean {
+        if (!Number.isInteger(cellId) || cellId < 0 || cellId >= this.map.rows * this.map.columns) return false;
+        const isFresh = !this.serverOwned.has(cellId);
+        this.serverOwned.add(cellId);
+        this.pendingPasses.delete(cellId);
+        this.markCellPassed(cellId);
+        return isFresh;
     }
 
     markCellsPassed(cellIds: readonly number[]): number[] {
@@ -373,6 +397,7 @@ export class TerritoryProgress {
         const snapshot = new TerritoryProgress(this.map, this.toJSON());
         snapshot.serverStateKnownFlag = this.serverStateKnownFlag;
         for (const cell of this.confirmedOpened) snapshot.confirmedOpened.add(cell);
+        for (const cell of this.serverOwned) snapshot.serverOwned.add(cell);
         return snapshot;
     }
 

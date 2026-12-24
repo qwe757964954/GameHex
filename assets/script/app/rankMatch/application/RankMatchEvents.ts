@@ -45,6 +45,8 @@ export type RankMatchIntent = RankMatchSection | RankMatchSimpleAction | IRankMa
 
 export interface IRankMatchHeaderState {
     readonly gradeName: string;
+    /** 顶部战力胶囊：本地阵容战力（与主界面顶栏同源），未就绪时为 '--'。 */
+    readonly powerText: string;
     readonly pointText: string;
     readonly rankText: string;
     readonly previewLabel: string;
@@ -87,6 +89,7 @@ export interface IRankMatchLeaderboardState {
     readonly myRank: IRankMatchMyRankState | null;
     readonly canGoBack: boolean;
     readonly canGoNext: boolean;
+    readonly pageText: string;
 }
 
 export interface IRankMatchReportRowState {
@@ -103,6 +106,10 @@ export interface IRankMatchReportsState {
     readonly rows: readonly IRankMatchReportRowState[];
     readonly canGoBack: boolean;
     readonly canGoNext: boolean;
+    readonly pageText: string;
+    readonly totalText: string;
+    readonly winRateText: string;
+    readonly streakText: string;
 }
 
 export interface IRankMatchRewardCardState {
@@ -110,15 +117,26 @@ export interface IRankMatchRewardCardState {
     readonly label: string;
 }
 
+export interface IRankMatchSeasonTaskState {
+    readonly title: string;
+    readonly progressText: string;
+    readonly ratio: number;
+    readonly achieved: boolean;
+}
+
 export interface IRankMatchSeasonState {
     readonly seasonTitle: string;
+    readonly shortTitleText: string;
     readonly countdownText: string;
     readonly currentGradeText: string;
+    readonly currentGradeShort: string;
     readonly nextGradeText: string;
+    readonly nextGradeShort: string;
     readonly progressRatio: number;
     readonly progressText: string;
     readonly rewards: readonly IRankMatchRewardCardState[];
     readonly taskLines: readonly string[];
+    readonly tasks: readonly IRankMatchSeasonTaskState[];
     readonly showAchievedStamp: boolean;
 }
 
@@ -149,6 +167,7 @@ export const RANK_MATCH_TEXT = {
     refreshOffline: '网络未连接，请连接后重试',
     refreshUnconfirmed: '换批结果未确认，已重新同步对手列表',
     empty: '暂无记录',
+    reportsEmpty: '暂无战报记录',
     challengeButton: '挑战',
     challenging: '正在发起排位挑战…',
     challengeFailed: '未能确认排位挑战，请核对列表后重试',

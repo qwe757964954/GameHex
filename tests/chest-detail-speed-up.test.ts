@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { assetPath } from './helpers/asset-paths';
+import { assetExists, assetPath } from './helpers/asset-paths';
 
 /**
  * 「宝箱详情」弹窗主按钮的**加速态**（2026-11-11 用户三条）：
@@ -17,9 +17,17 @@ import { assetPath } from './helpers/asset-paths';
 type Obj = Record<string, any>;
 const PREFAB = assetPath('ui/main/ChestDetailPanel.prefab');
 const PANEL_CID = 'fba93mSlUVEQ4N0/mw7tcEZ';
-const ART_DIR = assetPath('image/main/chest');
-const GREEN_UUID = 'b6c1e904-3a75-4b18-9a6c-d2f0e18b47a5';
+const COMMON_BTN_DIR = 'image/common/ui/button';
+const YELLOW_BTN = `${COMMON_BTN_DIR}/btn_primary_yellow`;
+const GREEN_BTN = `${COMMON_BTN_DIR}/btn_secondary_green`;
+const BLUE_BTN = `${COMMON_BTN_DIR}/btn_cancel_blue`;
+const PZK_DEFAULT = 'image/frame/common_img_pzk_05';
 const BOLT_UUID = '31c7e2c7-7dee-4402-b641-980f775118ea@f9941';
+
+const spriteFrameUuid = (rel: string): string => {
+    const meta = JSON.parse(readFileSync(`${assetPath(`${rel}.png`)}.meta`, 'utf8')) as Obj;
+    return meta.subMetas.f9941.uuid as string;
+};
 
 const objects = JSON.parse(readFileSync(PREFAB, 'utf8')) as Obj[];
 const at = (ref: Obj | null | undefined): Obj | null => (
@@ -28,32 +36,42 @@ const at = (ref: Obj | null | undefined): Obj | null => (
 const nodeOf = (name: string): Obj => objects.find((o) => o?.__type__ === 'cc.Node' && o._name === name)!;
 const panelComp = objects.find((o) => o?.__type__ === PANEL_CID)!;
 
-const pngSize = (path: string): [number, number] => {
-    const buffer = readFileSync(path);
-    assert.equal(buffer.subarray(1, 4).toString(), 'PNG', `${path} 不是 PNG`);
-    return [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
-};
+test('主按钮复用公共九宫格按钮：静态底 btn_primary_yellow、加速底 btn_secondary_green，旧专属按钮已删除', () => {
+    const primary = nodeOf('BtnPrimary');
+    const primarySprite = (primary._components ?? []).map(at).find((c) => c?.__type__ === 'cc.Sprite')!;
+    assert.equal(primarySprite._spriteFrame.__uuid__, spriteFrameUuid(YELLOW_BTN), 'BtnPrimary 静态底复用公共黄钮');
+    assert.equal(primarySprite._type, 1, '公共九宫按钮必须 SLICED');
+    assert.equal(primarySprite._sizeMode, 0, '公共九宫按钮必须 CUSTOM');
+    assert.equal(primarySprite._isTrimmedMode, false, '公共九宫按钮必须关 trim');
+    assert.equal(panelComp.openSpeedUpFrame?.__uuid__, spriteFrameUuid(GREEN_BTN), '加速态底图复用公共绿钮');
 
-test('绿色主按钮底图：与 btn_open 同尺寸 / 同九宫格 / 只换 uuid', () => {
-    const green = `${ART_DIR}/detail/btn_speed_up.png`;
-    const yellow = `${ART_DIR}/detail/btn_open.png`;
-    assert.deepEqual(pngSize(green), pngSize(yellow), '必须与黄色底逐像素同形（圆角 / 描边 / 高光）');
-    assert.deepEqual(pngSize(green), [321, 108]);
+    const secondary = nodeOf('BtnSecondary');
+    const secondarySprite = (secondary._components ?? []).map(at).find((c) => c?.__type__ === 'cc.Sprite')!;
+    assert.equal(secondarySprite._spriteFrame.__uuid__, spriteFrameUuid(BLUE_BTN), 'BtnSecondary 复用公共蓝钮');
+    assert.equal(secondarySprite._type, 1, '公共九宫按钮必须 SLICED');
+    assert.equal(secondarySprite._sizeMode, 0);
+    assert.equal(secondarySprite._isTrimmedMode, false);
 
-    const meta = JSON.parse(readFileSync(`${green}.meta`, 'utf8')) as Obj;
-    const base = JSON.parse(readFileSync(`${yellow}.meta`, 'utf8')) as Obj;
-    assert.equal(meta.uuid, GREEN_UUID, 'uuid 固定 ⇒ 重跑生成脚本不会弄脏 prefab 引用');
-    assert.equal(meta.subMetas.f9941.uuid, `${GREEN_UUID}@f9941`);
-    assert.equal(meta.subMetas.f9941.userData.imageUuidOrDatabaseUri, `${GREEN_UUID}@6c48a`);
-    assert.equal(meta.userData.redirect, `${GREEN_UUID}@6c48a`);
-    // 几何 / 九宫格 / 顶点全部照抄黄色底，避免新图被拉伸成另一颗按钮。
-    const strip = (m: Obj) => {
-        const copy = JSON.parse(JSON.stringify(m.subMetas.f9941.userData));
-        delete copy.imageUuidOrDatabaseUri;
-        return copy;
-    };
-    assert.deepEqual(strip(meta), strip(base));
-    assert.equal(meta.subMetas.f9941.displayName, 'btn_speed_up');
+    for (const rel of [YELLOW_BTN, GREEN_BTN, BLUE_BTN]) {
+        const meta = JSON.parse(readFileSync(`${assetPath(`${rel}.png`)}.meta`, 'utf8')) as Obj;
+        const sf = meta.subMetas.f9941.userData;
+        assert.ok(sf.borderTop > 0 && sf.borderBottom > 0 && sf.borderLeft > 0 && sf.borderRight > 0,
+            `${rel} 必须配置完整九宫四边 border`);
+    }
+    for (const rel of ['detail/btn_open.png', 'detail/btn_speed_up.png', 'detail/btn.png']) {
+        assert.equal(assetExists(`image/main/chest/${rel}`), false, `旧专属按钮应已删除：${rel}`);
+        assert.equal(assetExists(`image/main/chest/${rel}.meta`), false, `旧专属按钮残留 meta：${rel}.meta`);
+    }
+});
+
+test('品质框复用公共品质框：QualityFrame 静态底用 1 级默认 common_img_pzk_05，旧专属品质框已删除', () => {
+    const frame = nodeOf('QualityFrame');
+    const sprite = (frame._components ?? []).map(at).find((c) => c?.__type__ === 'cc.Sprite')!;
+    assert.equal(sprite._spriteFrame.__uuid__, spriteFrameUuid(PZK_DEFAULT), 'QualityFrame 复用公共品质框');
+    assert.equal(sprite._type, 0, '品质框是单图（非九宫）');
+    assert.equal(sprite._sizeMode, 0, '品质框按 CUSTOM 固定尺寸渲染');
+    assert.equal(assetExists('image/main/chest/detail/quality_frame.png'), false, '旧专属品质框应已删除');
+    assert.equal(assetExists('image/main/chest/detail/quality_frame.png.meta'), false, '旧专属品质框残留 meta');
 });
 
 test('prefab：BtnPrimary 下挂 SpeedUpIcon（播放图 / 默认隐藏 / UI_2D / 42×44）', () => {
@@ -83,12 +101,10 @@ test('prefab：三处新引用都绑上（主按钮 Sprite / 绿色底 / 播放 
     assert.equal(at(panelComp.openFrame)?.node?.__id__, objects.indexOf(nodeOf('BtnPrimary')),
         'openFrame 必须是 BtnPrimary 自己那颗 Sprite，不是别的按钮');
     assert.equal(at(panelComp.openSpeedUpIcon)?._name, 'SpeedUpIcon');
-    assert.equal(panelComp.openSpeedUpFrame?.__uuid__, `${GREEN_UUID}@f9941`);
-    const meta = JSON.parse(readFileSync(`${ART_DIR}/detail/btn_speed_up.png.meta`, 'utf8')) as Obj;
-    assert.equal(panelComp.openSpeedUpFrame.__uuid__, meta.subMetas.f9941.uuid);
+    assert.equal(panelComp.openSpeedUpFrame?.__uuid__, spriteFrameUuid(GREEN_BTN), 'openSpeedUpFrame 引用公共绿钮');
     // 黄色底仍在 prefab 上（加速态结束要还原它，不是把绿底写死）。
     const primarySprite = at(panelComp.openFrame)!;
-    assert.match(primarySprite._spriteFrame.__uuid__ as string, /^ec5cdf3c/, 'BtnPrimary 静态底仍是 btn_open（黄）');
+    assert.equal(primarySprite._spriteFrame.__uuid__, spriteFrameUuid(YELLOW_BTN), 'BtnPrimary 静态底复用公共黄钮');
 });
 
 // ─────────────────────────────── 组件行为 ───────────────────────────────
@@ -128,8 +144,8 @@ const makeLabel = (): Obj => ({ string: '', fontSize: 34, spacingX: 1.8, node: m
 
 function createPanel(): { panel: Obj; yellow: Obj; green: Obj } {
     const panel = new (loadPanelClass())();
-    const yellow = { id: 'btn_open' };
-    const green = { id: 'btn_speed_up' };
+    const yellow = { id: 'btn_primary_yellow' };
+    const green = { id: 'btn_secondary_green' };
     panel.node = makeNode();
     for (const key of ['nameLabel', 'qualityLabel', 'countLabel', 'fastLabel', 'fastCostLabel', 'openLabel', 'openCostLabel']) {
         panel[key] = makeLabel();

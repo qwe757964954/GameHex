@@ -93,7 +93,7 @@ test('真图：野怪宝箱锚点从 267 挪到 247（patrolId 50022 + buildingI
 
 // ── ③ 救援表 ─────────────────────────────────────────────
 
-test('真表：247 是开箱行（D19/D20/主角 1001/奖励 18001）但不再冒气泡，267 是「救救我！」纯气泡行', () => {
+test('真表：247 是开箱行（D19/D20/主角 1001/奖励 16014）但不再冒气泡，267 是「救救我！」纯气泡行', () => {
     const rules = readRescueRules();
     const box = rules.get(247);
     assert.ok(box, '救援表缺 247 行');
@@ -101,7 +101,7 @@ test('真表：247 是开箱行（D19/D20/主角 1001/奖励 18001）但不再�
     assert.equal(box!.afterDialogId, 'D20');
     assert.equal(box!.heroCardId, 1001);
     assert.equal(box!.unlockFeature, 'hero');
-    assert.deepEqual(box!.addRewards.map((item) => [item.resId, item.amount]), [[18001, 1]]);
+    assert.deepEqual(box!.addRewards.map((item) => [item.resId, item.amount]), [[16014, 1]]);
     // 用户 2026-12-21：「巡逻野怪宝箱 1001 上的救救我 可以隐藏了，只保留女主角的」⇒ 247 气泡文案清空。
     assert.equal(box!.bubbleText, '', '247 宝箱头顶的「救救我」必须隐藏（只留 267 女主气泡）');
     assert.equal(box!.bubbleSeconds, 3);

@@ -82,13 +82,13 @@ test('结算补图只通过控制器加载分包资源，释放后不再加载',
         if (name.endsWith('/BundleCatalog')) return { bundleForPath };
         if (name === '../ArtPaths') return { spriteFramePathOf };
         if (name.endsWith('/ItemDetailArtLoader')) return {
-            itemQualityFrameRelPath: () => 'image/common/cu_quality_01',
+            itemQualityFrameRelPath: () => 'image/frame/common_img_pzk_05',
         };
         throw new Error(`Unexpected import: ${name}`);
     } });
     await exports.loadRewardFramesOf({ quality: 1, iconPath: 'icons/item/probe' }, resources);
     assert.deepEqual(tables, [], '取帧不重复拉表');
-    assert.deepEqual(paths, ['image/common/cu_quality_01/spriteFrame', 'icons/item/probe/spriteFrame']);
+    assert.deepEqual(paths, ['image/frame/common_img_pzk_05/spriteFrame', 'icons/item/probe/spriteFrame']);
     resources.scope.dispose();
     await assert.rejects(resources.assets.load('icons/item/probe/spriteFrame', class {}), /disposed|释放/);
     assert.equal(paths.length, 2);

@@ -41,6 +41,7 @@ const RETRYABLE_MESSAGES = new Set([
     'CmdSlgCampInfoReqMsg',
     'CmdSlgCampRoleInfosReqMsg',
     'CmdSlgBuildInfoReqMsg',
+    'CmdPvpWallInfoListReqMsg',
 ]);
 
 export class GameNet extends ScriptObject {
@@ -290,7 +291,7 @@ export class GameNet extends ScriptObject {
     static sendRequest(
         make: () => unknown,
         options?: IGameRequestOptions,
-    ): Promise<GameRequestStatus> {
+    ): Promise<GameRequestStatus> & { cancel?: () => void } {
         return sendGameRequest(this.instance, make, options);
     }
 
@@ -299,7 +300,7 @@ export class GameNet extends ScriptObject {
         options: IGameRequestResultOptions<TResponse, TResult>,
     ): CancellableRequest<TResult | null> {
         const events = NetSocket.msgEventProxy;
-        const caller = events.uniqueCaller(options.event);
+        const caller = options.caller ?? events.uniqueCaller(options.event);
         const request = sendGameRequestResult(this.instance, make, options, (event, result) => events.execute(event, result));
         if (caller) {
             const unlink = events.addCallerCleanup(caller, () => request.cancel());

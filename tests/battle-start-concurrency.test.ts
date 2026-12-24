@@ -11,6 +11,7 @@ import { NetFailureReason, NetRequestStatus } from '../assets/script/core/types/
 function slgFixture() {
     const sent: Array<{ cmdReqMsg: { startBattleInfo: { battleType: number; battleParams: string[] } };
         allowRetry?: boolean; reply: (response: unknown) => void }> = [];
+    const requestOptions: Array<IGameRequestResultOptions<unknown, unknown>> = [];
     let finishSend: (ok: boolean) => void = () => {};
     let cancellations = 0;
     class RequestStartBattle {
@@ -33,8 +34,11 @@ function slgFixture() {
                 return { GameNet: { requestResult: (
                     make: ((receive: (response: unknown) => void) => unknown) | null,
                     options: IGameRequestResultOptions<unknown, unknown>,
-                ) => sendGameRequestResult(instance, make, options,
-                    (event, battle) => EventMgr.instance.emit(event, battle)) } };
+                ) => {
+                    requestOptions.push(options);
+                    return sendGameRequestResult(instance, make, options,
+                        (event, battle) => EventMgr.instance.emit(event, battle));
+                } } };
             }
             if (name === '../net/RequestGuard') return { NetFailureReason, NetRequestStatus, withTimeout, toCount };
             if (name === '../../core/types/NetResult') return { NetFailureReason, NetRequestStatus };
@@ -42,8 +46,8 @@ function slgFixture() {
             throw new Error(`Unstubbed import: ${name}`);
         },
     });
-    return { sent, complete: (ok = true) => finishSend(ok),
-        request: exports.requestBattleStart as (type: number, params: string[]) => CancellableRequest<unknown>,
+    return { sent, requestOptions, complete: (ok = true) => finishSend(ok),
+        request: exports.requestBattleStart as (type: number, params: string[], caller?: object) => CancellableRequest<unknown>,
         last: exports.getLastBattleStart as () => unknown,
         get cancellations() { return cancellations; },
     };
@@ -136,14 +140,22 @@ test('开战超时只发布一次空结果并取消网络请求', async context 
     assert.deepEqual(events, [null]);
 });
 
-test('同参数的开战共用请求，不同参数拒绝并发开战', async () => {
+test('同参数的开战共用请求，不同参数拒绝并发开战且不向在途频道误广播 null', async t => {
+    const listener = {};
+    const events: unknown[] = [];
+    EventMgr.instance.on(BattleStartModel.BATTLE_START_SETTLED, battle => events.push(battle), listener);
+    t.after(() => EventMgr.instance.offTarget(listener));
     const f = slgFixture();
-    const first = f.request(1001, []);
-    assert.equal(f.request(1001, []), first);
-    assert.equal(await f.request(1002, ['1', '1', '2']), null);
+    const owner = {};
+    const first = f.request(1001, [], owner);
+    assert.equal(f.request(1001, [], owner), first);
+    assert.equal(f.requestOptions[0].caller, owner, '显式 caller 必须透传到 requestResult');
+    assert.equal(await f.request(1002, ['1', '1', '2'], {}), null);
     assert.equal(f.sent.length, 1);
+    assert.deepEqual(events, [], '被拒绝的并发开战不得向公共频道广播 null 击穿在途开战');
     const battle = { battleId: 'pvp-1' };
     f.sent[0].reply(battle);
     f.complete();
     assert.equal(await first, battle);
+    assert.deepEqual(events, [battle]);
 });

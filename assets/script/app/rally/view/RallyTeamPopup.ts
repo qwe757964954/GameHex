@@ -1,4 +1,4 @@
-import { _decorator, Button, Label, Node, Sprite } from 'cc';
+import { _decorator, Button, Label, Node, Sprite, UITransform } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
@@ -22,7 +22,9 @@ const { ccclass, property } = _decorator;
 const MEMBER_SLOT_COUNT = 4;
 const TRAY_ROW_TOP_Y = 171;
 const TRAY_ROW_PITCH = 114;
-const TAG_START_X = -140;
+const MEMBER_TEXT_LEFT = -140;
+const MEMBER_TEXT_WIDTH = 272;
+const MEMBER_TAG_Y = 18;
 const TAG_GAP = 6;
 const SERVER_TAG_WIDTH = 64;
 const LEADER_TAG_WIDTH = 80;
@@ -144,7 +146,17 @@ export class RallyTeamPopup extends PopupBase {
         this.autoJoinButton.interactable = !team.busy;
         this.inviteButton.node.active = team.isLeader && team.freeSlots > 0;
         this.inviteButton.interactable = team.canInvite;
-        this.inviteButton.node.setPosition(0, TRAY_ROW_TOP_Y - team.members.length * TRAY_ROW_PITCH, 0);
+        const spacious = team.memberSlots <= 3;
+        const rowTop = spacious ? 162 : TRAY_ROW_TOP_Y;
+        const rowPitch = spacious ? 142 : TRAY_ROW_PITCH;
+        const rowHeight = spacious ? 126 : 106;
+        for (let index = 0; index < MEMBER_SLOT_COUNT; index += 1) {
+            const row = this.memberRows[index];
+            row.setPosition(0, rowTop - index * rowPitch, 0);
+            row.getComponent(UITransform).setContentSize(524, rowHeight);
+        }
+        this.inviteButton.node.setPosition(0, rowTop - team.members.length * rowPitch, 0);
+        this.inviteButton.node.getComponent(UITransform).setContentSize(524, rowHeight);
         this.renderMembers(team);
     }
 
@@ -239,7 +251,7 @@ export class RallyTeamPopup extends PopupBase {
             this.memberLevelLabels[index].string = member.level > 0 ? String(member.level) : '';
             this.memberLevelBadges[index].active = member.level > 0;
             this.memberOnlineDots[index].active = !isAutoJoin;
-            this.renderMemberTags(index, member, isAutoJoin);
+            this.renderMemberTags(index, member, isAutoJoin, team.members.find(row => row.isSelf)?.serverId ?? '');
             const showDisband = member.isLeader && team.isLeader;
             const showQuit = member.isSelf && !member.isLeader && !isAutoJoin;
             const showAssist = isAutoJoin;
@@ -254,26 +266,33 @@ export class RallyTeamPopup extends PopupBase {
         }
     }
 
-    private renderMemberTags(index: number, member: IRallyTeamView['members'][number], isAutoJoin: boolean): void {
+    private renderMemberTags(index: number, member: IRallyTeamView['members'][number], isAutoJoin: boolean, selfServerId: string): void {
         const serverTag = this.memberServerTags[index];
         const leaderTag = this.memberLeaderTags[index];
         const autoTag = this.memberAutoTags[index];
-        const hasServer = member.serverId !== '';
+        const hasServer = member.serverId !== '' && (member.isLeader || member.serverId !== selfServerId);
         serverTag.active = hasServer;
         leaderTag.active = member.isLeader;
         autoTag.active = isAutoJoin;
         if (hasServer) this.memberServerLabels[index].string = `${member.serverId}服`;
-        let cursor = TAG_START_X;
+        const tagWidth = (hasServer ? SERVER_TAG_WIDTH + TAG_GAP : 0)
+            + (member.isLeader ? LEADER_TAG_WIDTH + TAG_GAP : 0)
+            + (isAutoJoin ? AUTO_TAG_WIDTH + TAG_GAP : 0);
+        const nameWidth = MEMBER_TEXT_WIDTH - tagWidth;
+        const nameNode = this.memberNameLabels[index].node;
+        nameNode.getComponent(UITransform).setContentSize(nameWidth, 36);
+        nameNode.setPosition(MEMBER_TEXT_LEFT + nameWidth / 2, MEMBER_TAG_Y, 0);
+        let cursor = MEMBER_TEXT_LEFT + nameWidth;
         if (hasServer) {
-            serverTag.setPosition(cursor + SERVER_TAG_WIDTH / 2, serverTag.position.y, 0);
+            serverTag.setPosition(cursor + TAG_GAP + SERVER_TAG_WIDTH / 2, MEMBER_TAG_Y, 0);
             cursor += SERVER_TAG_WIDTH + TAG_GAP;
         }
         if (member.isLeader) {
-            leaderTag.setPosition(cursor + LEADER_TAG_WIDTH / 2, leaderTag.position.y, 0);
+            leaderTag.setPosition(cursor + TAG_GAP + LEADER_TAG_WIDTH / 2, MEMBER_TAG_Y, 0);
             cursor += LEADER_TAG_WIDTH + TAG_GAP;
         }
         if (isAutoJoin) {
-            autoTag.setPosition(cursor + AUTO_TAG_WIDTH / 2, autoTag.position.y, 0);
+            autoTag.setPosition(cursor + TAG_GAP + AUTO_TAG_WIDTH / 2, MEMBER_TAG_Y, 0);
         }
     }
 

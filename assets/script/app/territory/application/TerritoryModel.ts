@@ -54,9 +54,11 @@ import type {
 import { type TerritoryChapterCompletion, applyTerritoryStageUnlocks, bindTerritoryBattleStages, bindTerritoryPatrolStages, bindTerritoryStages, chapterFinalBossCell, expandBindingsToAreaSites, findCurrentTerritoryLevel, findHighestPassedTerritoryLevel, territoryChapterCompletion } from '../model/TerritoryStageBinding';
 import {
     TERRITORY_DEFAULT_PLAYER_COUNT,
+    TERRITORY_SILVER_RES_KEY,
     TERRITORY_TEXTS,
 } from '../model/TerritoryTexts';
 import type { ITerritoryChapterChest } from '../model/TerritoryTreasureChests';
+import type { IChapterNameCollectRow } from '../model/TerritoryChapterCollectProgress';
 import type {
     TerritoryIdleRewardResult,
     TerritoryMonsterBoxUpgradeResult,
@@ -182,6 +184,7 @@ interface ITerritoryChapterContext {
     readonly previewRules: readonly ITerritoryPreviewRule[];
     readonly chestRescueRules: ReadonlyMap<number, ITerritoryChestRescueRule>;
     readonly treasureChests: readonly ITerritoryChapterChest[];
+    readonly chapterCollect: IChapterNameCollectRow | null;
     readonly layout: ITerritoryMapLayout;
     readonly art: ITerritoryBattleArt;
     readonly playerCardCount: number;
@@ -209,8 +212,22 @@ export class TerritoryModel {
         for (const listener of this.outputs) listener(output);
     }
 
+    /** 通过地块反馈统一出口：只播本次新通过的格子（历史同步 / 重复确认不补播）。 */
+    private publishCellsPassed(cellIds: readonly number[]): void {
+        if (!cellIds.length || !this.map) return;
+        // 先清状态缓存：控制器收到 CellsPassed 会先推一帧最新 Render（含最新 passedCells），
+        // 入口视图用新状态计算飞入基线，避免拿到上一帧旧进度导致进度条倒退/封顶。
+        this.stateCache = null;
+        this.publish({
+            kind: TerritoryModelOutput.CellsPassed,
+            chapterId: this.map.chapterId,
+            cellIds: cellIds.slice(),
+        });
+    }
+
     private currentChapterId: number;
     private chapter: ITerritoryChapterContext | null = null;
+    private readonly chapterCollectClaimed = new Map<number, readonly number[]>();
     private serverIdleTimeMs: number | null = null;
     private loadingPushes: ITerritoryChapterPushes | null = null;
     private get map() { return this.chapter ? this.chapter.map : null; }
@@ -314,6 +331,7 @@ export class TerritoryModel {
     private levelTipOpen = false;
     private bossBattleStart: { readonly battleId: string; readonly seed: string } | null = null;
     private stateCache: ITerritoryViewState | null = null;
+    private battleSuspended = false;
     private readonly cachedOpenedSet = new Set<number>();
 
     constructor(private readonly ports: ITerritoryModelPorts) {
@@ -328,7 +346,7 @@ export class TerritoryModel {
     }
 
     private onAvailableChaptersChanged(): void {
-        if (this.loadingPushes || !this.chapter) return;
+        if (this.battleSuspended || this.loadingPushes || !this.chapter) return;
         this.emitStateChange();
         if (this.pendingNextChapterAdvance) this.advanceCompletedChapter();
     }
@@ -336,6 +354,44 @@ export class TerritoryModel {
 
     start(): void {
         void this.loadChapter(this.currentChapterId);
+    }
+
+    suspendForBattle(): boolean {
+        if (!this.chapter || this.loadingPushes) return false;
+        this.battleSuspended = true;
+        this.loadId += 1;
+        this.cancelInteraction();
+        this.writes.resetForLoad();
+        this.ports.gateway.clear();
+        this.pendingNextChapterAdvance = false;
+        this.chapterRefreshPending = false;
+        this.chapterRefreshTried = false;
+        this.chapterProgressSync = null;
+        return true;
+    }
+
+    resumeAfterBattle(): void {
+        const chapter = this.chapter;
+        if (!this.battleSuspended || !chapter) return;
+        this.battleSuspended = false;
+        const chapterId = chapter.map.chapterId;
+        const saveState = this.ports.store.load(chapterId, this.ports.walletSeed());
+        // 结算写入发生在对局期间，重新读取存档并沿用本章的静态布局与美术。
+        this.chapter = { ...chapter, saveState, progress: new TerritoryProgress(chapter.map, saveState.progress), serverCellStateCache: null };
+        this.startingBattle = false;
+        this.battleWriteCell = null;
+        this.battleHandoff = false;
+        this.victoryClaimCells = [];
+        this.victoryPending = false;
+        this.victoryBattleCells = [];
+        this.chapterClearPending = false;
+        this.resultNotice = '';
+        this.hydrateMonsterBoxFailCounts(saveState.monsterBoxFailCounts);
+        this.refreshWalletFromServer(false);
+        this.ensureRandomResources();
+        this.emitStateChange();
+        this.refreshServerIdleTime(chapterId);
+        void this.finishChapterEntry(chapterId, this.loadId, !!saveState.battle, true);
     }
 
     refreshWalletFromServer(emit = true): void {
@@ -365,6 +421,7 @@ export class TerritoryModel {
         this.chapterRefreshPending = false;
         this.chapterRefreshTried = false;
         this.chapter = null;
+        this.chapterCollectClaimed.clear();
         this.loadingPushes = null;
         this.chapterProgressSync = null;
         this.stateCache = null;
@@ -943,11 +1000,12 @@ export class TerritoryModel {
             return false;
         }
         const write = result as { readonly rewards?: readonly ITerritoryGrantedReward[] };
-        this.progress?.markCellPassed(site.cellId);
+        const newlyPassed = this.progress?.markServerCellPassed(site.cellId) ?? false;
         this.persistProgress();
         this.refreshWalletFromServer(false);
         if (texts.claimed) this.showTip(texts.claimed);
         this.showFixedResourceRewards(site, write.rewards);
+        if (newlyPassed) this.publishCellsPassed([site.cellId]);
         if (site.cellId === LINEUP_GUIDE_CELL_ID) requestGuideEventStep(LINEUP_GUIDE_DIALOG);
         return false;
     }
@@ -1111,12 +1169,13 @@ export class TerritoryModel {
                 const openedCellIds = write.unlockedCellIds?.length ? write.unlockedCellIds : [cellId];
                 const firstCellEver = progress.ownedCells.length === 0;
                 progress.markCellsUnlocked(write.unlockedCellIds ?? [], cellId);
-                progress.markCellsPassed(openedCellIds);
+                const newlyPassed = progress.markCellsPassed(openedCellIds);
                 this.persistProgress();
                 this.refreshWalletFromServer(false);
                 if (write.rewards?.length) {
                     this.showRewards(write.rewards, cellId, { chest: false, ...(firstCellEver ? { popup: true } : {}) });
                 }
+                if (!progress.serverStateKnown) this.publishCellsPassed(newlyPassed);
                 return false;
             },
         );
@@ -1596,6 +1655,7 @@ export class TerritoryModel {
             previewRules: bundle.campaign.previewRules ?? EMPTY_PREVIEW_RULES,
             chestRescueRules: bundle.campaign.chestRescueRules ?? EMPTY_CHEST_RESCUE_RULES,
             treasureChests: bundle.campaign.treasureChests ?? EMPTY_TREASURE_CHESTS,
+            chapterCollect: bundle.campaign.chapterCollect ?? null,
             layout: buildTerritoryMapLayout(map),
             art,
             playerCardCount: campaign.playerCardCount,
@@ -1616,6 +1676,10 @@ export class TerritoryModel {
         this.emitStateChange();
         this.refreshServerIdleTime(chapterId);
 
+        await this.finishChapterEntry(chapterId, loadId, returningFromBattle, autoAdvance);
+    }
+
+    private async finishChapterEntry(chapterId: number, loadId: number, returningFromBattle: boolean, autoAdvance: boolean): Promise<void> {
         const wasCompleteBeforeBattle = this.chapterCompletion().complete;
         await this.mergeServerState(chapterId, loadId, !returningFromBattle);
         if (loadId !== this.loadId) return;
@@ -1645,6 +1709,27 @@ export class TerritoryModel {
         if (cellId !== null) this.publish({ kind: TerritoryModelOutput.FocusCell, cellId });
     }
 
+    setChapterCollectClaimedIndexes(chapterId: number, indexes: readonly number[]): void {
+        const chapter = normalizeTerritoryChapter(chapterId);
+        const set = new Set<number>();
+        for (let i = 0; i < indexes.length; i++) {
+            const idx = Math.floor(Number(indexes[i]));
+            if (Number.isSafeInteger(idx) && idx >= 1) set.add(idx);
+        }
+        const next = Object.freeze(Array.from(set).sort((a, b) => a - b));
+        const prev = this.chapterCollectClaimed.get(chapter);
+        if (prev && prev.length === next.length && prev.every((v, i) => v === next[i])) return;
+        this.chapterCollectClaimed.set(chapter, next);
+        if (this.chapter && this.chapter.map.chapterId === chapter) this.emitStateChange();
+    }
+
+    mergeChapterCollectClaimedIndexes(chapterId: number, indexes: readonly number[]): void {
+        if (!indexes.length) return;
+        const chapter = normalizeTerritoryChapter(chapterId);
+        const prev = this.chapterCollectClaimed.get(chapter) ?? [];
+        this.setChapterCollectClaimedIndexes(chapter, prev.concat(indexes));
+    }
+
     applyPassCellsBro(levelChapter: number, cellIds: readonly number[]): void {
         const chapterId = normalizeTerritoryChapter(levelChapter);
         if (this.loadingPushes) {
@@ -1656,31 +1741,47 @@ export class TerritoryModel {
         const context = this.chapter;
         if (!context || chapterId !== context.map.chapterId) return;
         const wasComplete = this.chapterCompletion().complete;
-        if (this.mergePassCells(context, cellIds)) {
+        const merged = this.mergePassCells(context, cellIds);
+        if (merged.changed) {
             this.noteChapterJustCleared(wasComplete);
             this.emitStateChange();
         }
+        this.publishCellsPassed(merged.newlyPassed);
         if (!wasComplete) this.advanceCompletedChapter();
     }
 
-    private mergePassCells(context: ITerritoryChapterContext, cellIds: readonly number[]): boolean {
+    private mergePassCells(
+        context: ITerritoryChapterContext,
+        cellIds: readonly number[],
+    ): { readonly changed: boolean; readonly newlyPassed: readonly number[] } {
         const unconfirmed: number[] = [];
+        const locallyPassed = new Set<number>();
+        const seenUnconfirmed = new Set<number>();
         for (let i = 0; i < cellIds.length; i += 1) {
             const cellId = cellIds[i];
-            if (!context.progress.isServerOwned(cellId)) unconfirmed.push(cellId);
+            if (!context.progress.isServerOwned(cellId) && !seenUnconfirmed.has(cellId)) {
+                seenUnconfirmed.add(cellId);
+                unconfirmed.push(cellId);
+                // 仅未同步时沿用本地进度，已播放过的格子无需在确认时重播。
+                if (!context.progress.serverStateKnown && context.progress.isOwned(cellId)) locallyPassed.add(cellId);
+            }
         }
         const pending = context.progress.pendingPassCells.length;
         const added = context.progress.applyServerState({ unlockCells: [], passCells: cellIds });
-        let newlyConfirmed = false;
+        const confirmed: number[] = [];
+        const newlyPassed: number[] = [];
         for (let i = 0; i < unconfirmed.length; i += 1) {
-            if (context.progress.isServerOwned(unconfirmed[i])) {
-                newlyConfirmed = true;
-                break;
+            const cellId = unconfirmed[i];
+            if (context.progress.isServerOwned(cellId)) {
+                confirmed.push(cellId);
+                if (!locallyPassed.has(cellId)) newlyPassed.push(cellId);
             }
         }
-        if (!added.length && pending === context.progress.pendingPassCells.length && !newlyConfirmed) return false;
-        this.persistChapter(context);
-        return true;
+        const changed = added.length > 0
+            || pending !== context.progress.pendingPassCells.length
+            || confirmed.length > 0;
+        if (changed) this.persistChapter(context);
+        return { changed, newlyPassed };
     }
 
     applyCellInfoState(state: ITerritoryCellState): void {
@@ -1913,6 +2014,7 @@ export class TerritoryModel {
                 this.resultNotice += TERRITORY_TEXTS.chapterComplete;
             }
             this.persistProgress();
+            if (!this.progress.serverStateKnown) this.publishCellsPassed(claimed);
             void this.reportPendingPasses();
         }
         return claimed;
@@ -2185,6 +2287,8 @@ export class TerritoryModel {
             wallet: { silver: wallet?.silver ?? 0, stamina: wallet?.stamina ?? 0 },
             chapterCleared: ready ? this.chapterCompletion().complete : false,
             chapterClearPending: ready ? this.chapterClearPending : false,
+            chapterCollect: this.chapter?.chapterCollect ?? null,
+            chapterCollectClaimedIndexes: this.chapterCollectClaimed.get(this.currentChapterId) ?? EMPTY_CELL_ARRAY,
             hud: ready ? this.buildHud() : null,
             detail: {
                 open: this.detailSite !== null,
@@ -2303,7 +2407,11 @@ export class TerritoryModel {
 
     private showTip(text: string): void {
         if (this.silentWriteTip) return;
-        this.publish({ kind: TerritoryModelOutput.Tip, payload: { text } });
+        const shortageKey = text === TERRITORY_TEXTS.silverNotEnough ? TERRITORY_SILVER_RES_KEY : '';
+        this.publish({
+            kind: TerritoryModelOutput.Tip,
+            payload: shortageKey ? { text, shortageKey } : { text },
+        });
     }
 
     private showRewards(

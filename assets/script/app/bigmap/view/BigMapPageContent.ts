@@ -123,6 +123,20 @@ export function buildBigMapPlotCardContent(
     };
 }
 
+export function buildBigMapOtherBaseDefenseContent(data: IBigMapViewState): IBigMapInfoPopupContent | null {
+    const hexId = data.ui.selectedOtherBaseHexId;
+    if (hexId < 0) return null;
+    const base = data.world.baseByHex.get(hexId);
+    if (!base || base.isPlayer) return null;
+    return {
+        title: `${base.name} · 防御信息`,
+        body: `战力：${base.power}\n所在格：${hexId}`,
+        icon: null,
+        primary: null,
+        secondary: null,
+    };
+}
+
 export function buildBigMapInfoPopupContent(
     data: IBigMapViewState,
     mode: BigMapMode,

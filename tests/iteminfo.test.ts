@@ -23,7 +23,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
     ITEM_INFO_PANEL_HEIGHT,
@@ -52,8 +52,6 @@ const REWARD_ITEM_PREFAB_META = `${REWARD_ITEM_PREFAB}.meta`;
 const ITEM_INFO_PAGE_SRC = 'assets/script/app/itemdetail/ItemInfoPage.ts';
 const CARD_UPGRADE_PAGE_SRC = 'assets/script/app/card/CardUpgradePage.ts';
 const ART_DIR = 'assets/bundles/main-pages/image/iteminfo';
-/** 图1（旧 ItemDetail）的切图目录；仍被服务器选择等界面复用，但 ItemInfo 不允许再引用。 */
-const ITEM_DETAIL_ART_DIR = 'assets/bundles/main-pages/image/itemdetail';
 
 const UI_2D = 33554432;
 
@@ -184,26 +182,59 @@ test('C1 四张切图齐全，且目录有 auto-atlas.pac（漏配引擎零报�
     assert.equal(atlas.importer, 'auto-atlas');
 });
 
-test('C2 两张底图是九宫（border 有值且 packable=false，否则合图后拉伸会变形）', () => {
-    const expected: readonly [string, number][] = [['brn_hqtj', 12], ['djxx_bg_02', 16]];
-    for (const [name, border] of expected) {
+test('C2 四张切图全部走九宫格，母图已缩到最小（不改视觉效果）', () => {
+    // [left, top, right, bottom]
+    const expected: ReadonlyArray<{
+        name: string;
+        border: readonly [number, number, number, number];
+        size: readonly [number, number];
+        packable: boolean;
+    }> = [
+        { name: 'brn_hqtj', border: [12, 12, 12, 12], size: [28, 28], packable: false },
+        { name: 'djxx_bg_02', border: [16, 16, 16, 16], size: [36, 36], packable: false },
+        // 顶部蓝条自带左右渐变，只做纵向九宫（左右边框=0、宽度保持 470），否则渐变会被拉平
+        { name: 'djxx_bg_01', border: [0, 176, 0, 20], size: [470, 200], packable: true },
+        // 右端带小饰件，只做横向九宫（上下边框=0、高度保持 13）
+        { name: 'title_line', border: [4, 0, 7, 0], size: [15, 13], packable: true },
+    ];
+    for (const { name, border, size, packable } of expected) {
         const meta = JSON.parse(readFileSync(`${ART_DIR}/${name}.png.meta`, 'utf8')) as {
             subMetas: Record<string, { userData: Record<string, unknown> }>;
         };
         const data = meta.subMetas.f9941.userData;
-        assert.equal(data.borderTop, border, `${name} borderTop`);
-        assert.equal(data.borderBottom, border, `${name} borderBottom`);
-        assert.equal(data.borderLeft, border, `${name} borderLeft`);
-        assert.equal(data.borderRight, border, `${name} borderRight`);
-        assert.equal(data.packable, false, `${name} 九宫图不许进图集`);
+        assert.equal(data.width, size[0], `${name} width`);
+        assert.equal(data.height, size[1], `${name} height`);
+        assert.equal(data.borderLeft, border[0], `${name} borderLeft`);
+        assert.equal(data.borderTop, border[1], `${name} borderTop`);
+        assert.equal(data.borderRight, border[2], `${name} borderRight`);
+        assert.equal(data.borderBottom, border[3], `${name} borderBottom`);
+        assert.equal(data.packable, packable, `${name} packable`);
     }
-    // 整图（面板底 / 标题线）保持可合图（箭头 jiantou_03 已并入 resources/image/login/login_arrow）
-    for (const name of ['djxx_bg_01', 'title_line']) {
+});
+
+test('C3 四张切图对应的 Sprite 在 ItemInfo.prefab 中全部是 SLICED(1)', () => {
+    const prefab = readPrefab(ITEM_INFO_PREFAB);
+    const frameUuids = new Set<string>();
+    for (const name of ['djxx_bg_01', 'djxx_bg_02', 'brn_hqtj', 'title_line']) {
         const meta = JSON.parse(readFileSync(`${ART_DIR}/${name}.png.meta`, 'utf8')) as {
-            subMetas: Record<string, { userData: Record<string, unknown> }>;
+            subMetas: Record<string, { uuid: string }>;
         };
-        assert.equal(meta.subMetas.f9941.userData.packable, true, `${name} 应可进图集`);
+        frameUuids.add(meta.subMetas.f9941.uuid);
     }
+    let slicedCount = 0;
+    for (const entry of prefab) {
+        const comp = entry as unknown as {
+            __type__?: string;
+            _type?: number;
+            _spriteFrame?: { __uuid__?: string };
+        };
+        if (comp.__type__ !== 'cc.Sprite' || !comp._spriteFrame?.__uuid__) continue;
+        if (!frameUuids.has(comp._spriteFrame.__uuid__)) continue;
+        assert.equal(comp._type, 1, `Sprite ${comp._spriteFrame.__uuid__} 应为 SLICED`);
+        slicedCount++;
+    }
+    // 1（面板底）+ 1（途径底板）+ 4（行底）+ 4（标题线）= 10
+    assert.equal(slicedCount, 10, '四张切图对应的 Sprite 数量不对');
 });
 
 // ============================================================
@@ -254,12 +285,6 @@ test('D2b ItemInfo 只保留图2字段，旧 ItemDetail 的缎带/数量/双箭�
 
     for (const legacy of ['titleBg', 'goods', 'qualityText', 'countText', 'descText', 'accessList']) {
         assert.equal(legacy in page, false, `ItemInfoPage 又挂回了旧 ItemDetail 字段 ${legacy}`);
-    }
-
-    const prefabText = readFileSync(ITEM_INFO_PREFAB, 'utf8');
-    for (const metaName of readdirSync(ITEM_DETAIL_ART_DIR).filter((name) => name.endsWith('.png.meta'))) {
-        const uuid = (JSON.parse(readFileSync(`${ITEM_DETAIL_ART_DIR}/${metaName}`, 'utf8')) as { uuid: string }).uuid;
-        assert.equal(prefabText.includes(uuid), false, `${metaName} 属于图1切图，ItemInfo 不应引用`);
     }
 });
 

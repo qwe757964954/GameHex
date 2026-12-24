@@ -11,6 +11,7 @@ function fixture(enabled: boolean, roleProvider?: () => Record<string, unknown> 
     const dependencies: Record<string, unknown> = {};
     for (const match of source.matchAll(/from '([^']+)'/g)) dependencies[match[1]] = {};
     let cacheCallback: (() => void) | null = null;
+    const eventHandlers = new Map<string, (payload: unknown) => void>();
     const roleData = roleProvider ?? (() => ({ gold: 943, coin: 20, gem: 30 }));
     Object.assign(dependencies, {
         cc: {
@@ -23,6 +24,17 @@ function fixture(enabled: boolean, roleProvider?: () => Record<string, unknown> 
         './ResTypes': resTypes,
         '../main/MainResBarTypes': mainResBar,
         '../main/MainRoleRow': { readRoleRow: () => roleData() },
+        '../../framework/event/EventMgr': {
+            EventMgr: {
+                instance: {
+                    on: (event: string, fn: (payload: unknown) => void, target?: unknown) => {
+                        eventHandlers.set(event, target ? fn.bind(target) : fn);
+                    },
+                    off: (event: string) => { eventHandlers.delete(event); },
+                    emit: () => undefined,
+                },
+            },
+        },
         '../cache/CacheMgr': {
             CacheMgr: {
                 instance: {
@@ -46,15 +58,21 @@ function fixture(enabled: boolean, roleProvider?: () => Record<string, unknown> 
         amount: null as number | null,
         isFeedbackPlaying: false,
         renderCount: 0,
+        shortagePlays: 0,
+        resourceKey: '',
         render(cell: { valueText: string; amount: number } | null) {
             this.renderCount += 1;
             this.node.active = !!cell;
             this.value = cell?.valueText ?? '';
             this.amount = cell?.amount ?? null;
         },
+        playShortageFeedback() {
+            this.shortagePlays += 1;
+            this.isFeedbackPlaying = true;
+        },
     }));
     [bar.slot0, bar.slot1, bar.slot2] = slots;
-    bar.node = { layer: 0, children: [] };
+    bar.node = { layer: 0, children: [], activeInHierarchy: true };
     let keys = ['gold'];
     const activeCounts: number[] = [];
     let aligned = 0;
@@ -74,6 +92,7 @@ function fixture(enabled: boolean, roleProvider?: () => Record<string, unknown> 
         keys(value: string[]) { keys = value; },
         get aligned() { return aligned; },
         triggerCacheUpdate() { cacheCallback?.(); },
+        triggerShortage(key: string) { eventHandlers.get('ResBar.Shortage')?.({ key }); },
     };
 }
 
@@ -164,7 +183,21 @@ test('CmdRole 无关字段推送命中 diff 守卫，不重复渲染槽位或重
     assert.equal(f.slots[0].value, '450');
 });
 
-test('共享 ResBar 预挂 Layout 与 Widget，全部 8 个宿主均启用自带 Widget 且无重复挂载组件', () => {
+test('ResBar 订阅短缺事件：只对 key 匹配的格子播放反馈，销毁后必须退订', () => {
+    const f = fixture(true);
+    f.slots[0].resourceKey = 'gold';
+    f.bar.onLoad();
+    f.triggerShortage('mystery');
+    assert.equal(f.slots[0].shortagePlays, 0, '没有对应格的事件直接忽略');
+    f.triggerShortage('gold');
+    assert.equal(f.slots[0].shortagePlays, 1, '匹配 key 的格子播放短缺反馈');
+    assert.equal(f.bar.feedbackActive, true, '短缺动画必须点亮心跳');
+    f.bar.onDestroy();
+    f.triggerShortage('gold');
+    assert.equal(f.slots[0].shortagePlays, 1, 'onDestroy 后必须退订');
+});
+
+test('共享 ResBar 预挂 Layout 与 Widget，各嵌套宿主均启用自带 Widget；HudTopBar 内联同一套布局件且无重复挂载组件', () => {
     const shared = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab', 'utf8'));
     const resBarUuid = JSON.parse(readFileSync('assets/resources/ui/common/ResBar.prefab.meta', 'utf8')).uuid;
     const widgetFileId = '3f0PLZaXZDkraRcjCVZH2U';
@@ -175,7 +208,6 @@ test('共享 ResBar 预挂 Layout 与 Widget，全部 8 个宿主均启用自带
     assert.equal(shared[bar.barWidget.__id__].__type__, 'cc.Widget');
 
     const hosts = [
-        'assets/resources/ui/main/ArenaRoot.prefab',
         'assets/bundles/main-pages/ui/Store/Store.prefab',
         'assets/bundles/main-pages/ui/adventure/AdventurePage.prefab',
         'assets/bundles/main-pages/ui/card/CardSkill.prefab',
@@ -195,6 +227,24 @@ test('共享 ResBar 预挂 Layout 与 Widget，全部 8 个宿主均启用自带
             .find((ov: any) => host[ov.targetInfo.__id__]?.localID?.[0] === widgetFileId && ov.propertyPath?.[0] === '_enabled');
         assert.equal(widgetEnabled?.value, true, `${hostPath} 必须启用自带 barWidget`);
     }
+
+    // 领地/大地图共用顶栏 HudTopBar 内联了一份 ResBar（领地被 ArenaRoot 嵌套、大地图被 BigMapPage 嵌套），
+    // 内联副本必须保留母版的 Layout + Widget 结构与启用状态。
+    const hud = JSON.parse(readFileSync('assets/resources/ui/common/HudTopBar.prefab', 'utf8'));
+    const resBarNode = hud.find((o: any) => o.__type__ === 'cc.Node' && o._name === 'ResBar');
+    assert.ok(resBarNode, 'HudTopBar 缺少 ResBar 节点');
+    const comps = (resBarNode._components as { __id__: number }[]).map((ref) => hud[ref.__id__]);
+    assert.equal(comps.filter((c: any) => c.__type__ === 'cc.Layout').length, 1, 'ResBar 只能挂一个 Layout');
+    assert.equal(comps.filter((c: any) => c.__type__ === 'cc.Widget').length, 1, 'ResBar 只能挂一个 Widget');
+    const hudBar = comps.find((c: any) => 'slotsLayout' in c);
+    assert.ok(hudBar, 'ResBar 节点缺少 ResBar 组件');
+    assert.equal(hud[hudBar.slotsLayout.__id__].__type__, 'cc.Layout');
+    assert.equal(hud[hudBar.slotsLayout.__id__]._resizeMode, 1);
+    assert.equal(hud[hudBar.slotsLayout.__id__]._layoutType, 1);
+    assert.equal(hud[hudBar.barWidget.__id__].__type__, 'cc.Widget');
+    assert.equal(hud[hudBar.barWidget.__id__]._enabled, true, 'HudTopBar 必须启用自带 barWidget');
+    const slotNodes = (resBarNode._children as { __id__: number }[]).map((ref) => hud[ref.__id__]._name);
+    assert.deepEqual(slotNodes, ['Res0', 'Res1', 'Res2', 'Res3', 'Res4']);
 
     const skill = JSON.parse(readFileSync('assets/bundles/main-pages/ui/card/CardSkill.prefab', 'utf8'));
     const root = skill[skill[0].data.__id__];

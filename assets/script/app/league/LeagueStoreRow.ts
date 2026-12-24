@@ -1,31 +1,31 @@
 import { _decorator, Button, Component, Label, Node, Sprite, SpriteFrame } from 'cc';
+import { RewardItemView } from '../common/RewardItemView';
 import { LEAGUE_THEME_COLORS } from './LeagueTheme';
 import type { ILeagueStoreRowView } from './LeagueTable';
-import { LeagueRewardSlot } from './LeagueRewardSlot';
 
 const { ccclass, property } = _decorator;
 
 @ccclass('LeagueStoreRow')
 export class LeagueStoreRow extends Component {
-    @property({ type: Label, tooltip: 'labName：商品名（26px 居中）' })
+    @property({ type: Label, tooltip: 'Name：商品名（28px 左对齐）' })
     nameLabel: Label = null!;
 
-    @property({ type: Label, tooltip: 'labCount：限购进度「剩余/上限」（18px 右对齐）' })
+    @property({ type: Label, tooltip: 'Count/Text：限购进度「剩余/上限」（22px 胶囊标签）' })
     countLabel: Label = null!;
 
-    @property({ type: LeagueRewardSlot, tooltip: 'com_goods：奖励格（图标 + 数量）' })
-    rewardSlot: LeagueRewardSlot = null!;
+    @property({ type: Node, tooltip: 'Reward：公共物品格 RewardItem.prefab 实例（RewardItemView：品质框可覆写、点击弹物品详情）' })
+    rewardItem: Node = null!;
 
-    @property({ type: Node, tooltip: 'btnBuy：购买按钮' })
+    @property({ type: Node, tooltip: 'BuyBtn：购买按钮' })
     buyButton: Node = null!;
 
-    @property({ type: Label, tooltip: 'btnBuy/title：单价数字（18px）' })
+    @property({ type: Label, tooltip: 'BuyBtn/LayoutRow/Label：单价数字（28px）' })
     costLabel: Label = null!;
 
-    @property({ type: Sprite, tooltip: 'btnBuy/priceIcon：货币图标（按 priceType 换帧）' })
+    @property({ type: Sprite, tooltip: 'BuyBtn/LayoutRow/PriceIcon：货币图标（按 priceType 换帧）' })
     priceIcon: Sprite = null!;
 
-    @property({ type: Node, tooltip: 'btnBuy/com_rd：红点（ 恒隐藏 —— 老端那两行是注释掉的）' })
+    @property({ type: Node, tooltip: 'BuyBtn/RedDot：红点（ 恒隐藏 —— 老端那两行是注释掉的）' })
     redDot: Node = null!;
 
     onBuy: ((view: ILeagueStoreRowView) => void) | null = null;
@@ -33,9 +33,11 @@ export class LeagueStoreRow extends Component {
     private current: ILeagueStoreRowView | null = null;
     private bound = false;
     private buttonSprite: Sprite | null = null;
+    private rewardView: RewardItemView | null = null;
 
     protected onLoad(): void {
         this.buttonSprite = this.buyButton.getComponent(Sprite);
+        this.rewardView = this.rewardItem.getComponent(RewardItemView);
         this.bind();
     }
 
@@ -52,8 +54,7 @@ export class LeagueStoreRow extends Component {
 
     render(
         view: ILeagueStoreRowView | null,
-        qualityFrame: SpriteFrame | null,
-        iconFrame: SpriteFrame | null,
+        qualityFramePath: string | undefined,
         priceFrame: SpriteFrame | null,
     ): void {
         this.current = view;
@@ -66,8 +67,17 @@ export class LeagueStoreRow extends Component {
         this.nameLabel.string = view.desc;
         this.countLabel.string = view.limitText;
 
-        this.rewardSlot.node.active = true;
-        this.rewardSlot.render(qualityFrame, iconFrame, view.rewardNumber, true);
+        this.rewardItem.active = true;
+        if (!this.rewardView) this.rewardView = this.rewardItem.getComponent(RewardItemView);
+        if (this.rewardView) {
+            const amount = Number.isFinite(view.rewardNumber) ? Math.trunc(view.rewardNumber) : 0;
+            this.rewardView.render({
+                resId: view.rewardResId,
+                amount,
+                amountText: amount > 0 ? `×${amount}` : '',
+                framePath: qualityFramePath,
+            });
+        }
 
         this.costLabel.string = String(view.cost);
         if (priceFrame) this.priceIcon.spriteFrame = priceFrame;

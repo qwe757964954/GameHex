@@ -801,6 +801,11 @@ export class RuntimeCardRepository implements ICardRepository {
         return this.levels(infos);
     }
 
+    /** 同步读取当前会话里已缓存的英雄等级；未拉取或该英雄不在列表中时返回 null。 */
+    getCachedHeroLevel(heroId: number): number | null {
+        return this.heroes?.getCachedPvpHeroInfo(heroId)?.level ?? null;
+    }
+
     /** 读取单张卡当前确认等级；英雄会话未就绪或服务端列表不可用时返回 null。 */
     async loadHeroLevel(heroId: number): Promise<number | null> {
         const heroes = this.heroes;

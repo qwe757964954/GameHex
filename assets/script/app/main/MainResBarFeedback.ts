@@ -102,6 +102,80 @@ export function resBarSpendFlashColor(
     ];
 }
 
+// ---------------------------------------------------------------------------
+// 资源不足（银币不足）：数字闪红 + 上下跳动
+// ---------------------------------------------------------------------------
+
+export const RES_BAR_SHORTAGE_SECONDS = 0.36;
+
+export const RES_BAR_SHORTAGE_FLASH_STEPS = 6;
+
+export const RES_BAR_SHORTAGE_FLASH_STEP_SECONDS = RES_BAR_SHORTAGE_SECONDS / RES_BAR_SHORTAGE_FLASH_STEPS;
+
+export const RES_BAR_SHORTAGE_POP_SCALE = 1.3;
+
+export const RES_BAR_SHORTAGE_LIFT = 4;
+
+export const RES_BAR_SHORTAGE_FLASH: readonly [number, number, number] = Object.freeze([255, 80, 84] as const);
+
+export interface IResBarShortageFx {
+    readonly labelScale: number;
+    readonly labelHop: number;
+    readonly redStrength: number;
+}
+
+const RES_BAR_SHORTAGE_BEAT_SECONDS = RES_BAR_SHORTAGE_SECONDS / 4;
+
+export function resBarShortageFx(elapsed: number): IResBarShortageFx | null {
+    if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= RES_BAR_SHORTAGE_SECONDS) return null;
+    const index = Math.min(3, Math.floor(elapsed / RES_BAR_SHORTAGE_BEAT_SECONDS));
+    const local = clamp01Finite(
+        (elapsed - index * RES_BAR_SHORTAGE_BEAT_SECONDS) / RES_BAR_SHORTAGE_BEAT_SECONDS,
+    );
+    const eased = index % 2 === 0 ? easing.quadOut(local) : easing.quadIn(local);
+    const pop = RES_BAR_SHORTAGE_POP_SCALE;
+    const second = 1 + (pop - 1) * 0.6;
+    const lift = RES_BAR_SHORTAGE_LIFT;
+    if (index === 0) {
+        return { labelScale: 1 + (pop - 1) * eased, labelHop: lift * eased, redStrength: resBarShortageRedStrength(elapsed) };
+    }
+    if (index === 1) {
+        return { labelScale: pop + (1 - pop) * eased, labelHop: lift * (1 - eased), redStrength: resBarShortageRedStrength(elapsed) };
+    }
+    if (index === 2) {
+        return {
+            labelScale: 1 + (second - 1) * eased,
+            labelHop: lift * 0.5 * eased,
+            redStrength: resBarShortageRedStrength(elapsed),
+        };
+    }
+    return {
+        labelScale: second + (1 - second) * eased,
+        labelHop: lift * 0.5 * (1 - eased),
+        redStrength: resBarShortageRedStrength(elapsed),
+    };
+}
+
+/** 方波闪红：偶数码红、奇数码白，共闪 3 次（6 码）。 */
+function resBarShortageRedStrength(elapsed: number): number {
+    if (!(elapsed >= 0) || elapsed >= RES_BAR_SHORTAGE_SECONDS) return 0;
+    const step = Math.floor(elapsed / RES_BAR_SHORTAGE_FLASH_STEP_SECONDS);
+    return step % 2 === 0 ? 1 : 0;
+}
+
+export function resBarShortageColor(
+    base: readonly [number, number, number],
+    strength: number,
+): [number, number, number] {
+    const t = clamp01Finite(strength);
+    const from = [toChannel(base?.[0]), toChannel(base?.[1]), toChannel(base?.[2])];
+    return [
+        Math.round(from[0] + (RES_BAR_SHORTAGE_FLASH[0] - from[0]) * t),
+        Math.round(from[1] + (RES_BAR_SHORTAGE_FLASH[1] - from[1]) * t),
+        Math.round(from[2] + (RES_BAR_SHORTAGE_FLASH[2] - from[2]) * t),
+    ];
+}
+
 export const RES_BAR_SPEND_FLOAT_SECONDS = RES_BAR_SPEND_SECONDS;
 
 export const RES_BAR_SPEND_FLOAT_GAP = 2;

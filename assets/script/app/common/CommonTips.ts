@@ -27,6 +27,12 @@ export interface ICommonTipsOptions {
     contentLineHeight?: number;
     onSure?: () => void;
     onCancel?: () => void;
+    /** 是否显示「不再提示」勾选栏（默认不显示）。 */
+    showDontRemind?: boolean;
+    /** 打开时「不再提示」是否已勾选。 */
+    dontRemind?: boolean;
+    /** 勾选状态变化（点勾选框立即生效，与确定/取消/关闭无关）。 */
+    onDontRemindChange?: (checked: boolean) => void;
 }
 
 const DEFAULT_TITLE = COMMON_TEXTS.tipsTitle;
@@ -54,10 +60,10 @@ export class CommonTips extends PopupBase {
     @property({ type: Sprite, tooltip: '弹窗主背景 bg_01' })
     panelBg: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: '标题栏底图 title_01' })
+    @property({ type: Sprite, tooltip: '标题栏底图 title' })
     titleBg: Sprite = null!;
 
-    @property({ type: Sprite, tooltip: '标题装饰底图 title_02' })
+    @property({ type: Sprite, tooltip: '标题装饰底图（旧装饰已停用）' })
     titleDeco: Sprite = null!;
 
     @property({ type: Label, tooltip: '标题文字 TipsLab' })
@@ -72,13 +78,21 @@ export class CommonTips extends PopupBase {
     @property({ type: Label, tooltip: '取消按钮文字 CancelLab' })
     cancelLabel: Label = null!;
 
+    @property({ type: Node, tooltip: '「不再提示」勾选栏 DontRemind（仅 showDontRemind 时显示）' })
+    dontRemindToggle: Node = null!;
+
+    @property({ type: Sprite, tooltip: '「不再提示」对勾 Check' })
+    dontRemindCheck: Sprite = null!;
+
     private options: ICommonTipsOptions | null = null;
     private armed = false;
+    private dontRemindChecked = false;
 
     protected onInit(): void {
         this.closeButton.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.sureButton.on(Button.EventType.CLICK, this.onSureClick, this);
         this.cancelButton.on(Button.EventType.CLICK, this.onCancelClick, this);
+        this.dontRemindToggle.on(Button.EventType.CLICK, this.onDontRemindClick, this);
     }
 
     protected onOpen(userData?: ICommonTipsOptions): void {
@@ -102,6 +116,19 @@ export class CommonTips extends PopupBase {
         this.cancelButton.active = showCancel;
         this.closeButton.active = showClose;
         this.sureButton.active = options.showSure !== false;
+
+        const showDontRemind = options.showDontRemind === true;
+        this.dontRemindToggle.active = showDontRemind;
+        this.dontRemindChecked = showDontRemind && options.dontRemind === true;
+        this.dontRemindCheck.node.active = this.dontRemindChecked;
+    }
+
+    private onDontRemindClick(): void {
+        const options = this.options;
+        if (!options || options.showDontRemind !== true) return;
+        this.dontRemindChecked = !this.dontRemindChecked;
+        this.dontRemindCheck.node.active = this.dontRemindChecked;
+        if (options.onDontRemindChange) options.onDontRemindChange(this.dontRemindChecked);
     }
 
     private onSureClick(): void {

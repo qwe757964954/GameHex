@@ -1,6 +1,10 @@
 /**
  * 起始格「章节」气泡的显示闸（`open` 表 `refId = 712`）。
  *
+ * 需求（2026-12-23）：*「章节按钮从原第1-9解锁激活，改成第1-1（passcell id 328）通过后就展示出来，
+ * 同步相关的配置表」* ⇒ 712 的 `visibleCondition` 从 `passCell(1, 47)`（1-9 代表格）改成
+ * `passCell(1, 328)`（1-1 代表格），`tipShow` 同步改为「通关第1章第1关后显示」。
+ *
  * 需求（2026-12-10）：*「章节气泡隐藏，在玩家激活 1-9 后再显示，才可以点击打开章节弹窗，
  * 也同步进功能开放表内」*。
  * 2026-12-11 17:5x 用户改口径：*「章节按钮的通过解锁条件 是 1-9 关通过才解锁，现在丢失了解锁功能？」*
@@ -10,7 +14,7 @@
  *
  * 钉四件事：
  *  ① 表里真有 712（在**运行时那份** refSmallAll 里），且门槛在 **visibleCondition**（显示条件）上；
- *  ② 通关 1-9 之前不可见、之后可见，差一关（1-8）不算；
+ *  ② 通关 1-1 之前不可见、之后可见；旧门槛 1-9 通过也不再放行；
  *  ③ 缺行 / 表读不到 ⇒ **不隐藏**（老功能表里大量只是登记的行，不能因为没配就藏入口）；
  *  ④ 判据方向对：`condition` 上的门槛**不**参与显示判定（那个语义是「显示但上锁」）。
  */
@@ -25,10 +29,12 @@ import {
 } from '../assets/script/app/main/MainEntranceVisible';
 import type { EntrancePlayerState, EntranceVisibleRow } from '../assets/script/app/main/MainEntranceVisible';
 
-/** 1-9 的领地关卡 id（`levelInfo`：10000 + 关序号，10009 = 第 1 章第 9 关）。 */
-const LEVEL_1_9_ID = 10009;
-/** 第 1 章第 9 关的节点代表格：条件迁移后 712 的门槛是 `passCell(1, 47)`。 */
+/** 1-1 的领地关卡 id（`levelInfo`：10000 + 关序号，10001 = 第 1 章第 1 关）。 */
+const LEVEL_1_1_ID = 10001;
+/** 第 1 章第 9 关的节点代表格（旧门槛，2026-12-23 已不再使用）。 */
 const CELL_1_9 = { chapter: 1, cellId: 47 } as const;
+/** 第 1 章第 1 关的节点代表格：712 的门槛是 `passCell(1, 328)`。 */
+const CELL_1_1 = { chapter: 1, cellId: 328 } as const;
 
 function state(
     passed: readonly (readonly [number, number])[] = [],
@@ -67,7 +73,7 @@ function rowOf(refId: number): EntranceVisibleRow | undefined {
 // ① 表
 // ============================================================
 
-test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示条件 = passCell(1, 47)', () => {
+test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示条件 = passCell(1, 328)', () => {
     assert.equal(CHAPTER_ENTRY_OPEN_REF_ID, 712, '表里分配的是 712（711 是排位赛）');
 
     const row = rowOf(712);
@@ -79,9 +85,9 @@ test('功能开启表里有 712「章节入口」：belond=0 / type=2 / 显示�
     const conditions = row!.visibleCondition ?? [];
     assert.equal(conditions.length, 1, `显示条件应恰好一条，实际 ${JSON.stringify(conditions)}`);
     assert.equal(conditions[0].type, 'passCell',
-        '1-9 **通关**才放开（不是 unlockCell——那一档打完之前就能花钱解锁，气泡会提前出现）');
-    assert.equal(conditions[0].param?.chapter, CELL_1_9.chapter, '章节 id = 1');
-    assert.equal(conditions[0].param?.cellId, CELL_1_9.cellId, '门槛是第 1 章第 9 关节点代表格（47）');
+        '1-1 **通关**才放开（不是 unlockCell——那一档打完之前就能花钱解锁，气泡会提前出现）');
+    assert.equal(conditions[0].param?.chapter, CELL_1_1.chapter, '章节 id = 1');
+    assert.equal(conditions[0].param?.cellId, CELL_1_1.cellId, '门槛是第 1 章第 1 关节点代表格（328）');
     assert.deepEqual(row!.condition ?? [], [], 'condition（解锁条件）留空：气泡没有「压暗挂锁」这种形态');
 });
 
@@ -94,39 +100,48 @@ test('工程内两份 open 数据同步（死文件 open.json 与运行时 refSm
     assert.deepEqual(row!.visibleCondition, rowOf(712)!.visibleCondition, '与运行时那份（refSmallAll）条件不一致');
 });
 
-test('1-9 在关卡表里就是「第 1 章第 9 关」（10000 + 9），不是 10019 之类', () => {
+test('1-1 在关卡表里就是「第 1 章第 1 关」（10000 + 1），且 328 是 1-1 的节点代表格', () => {
     const table = JSON.parse(readFileSync('assets/remoteRef/levelInfo.json', 'utf8')) as {
         k: string[]; v: unknown[][];
     };
     const idAt = table.k.indexOf('levelId');
     const chapterAt = table.k.indexOf('levelChapter');
     const stageAt = table.k.indexOf('chapterStage');
-    const row = table.v.find((entry) => Number(entry[idAt]) === LEVEL_1_9_ID);
-    assert.ok(row, 'levelInfo 里没有 10009');
+    const row = table.v.find((entry) => Number(entry[idAt]) === LEVEL_1_1_ID);
+    assert.ok(row, 'levelInfo 里没有 10001');
     assert.equal(Number(row![chapterAt]), 1);
-    assert.equal(Number(row![stageAt]), 9);
+    assert.equal(Number(row![stageAt]), 1);
+
+    const map = JSON.parse(readFileSync('assets/resources/config/territory-maps/chapter_01.json', 'utf8')) as {
+        sites: { cellId: number; type: string; configId?: string; buildingId?: string }[];
+    };
+    const carriers = map.sites.filter((site) => String(site.configId).trim() === String(LEVEL_1_1_ID));
+    const withBuilding = carriers.filter((site) => String(site.buildingId ?? '').trim());
+    assert.deepEqual(withBuilding.map((site) => site.cellId), [CELL_1_1.cellId],
+        '1-1 节点代表格必须是带 buildingId 的 328（多格同名节点时取唯一带建筑格）');
 });
 
 // ============================================================
 // ② 判定
 // ============================================================
 
-test('通过 1-9 格子之前气泡不出现；通过之后出现', () => {
+test('通过 1-1 格子之前气泡不出现；通过之后出现；旧门槛 1-9 不再生效', () => {
     const rows = runtimeOpenRows();
     assert.equal(isChapterEntryVisible(rows, state([])), false, '一关都没通就不该有气泡（用户截图就是这一档）');
-    assert.equal(isChapterEntryVisible(rows, state([[1, 213]])), false, '只通过 1-5 的格子还差得远');
-    assert.equal(isChapterEntryVisible(rows, state([[CELL_1_9.chapter, CELL_1_9.cellId]])), true, '通过 1-9 格子之后显示');
+    assert.equal(isChapterEntryVisible(rows, state([[CELL_1_9.chapter, CELL_1_9.cellId]])), false,
+        '只通过旧门槛 1-9（47）不算：门槛已改成 1-1');
+    assert.equal(isChapterEntryVisible(rows, state([[CELL_1_1.chapter, CELL_1_1.cellId]])), true, '通过 1-1 格子之后显示');
     assert.equal(
-        isChapterEntryVisible(rows, state([[1, 213], [CELL_1_9.chapter, CELL_1_9.cellId]])), true,
+        isChapterEntryVisible(rows, state([[1, 213], [CELL_1_1.chapter, CELL_1_1.cellId]])), true,
         '跨章节常驻：账号级位图记住',
     );
 });
 
-test('「解锁」不算：只花钱解锁 1-9 格子、没通过，气泡不出现', () => {
+test('「解锁」不算：只花钱解锁 1-1 格子、没通过，气泡不出现', () => {
     const rows = runtimeOpenRows();
     const unlockedOnly = state([], {
         isChapterCellUnlocked: (chapter: number, cellId: number) =>
-            chapter === CELL_1_9.chapter && cellId === CELL_1_9.cellId,
+            chapter === CELL_1_1.chapter && cellId === CELL_1_1.cellId,
         isChapterCellPassed: () => false,
     });
     assert.equal(isChapterEntryVisible(rows, unlockedOnly), false,
@@ -144,7 +159,7 @@ test('门槛在 `condition` 上**不**影响显示（那是「显示但上锁」
     const rows: EntranceVisibleRow[] = [{
         refId: 712,
         visibleCondition: [],
-        condition: [{ type: 'passCell', param: { chapter: CELL_1_9.chapter, cellId: CELL_1_9.cellId } }],
+        condition: [{ type: 'passCell', param: { chapter: CELL_1_1.chapter, cellId: CELL_1_1.cellId } }],
     } as EntranceVisibleRow];
     assert.equal(isChapterEntryVisible(rows, state([])), true,
         '换成 condition 就只是「压暗挂锁」，气泡不会消失 —— 这条钉住判据方向');
@@ -152,8 +167,8 @@ test('门槛在 `condition` 上**不**影响显示（那是「显示但上锁」
 
 test('条件类型拼错按「不满足」处理（与全工程口径一致，排障看 console.warn）', () => {
     const verdict = evaluateEntranceCondition(
-        { type: 'passCel', param: { chapter: CELL_1_9.chapter, cellId: CELL_1_9.cellId } },
-        state([[CELL_1_9.chapter, CELL_1_9.cellId]]),
+        { type: 'passCel', param: { chapter: CELL_1_1.chapter, cellId: CELL_1_1.cellId } },
+        state([[CELL_1_1.chapter, CELL_1_1.cellId]]),
     );
     assert.equal(verdict, EntranceConditionVerdict.Fail,
         '未识别类型一律 Fail（`MainEntranceVisible` 会打 warn）；表里拼错的表现是气泡永远不出现');
@@ -172,14 +187,16 @@ test('`findChapterEntryRow` 只认 refId，不认位置', () => {
 
 const read = (path: string): string => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 
-test('地图视图：起始格气泡与点击都跟着 `chapterEntryVisible` 走', () => {
+test('地图视图：初始格不再挂章节入口（无「章节」气泡、不响应点击），门控只作用于悬浮入口', () => {
     const map = read('assets/script/app/territory/view/TerritoryMapView.ts');
-    assert.match(map, /const chapterEntryVisible = input\.chapterEntryVisible !== false;/,
-        '未传（老夹具 / 别的页面）必须按可见处理，不能默认藏');
-    assert.match(map, /interactive: chapterEntryVisible && input\.pendingRandomResourceCells\.length === 0,/,
-        '没开章节入口时建筑与气泡都要点不动（同一颗 interactive 管两处）');
-    assert.match(map, /levelBubble: chapterEntryVisible \? TERRITORY_START_BUBBLE_TEXT : '',/,
-        '文案给空串气泡才会整颗收起（只藏 Label 会剩一块空胶囊底图）');
+    assert.doesNotMatch(map, /TERRITORY_START_BUBBLE_TEXT/, '初始格「章节」气泡常量应已下线');
+    const startBlock = map.slice(
+        map.indexOf('const startPoint = input.layout.points.get(input.map.startCellId);'),
+        map.indexOf('const seen = this.stationSeen;'),
+    );
+    assert.doesNotMatch(startBlock, /chapterEntry:/, '初始格不应再标记 chapterEntry');
+    assert.doesNotMatch(startBlock, /levelBubble:/, '初始格不应再渲染「章节」气泡');
+    assert.match(startBlock, /interactive: false,/, '初始格装饰视图不承担章节入口交互');
 });
 
 test('页面：`setChapterEntryVisible` 收组合层推来的布尔，并补画一帧', () => {

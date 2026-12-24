@@ -144,13 +144,13 @@
   },
   {
     "resId": 10012,
-    "name": "随机种族经验值",
+    "name": "随机卡牌碎片",
     "desc": "随机获得一个种族大量升级经验",
     "key": "suijijinengjuanzhou_10012",
     "useType": 4,
     "type": 1,
     "quality": 3,
-    "icon": "icons/item/图标_兵书随机",
+    "icon": "image/main/chest/chest_box",
     "access": [
       8,
       9,
@@ -883,7 +883,7 @@
     "useType": 2,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒"
+    "icon": "icons/common/图标_守卫塔招募券"
   },
   {
     "resId": 10899,
@@ -892,7 +892,7 @@
     "useType": 2,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒"
+    "icon": "icons/common/图标_守卫塔招募券"
   },
   {
     "resId": 10900,
@@ -901,16 +901,16 @@
     "useType": 2,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒"
+    "icon": "icons/common/图标_守卫塔招募券"
   },
   {
     "resId": 10901,
-    "name": "啤酒",
+    "name": "守卫塔芯片",
     "desc": "用于招募禁军的道具",
     "useType": 1,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒",
+    "icon": "icons/common/图标_守卫塔招募券",
     "access": [
       7,
       16,
@@ -921,12 +921,12 @@
   },
   {
     "resId": 10902,
-    "name": "禁军升级卷轴",
+    "name": "守卫塔升级图纸",
     "desc": "用于提升禁军等级",
     "useType": 1,
     "type": 1,
     "quality": 3,
-    "icon": "icons/item/图标_禁军技能升级材料",
+    "icon": "icons/item/图标_守卫塔升级设计图",
     "access": [
       21,
       8
@@ -957,7 +957,7 @@
     "useType": 2,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒"
+    "icon": "icons/common/图标_守卫塔招募券"
   },
   {
     "resId": 10906,
@@ -975,7 +975,7 @@
     "useType": 2,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒"
+    "icon": "icons/common/图标_守卫塔招募券"
   },
   {
     "resId": 10908,
@@ -1222,7 +1222,7 @@
     "useType": 2,
     "type": 1,
     "quality": 4,
-    "icon": "icons/common/图标_请神酒"
+    "icon": "icons/common/图标_守卫塔招募券"
   },
   {
     "resId": 11008,
@@ -1249,7 +1249,7 @@
     "useType": 2,
     "type": 1,
     "quality": 5,
-    "icon": "icons/common/图标_幻灵丹_01"
+    "icon": "icons/common/图标_钻石_01"
   },
   {
     "resId": 12002,
@@ -1258,7 +1258,7 @@
     "useType": 2,
     "type": 1,
     "quality": 5,
-    "icon": "icons/common/图标_幻灵丹_02"
+    "icon": "icons/common/图标_钻石_02"
   },
   {
     "resId": 12003,
@@ -1267,7 +1267,7 @@
     "useType": 2,
     "type": 1,
     "quality": 5,
-    "icon": "icons/common/图标_幻灵丹_03"
+    "icon": "icons/common/图标_钻石_03"
   },
   {
     "resId": 12004,
@@ -1276,7 +1276,7 @@
     "useType": 2,
     "type": 1,
     "quality": 5,
-    "icon": "icons/common/图标_幻灵丹_04"
+    "icon": "icons/common/图标_钻石_04"
   },
   {
     "resId": 13001,
@@ -3820,12 +3820,12 @@
   },
   {
     "resId": 18001,
-    "name": "民兵",
+    "name": "天赋石",
     "desc": "用于英雄升级",
     "useType": 1,
     "type": 12,
     "quality": 1,
-    "icon": "icons/item/请神牛头碎片",
+    "icon": "icons/common/图标_突破丹",
     "access": [
       8
     ],

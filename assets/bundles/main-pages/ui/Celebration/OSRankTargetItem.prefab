@@ -264,7 +264,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "787634e8-5d03-48cd-bf3d-d5b38a4d8fd2@f9941",
+      "__uuid__": "7c02e8a5-d329-46a7-a830-27cce84b9a70@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -822,7 +822,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "8506a96c-b235-4a0e-a375-d621a12bc8e5@f9941",
+      "__uuid__": "bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -1370,7 +1370,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "8506a96c-b235-4a0e-a375-d621a12bc8e5@f9941",
+      "__uuid__": "bbd10c07-c4c1-470d-b2cc-fac4a8d4e21f@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -1757,9 +1757,10 @@
     "_srcBlendFactor": 2,
     "_dstBlendFactor": 4,
     "_color": {
-      "r": 234,
-      "g": 226,
-      "b": 182,
+      "__type__": "cc.Color",
+      "r": 107,
+      "g": 78,
+      "b": 50,
       "a": 255
     },
     "_string": "攻击力达到1000",

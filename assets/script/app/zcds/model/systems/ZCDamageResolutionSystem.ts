@@ -8,6 +8,7 @@ import type { IZCWallSkills } from '../ZCMatchConfig';
 import type { IZCStructureDamageSource } from './ZCAttackResolutionSystem';
 import type { ZCOwner } from '../ZCMapConfig';
 import type { ZCDeckBonuses } from '../ZCCombatCatalog';
+import type { ZCUnitStatPatch } from '../ZCModifierRuntime';
 import { ZCCombatSystem } from './ZCCombatSystem';
 import type { IZCModelServices } from './ZCModelServices';
 import type { ZCUnitRegistry } from './ZCUnitRegistry';
@@ -23,6 +24,8 @@ export interface IZCDamageResolutionContext extends Pick<IZCModelServices, 'stat
 
     readonly random?: () => number;
 
+    /** 单位属性补丁：受击方 `damageTakenPct` 与 statusMods 同口径相加。 */
+    readonly statPatches?: Readonly<Partial<Record<ZCOwner, ReadonlyMap<string, ZCUnitStatPatch>>>>;
     readonly bonuses?: (owner: ZCOwner) => ZCDeckBonuses;
     onCaptainDeath?(unit: ZCUnitState): void;
 }
@@ -51,11 +54,14 @@ export class ZCDamageResolutionSystem {
         }
 
         const rangedReduce = source.ranged ? (takenMods.damageTakenRangedPct ?? 0) : 0;
+        const patchTakenPct = target.neutralReinforcement
+            ? 0 : (context.statPatches?.[target.owner]?.get(target.unitId)?.damageTakenPct ?? 0);
+        const damageTakenPct = (takenMods.damageTakenPct ?? 0) + patchTakenPct;
 
         const bondTaken = source.kind === ZCDamageSourceKind.Unit
             ? Math.max(0, context.bonuses?.(target.owner)?.damageTakenMultiplier ?? 1)
             : 1;
-        let scaledDamage = damage * Math.max(0, 1 + ((takenMods.damageTakenPct ?? 0) + rangedReduce) / 100) * bondTaken;
+        let scaledDamage = damage * Math.max(0, 1 + (damageTakenPct + rangedReduce) / 100) * bondTaken;
         const absorbed = Math.min(target.shield ?? 0, scaledDamage);
         if (absorbed > 0) {
             target.shield = Math.max(0, (target.shield ?? 0) - absorbed);
@@ -65,7 +71,7 @@ export class ZCDamageResolutionSystem {
         if (ZCDC_LOG_DAMAGE_FLOAT) {
             console.info('[伤害飘字][受击结算]', {
                 sourceId: source.unitId, projectileId: source.projectileId, targetId: target.id, incomingDamage: damage,
-                damageTakenPct: takenMods.damageTakenPct ?? 0, damageTakenRangedPct: rangedReduce,
+                damageTakenPct, patchDamageTakenPct: patchTakenPct, damageTakenRangedPct: rangedReduce,
                 absorbed: Math.max(0, absorbed), damageAfterShield: scaledDamage, applied,
             });
         }

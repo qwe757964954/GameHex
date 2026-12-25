@@ -60,6 +60,7 @@ const SLICED_MASTERS: ReadonlyArray<{ rel: string; maxW: number; maxH: number }>
     { rel: 'assets/resources/image/common/ui/panel/frame_tan.png', maxW: 64, maxH: 64 },
     { rel: 'assets/resources/image/common/ui/panel/panel_dark_body.png', maxW: 32, maxH: 128 },
     { rel: 'assets/resources/image/common/ui/button/btn_primary_yellow.png', maxW: 100, maxH: 100 },
+    { rel: 'assets/resources/image/common/ui/button/btn_primary_white.png', maxW: 100, maxH: 100 },
     { rel: 'assets/resources/image/common/ui/button/btn_secondary_green.png', maxW: 100, maxH: 100 },
     { rel: 'assets/resources/image/common/ui/button/btn_cancel_blue.png', maxW: 100, maxH: 100 },
     { rel: 'assets/bundles/main-pages/image/card_board/ba_dik_01.png', maxW: 64, maxH: 100 },
@@ -253,6 +254,36 @@ const MILITIA_RETIRED_ART = [
 
 const MILITIA_RETIRED_UUIDS = [
     'cab2cabf-6ebc-4715-a54d-319f986365a6@f9941', // talent-activate
+] as const;
+
+/** main-pages/image/wall 黄色/灰色/旧锁态按钮已收敛到公共黄/蓝/绿/白钮，旧切图已删除且不回流。 */
+const WALL_RETIRED_ART = [
+    'assets/bundles/main-pages/image/wall/button-gold.png',
+    'assets/bundles/main-pages/image/wall/button-grey.png',
+    'assets/bundles/main-pages/image/wall/button-lock.png',
+    'assets/bundles/main-pages/image/wall/primary-gold.png',
+    'assets/bundles/main-pages/image/wall/primary-grey.png',
+] as const;
+
+const WALL_RETIRED_UUIDS = [
+    '38232cf6-2dc3-48a3-b57a-ec9df99104e7@f9941', // button-gold
+    'f24e290d-19bc-4a26-abff-dd6a7dd89fd9@f9941', // button-grey
+    '5a9ce71b-b188-4457-b109-ca3033b307ea@f9941', // button-lock
+    'a293eb7c-f084-4683-8ddb-77336e7a5738@f9941', // primary-gold
+    '3d9f2a5f-e7ed-41df-a9d2-b852bfd67492@f9941', // primary-grey
+] as const;
+
+/** main-pages/image/mail 蓝/绿/黄按钮已复用 common 公共九宫按钮：旧切图已删除且不回流（米色次级钮无公共同色保留）。 */
+const MAIL_RETIRED_ART = [
+    'assets/bundles/main-pages/image/mail/btn_blue_primary.png',
+    'assets/bundles/main-pages/image/mail/btn_green_primary.png',
+    'assets/bundles/main-pages/image/mail/btn_yellow_primary.png',
+] as const;
+
+const MAIL_RETIRED_UUIDS = [
+    '876ea042-3a5b-4eb9-9c92-779118448b61@f9941', // btn_blue_primary
+    'c573a33b-6fb1-4c96-bc31-d6e614ac71bc@f9941', // btn_green_primary
+    '65e99cf7-1c19-4c43-91b1-131f4f45d8b6@f9941', // btn_yellow_primary
 ] as const;
 
 /** 旧 FGUI 皮 / 旧按钮散落在 `image/common` 根目录的切图，已全部收敛至 `common/ui` 或工程新公共图。 */
@@ -452,6 +483,124 @@ test('resources/image/militia 激活按钮已复用公共按钮、旧切图已�
     }
 });
 
+test('main-pages/image/wall 黄/灰按钮已复用公共黄钮与新建公共白钮（禁用态）、旧切图已清理且不回流', () => {
+    for (const rel of WALL_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets/bundles/main-pages')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of WALL_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 wall 旧按钮 ${uuid}`);
+        }
+    }
+    const frameOf = (rel: string) => `${(JSON.parse(readFileSync(`${rel}.meta`, 'utf8')) as { uuid: string }).uuid}@f9941`;
+    const yellow = frameOf('assets/resources/image/common/ui/button/btn_primary_yellow.png');
+    const white = frameOf('assets/resources/image/common/ui/button/btn_primary_white.png');
+    const blue = frameOf('assets/resources/image/common/ui/button/btn_cancel_blue.png');
+    const green = frameOf('assets/resources/image/common/ui/button/btn_secondary_green.png');
+    type Obj = Record<string, any>;
+    const byName = (arr: Obj[], name: string) => {
+        const hits = arr.filter((o) => o?.__type__ === 'cc.Node' && o._name === name);
+        assert.equal(hits.length, 1, `${name} 节点数量`);
+        const spriteId = (hits[0]._components as { __id__: number }[])
+            .map((c) => c.__id__).find((id) => arr[id]?.__type__ === 'cc.Sprite');
+        assert.ok(spriteId !== undefined, `${name} 缺 cc.Sprite`);
+        return arr[spriteId];
+    };
+    const expectButton = (arr: Obj[], name: string, frame: string) => {
+        const sprite = byName(arr, name);
+        assert.equal(sprite._spriteFrame.__uuid__, frame, `${name} 贴图`);
+        assert.equal(sprite._type, 1, `${name} 应为 SLICED`);
+    };
+
+    const wall = JSON.parse(readFileSync('assets/bundles/main-pages/ui/Wall/WallPage.prefab', 'utf8')) as Obj[];
+    expectButton(wall, 'BtnUpgrade', yellow);
+    expectButton(wall, 'BtnUse', blue);
+    expectButton(wall, 'BtnActivate', green);
+    expectButton(wall, 'SkillUpgradeBtn', green);
+    expectButton(wall, 'Retry', yellow);
+    const wallComp = wall.find((o) => Array.isArray(o?.upgradeButtonFrames))!;
+    assert.deepEqual(wallComp.upgradeButtonFrames.map((f: Obj) => f.__uuid__), [yellow, white], 'upgradeButtonFrames 0/1');
+    assert.deepEqual(wallComp.activateButtonFrames.map((f: Obj) => f.__uuid__), [green, white], 'activateButtonFrames 0/1');
+
+    const treasure = JSON.parse(readFileSync('assets/bundles/main-pages/ui/Treasure/TreasurePage.prefab', 'utf8')) as Obj[];
+    expectButton(treasure, 'Submit', yellow);
+    expectButton(treasure, 'LevelTab', yellow);
+    expectButton(treasure, 'StarTab', white);
+    expectButton(treasure, 'Retry', yellow);
+    const treasureComp = treasure.find((o) => Array.isArray(o?.buttonFrames))!;
+    assert.deepEqual(treasureComp.buttonFrames.map((f: Obj) => f.__uuid__), [yellow, white], 'buttonFrames 0/1');
+});
+
+test('main-pages/image/mail 蓝/绿/黄按钮已复用公共按钮、旧切图已清理且不回流', () => {
+    for (const rel of MAIL_RETIRED_ART) {
+        assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
+        assert.equal(existsSync(`${rel}.meta`), false, `已清理的旧资源残留 meta：${rel}.meta`);
+    }
+    for (const rel of walkPrefabs('assets')) {
+        const text = readFileSync(rel, 'utf8');
+        for (const uuid of MAIL_RETIRED_UUIDS) {
+            assert.equal(text.includes(uuid), false, `${rel} 仍引用已清退 mail 旧按钮 ${uuid}`);
+        }
+    }
+    const frameOf = (rel: string) => `${(JSON.parse(readFileSync(`${rel}.meta`, 'utf8')) as { uuid: string }).uuid}@f9941`;
+    const blue = frameOf('assets/resources/image/common/ui/button/btn_cancel_blue.png');
+    const green = frameOf('assets/resources/image/common/ui/button/btn_secondary_green.png');
+    const yellow = frameOf('assets/resources/image/common/ui/button/btn_primary_yellow.png');
+    const tan = frameOf('assets/bundles/main-pages/image/mail/btn_tan_secondary.png');
+    type Obj = Record<string, any>;
+    const expectButton = (arr: Obj[], name: string, frame: string) => {
+        const hits = arr.filter((o) => o?.__type__ === 'cc.Node' && o._name === name);
+        assert.equal(hits.length, 1, `${name} 节点数量`);
+        const sprite = (hits[0]._components as { __id__: number }[])
+            .map((c) => arr[c.__id__]).find((c) => c?.__type__ === 'cc.Sprite');
+        assert.ok(sprite, `${name} 缺 cc.Sprite`);
+        assert.equal(sprite._spriteFrame.__uuid__, frame, `${name} 贴图`);
+        assert.equal(sprite._type, 1, `${name} 应为 SLICED`);
+        assert.equal(sprite._sizeMode, 0, `${name} 应为 CUSTOM`);
+        assert.equal(sprite._isTrimmedMode, false, `${name} 应关 trim`);
+    };
+    const load = (rel: string) => JSON.parse(readFileSync(rel, 'utf8')) as Obj[];
+
+    const friend = load('assets/bundles/main-pages/ui/Friend/Friend.prefab');
+    expectButton(friend, 'ActionBtn', green);
+    expectButton(friend, 'SendOneKeyBtn', blue);
+    expectButton(friend, 'GetEndBtn', yellow);
+    expectButton(friend, 'RefreshBtn', blue);
+    expectButton(friend, 'ApplyListBtn', yellow);
+    expectButton(friend, 'RemoveOneKeyBtn', blue);
+    expectButton(friend, 'SearchBtn', yellow);
+    expectButton(friend, 'BatchRemoveBtn', tan);
+
+    const friendApply = load('assets/bundles/main-pages/ui/Friend/FriendApply.prefab');
+    expectButton(friendApply, 'AgreeBtn', green);
+    expectButton(friendApply, 'AgreeOneKeyBtn', yellow);
+
+    const donate = load('assets/bundles/main-pages/ui/League/LeagueDonate.prefab');
+    expectButton(donate, 'BtnFreeAd', green);
+
+    const info = load('assets/bundles/main-pages/ui/League/LeagueInfo.prefab');
+    expectButton(info, 'BtnJoin', green);
+
+    const mail = load('assets/bundles/main-pages/ui/Mail/Mail.prefab');
+    expectButton(mail, 'ClaimBtn', green);
+    expectButton(mail, 'BatchRemoveBtn', blue);
+    expectButton(mail, 'GetOneKeyBtn', yellow);
+    expectButton(mail, 'ViewBtn', tan);
+
+    const detail = load('assets/bundles/main-pages/ui/Mail/MailDetail.prefab');
+    expectButton(detail, 'TakeBtn', yellow);
+
+    const other = load('assets/bundles/main-pages/ui/PlayerInfo/PlayerInfoOther.prefab');
+    expectButton(other, 'FriendPlate', tan);
+    expectButton(other, 'ChatPlate', tan);
+    const friendComp = other.find((o) => o && 'friendAddFrame' in o && 'friendPendingFrame' in o);
+    assert.ok(friendComp, 'PlayerInfoOther 缺 friendAddFrame/friendPendingFrame');
+    assert.equal(friendComp.friendAddFrame.__uuid__, green, 'friendAddFrame 应复用公共绿钮');
+    assert.equal(friendComp.friendPendingFrame.__uuid__, tan, 'friendPendingFrame 保留米色次级钮');
+});
+
 test('main-pages/image/league 旧 FGUI 残留面板/按钮已复用公共件、旧切图已清理且不回流', () => {
     for (const rel of LEAGUE_RETIRED_ART) {
         assert.equal(existsSync(rel), false, `已清理的旧资源不应回流：${rel}`);
@@ -522,7 +671,7 @@ test('全仓预制体引用极简九宫母图时，均强制 SLICED(1) + CUSTOM(
     assert.deepEqual(bad, [], `以下九宫母图引用未按 SLICED+CUSTOM+trim=false 配置：\n${bad.join('\n')}`);
 });
 
-test('11 个已统一弹窗与 TerritoryMonsterBoxPanel 共享公共背景框、标题木牌与标题字样式', () => {
+test('18 个已统一弹窗与 TerritoryMonsterBoxPanel 共享公共背景框、标题木牌与标题字样式', () => {
     const bgUuid = `${JSON.parse(readFileSync('assets/resources/image/common/ui/panel/bg.png.meta', 'utf8')).uuid}@f9941`;
     const titleUuid = `${JSON.parse(readFileSync('assets/resources/image/common/ui/panel/title.png.meta', 'utf8')).uuid}@f9941`;
 
@@ -567,6 +716,13 @@ test('11 个已统一弹窗与 TerritoryMonsterBoxPanel 共享公共背景框、
         { prefab: 'assets/bundles/main-pages/ui/PlayerInfo/PlayerInfo.prefab', bg: 'PlayerInfo/PopBg/PanelWindow', title: 'PlayerInfo/PopBg/TitlePlaque', label: 'PlayerInfo/PopBg/TitlePlaque/TitleLabel' },
         { prefab: 'assets/bundles/main-pages/ui/Store/StoreProbability.prefab', bg: 'StoreProbability/Panel', title: 'StoreProbability/Panel/Title/Plank', label: 'StoreProbability/Panel/Title/TitleLabel' },
         { prefab: 'assets/bundles/main-pages/ui/card/LineupQualityBonus.prefab', bg: 'LineupQualityBonus/Panel', title: 'LineupQualityBonus/Panel/Title/Plank', label: 'LineupQualityBonus/Panel/Title/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/RallyListPopup.prefab', bg: 'RallyListPopup/Panel', title: 'RallyListPopup/Panel/Header', label: 'RallyListPopup/Panel/Header/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/AutoJoinPopup.prefab', bg: 'AutoJoinPopup/Panel', title: 'AutoJoinPopup/Panel/Header', label: 'AutoJoinPopup/Panel/Header/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/BigMapMonsterPopup.prefab', bg: 'BigMapMonsterPopup/Panel', title: 'BigMapMonsterPopup/Panel/Header', label: 'BigMapMonsterPopup/Panel/Header/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/BigMapInfoPopup.prefab', bg: 'BigMapInfoPopup/Panel', title: 'BigMapInfoPopup/Panel/Header', label: 'BigMapInfoPopup/Panel/Header/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/RallyInviteAnswerPopup.prefab', bg: 'RallyInviteAnswerPopup/Panel', title: 'RallyInviteAnswerPopup/Panel/Header', label: 'RallyInviteAnswerPopup/Panel/Header/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/RallyInvitePopup.prefab', bg: 'RallyInvitePopup/Panel', title: 'RallyInvitePopup/Panel/Header', label: 'RallyInvitePopup/Panel/Header/TitleLabel' },
+        { prefab: 'assets/bundles/bigmap/ui/RallyTeamPopup.prefab', bg: 'RallyTeamPopup/Panel', title: 'RallyTeamPopup/Panel/Header', label: 'RallyTeamPopup/Panel/Header/TitleLabel' },
     ];
 
     for (const item of targets) {

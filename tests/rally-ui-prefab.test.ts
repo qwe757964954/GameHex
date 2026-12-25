@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 
 type Obj = Record<string, any>;
+
+const VIRTUAL_SCROLL_CID = '544earF5qRLB4JTuTnSr11+';
 
 interface IPrefabTable {
     readonly objects: Obj[];
@@ -22,6 +26,14 @@ function compOf(table: IPrefabTable, node: Obj, type: string): Obj | null {
     for (const ref of node._components ?? []) {
         const comp = table.objects[ref.__id__];
         if (comp?.__type__ === type) return comp;
+    }
+    return null;
+}
+
+function childOf(table: IPrefabTable, node: Obj, name: string): Obj | null {
+    for (const ref of node._children ?? []) {
+        const child = table.objects[ref.__id__];
+        if (child?._name === name) return child;
     }
     return null;
 }
@@ -295,10 +307,62 @@ test('RallyListPopup prefab 具备完整列表行、筛选控件、滚动区域�
     for (const prop of ['minDecreaseButton', 'minIncreaseButton', 'maxDecreaseButton', 'maxIncreaseButton']) {
         assertButtonProp(table, script, prop, false);
     }
-    assertArrayProp(table, script, 'rowLabels', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Label')));
-    assertArrayProp(table, script, 'listRows', 15, (ref) => assert.ok(nodeAt(table, ref)));
-    assertArrayProp(table, script, 'joinButtons', 15, (ref) => assert.ok(compAt(table, ref, 'cc.Button')));
-    assertScrollList(table, script, 15, 'RallyListPopup');
+    const scroll = compAt(table, script.listScroll, VIRTUAL_SCROLL_CID);
+    assert.ok(scroll, 'RallyListPopup listScroll 应指向 VirtualScrollView');
+    const scrollNode = nodeAt(table, scroll.node);
+    assert.equal(scrollNode?._name, 'ListScroll');
+    assert.ok(compOf(table, scrollNode, 'cc.Mask'), 'ListScroll 需要 Mask 裁剪视窗');
+    assert.ok(compOf(table, scrollNode, 'cc.Graphics'), 'ListScroll 需要 Graphics 供 Mask 绘制');
+    assert.equal(scroll.useVirtualList, true);
+    assert.equal(scroll.itemCreationMode, 0, '应以节点模板克隆行');
+    assert.equal(scroll.direction, 0, '纵向滚动');
+    assert.equal(scroll.gridCount, 1);
+    assert.equal(scroll.spacing, 8, '行间距 8');
+    assert.equal(scroll.headerSpacing, 8, '顶部留白 8');
+    assert.equal(scroll.footerSpacing, 8, '底部留白 8');
+    assert.equal(scroll.enableItemClickEffect, false, '行内加入按钮自行处理点击，不缩放整行');
+    const content = nodeAt(table, scroll.content);
+    assert.equal(content?._name, 'ListContent');
+    assert.equal(content?._parent?.__id__, table.objects.indexOf(scrollNode), 'ListContent 应直接挂在 ListScroll 下');
+    const contentUi = compOf(table, content, 'cc.UITransform');
+    assert.ok(contentUi);
+    assert.deepEqual([contentUi._anchorPoint.x, contentUi._anchorPoint.y], [0.5, 1], 'content 锚点应顶部对齐');
+    assert.equal(content._children.length, 1, 'ListContent 只保留一个行模板节点');
+    const template = nodeAt(table, scroll.itemNode);
+    assert.ok(template && template._name === 'TeamRow0', 'itemNode 应指向行模板 TeamRow0');
+    assert.equal(template._parent?.__id__, table.objects.indexOf(content), '行模板应挂在 ListContent 下');
+    const templateUi = compOf(table, template, 'cc.UITransform');
+    assert.ok(templateUi);
+    assert.deepEqual([templateUi._contentSize.width, templateUi._contentSize.height], [524, 104], '模板行应为 524×104');
+    assert.ok(compOf(table, childOf(table, template, 'RowLabel'), 'cc.Label'), '模板行缺少 RowLabel');
+    assert.ok(compOf(table, childOf(table, template, 'JoinBtn'), 'cc.Button'), '模板行缺少 JoinBtn');
+    assert.equal(table.objects.filter((object) => object.__type__ === 'cc.ScrollView').length, 0, 'ListScroll 不应再保留 cc.ScrollView');
+    assert.equal(table.objects.filter((object) => object.__type__ === 'cc.Node' && String(object._name).startsWith('TeamRow')).length, 1, '不应再保留 15 个静态行节点');
+    for (const prop of ['rowLabels', 'listRows', 'joinButtons', 'listContent']) {
+        assert.equal(script[prop], undefined, `旧静态行字段 ${prop} 应已移除`);
+    }
+    const refresh = compAt(table, script.refreshButton, 'cc.Button');
+    const loadMore = compAt(table, script.loadMoreButton, 'cc.Button');
+    assert.ok(refresh && loadMore);
+    const refreshNode = table.objects[refresh.node.__id__];
+    const loadMoreNode = table.objects[loadMore.node.__id__];
+    const refreshUi = compOf(table, refreshNode, 'cc.UITransform');
+    const loadMoreUi = compOf(table, loadMoreNode, 'cc.UITransform');
+    assert.ok(refreshUi && loadMoreUi);
+    assert.deepEqual([refreshUi._contentSize.width, refreshUi._contentSize.height], [266, 82], '刷新按钮应为 266×82');
+    assert.deepEqual([loadMoreUi._contentSize.width, loadMoreUi._contentSize.height], [266, 82], '加载更多按钮应为 266×82');
+    assert.equal(refreshNode._lpos.x, -141, '双按钮时刷新按钮在左槽位');
+    assert.equal(loadMoreNode._lpos.x, 141, '加载更多按钮在右槽位');
+    assert.equal(refreshNode._lpos.y, loadMoreNode._lpos.y, '底部按钮同一水平线');
+});
+
+test('RallyListPopup 虚拟列表：列表总数全量交给 VirtualScrollView，不再按 15 行截断', () => {
+    const source = readFileSync('assets/script/app/rally/view/RallyListPopup.ts', 'utf8');
+    assert.match(source, /import \{ VirtualScrollView \} from '\.\.\/\.\.\/\.\.\/vscrollview\/VScrollView';/);
+    assert.match(source, /this\.listScroll\.renderItemFn = \(node, index\) => this\.renderRow\(node, index\);/);
+    assert.match(source, /this\.listScroll\.setTotalCount\(count\);/);
+    assert.match(source, /this\.listScroll\.refreshIndex\(index\);/);
+    assert.doesNotMatch(source, /Math\.min\(list\.teams\.length/);
 });
 
 test('RallyInviteAnswerPopup prefab 具备邀请信息、接受/拒绝与关闭按钮绑定', () => {
@@ -474,4 +538,180 @@ test('集结 UI 入口链路源码：Layout 派发意图 → Controller 发事�
     assert.match(entry, /onAutoJoinChange: \(open\) => page\?\.setRallyAutoJoinOpen\(open\)/);
     const rallyEntry = readFileSync('assets/script/app/rally/application/RallyEntry.ts', 'utf8');
     assert.match(rallyEntry, /this\.options\.onAutoJoinChange\(open\)/);
+});
+
+test('RallyListPopup 视图：跨页条目全量交给 VirtualScrollView，行内加入按当前 dataIndex 派发意图', () => {
+    const emitted: Array<{ type: string; payload: any }> = [];
+    const calls: string[] = [];
+    let totalCount = -1;
+
+    class FakeLabel {
+        string = '';
+    }
+
+    function makeFakeNode(name: string): Record<string, any> {
+        return {
+            name,
+            active: true,
+            position: { x: 0, y: 0 },
+            listeners: [] as Array<{ type: string; cb: Function; target: unknown }>,
+            on(type: string, cb: Function, target?: unknown) {
+                this.listeners.push({ type, cb, target });
+            },
+            off(type: string, cb: Function, target?: unknown) {
+                this.listeners = this.listeners.filter((item) => item.type !== type || item.cb !== cb || item.target !== target);
+            },
+            setPosition(x: number, y: number) {
+                this.position = { x, y };
+            },
+        };
+    }
+
+    class FakeButton {
+        static EventType = { CLICK: 'click' };
+        interactable = true;
+        node: Record<string, any>;
+        constructor() {
+            this.node = makeFakeNode('button');
+        }
+    }
+
+    class FakeVirtualScrollView {
+        renderItemFn: ((node: any, index: number) => void) | null = null;
+    }
+
+    class FakeVScrollViewItem {
+        dataIndex = -1;
+    }
+
+    const popupExports: Record<string, any> = {};
+    const source = readFileSync('assets/script/app/rally/view/RallyListPopup.ts', 'utf8');
+    const code = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, experimentalDecorators: true },
+    }).outputText;
+    const mocks: Record<string, unknown> = {
+        cc: {
+            _decorator: { ccclass: (_name: string) => (ctor: unknown) => ctor, property: () => () => undefined },
+            Button: FakeButton,
+            Label: FakeLabel,
+            Node: class FakeNode {},
+        },
+        '../../../framework/event/EventMgr': {
+            EventMgr: {
+                instance: {
+                    on() {},
+                    offTarget() {},
+                    emit(type: string, payload: any) { emitted.push({ type, payload }); },
+                },
+            },
+        },
+        '../../../framework/ui/PopupBase': { PopupBase: class PopupBase { closeByButton() {} } },
+        '../../../framework/ui/PopupDef': { PopupCloseReason: { Force: 'force' } },
+        '../../../vscrollview/VScrollView': { VirtualScrollView: FakeVirtualScrollView },
+        '../../../vscrollview/VScrollViewItem': { VScrollViewItem: FakeVScrollViewItem },
+        '../application/RallyEvents': {
+            RallyIntent: { CloseList: 'close-list', RefreshList: 'refresh-list', LoadMoreList: 'load-more-list', StepListFilter: 'step-filter', Join: 'join' },
+            RallyUiEvent: { Intent: 'rally-intent' },
+            RallyViewEvent: { Render: 'rally-render' },
+        },
+        './RallyText': {
+            RALLY_TEXT: {
+                listTitle: '集结列表', level: '等级', unlimited: '不限', listFilterOff: '不筛选等级',
+                minLevel: '下限', maxLevel: '上限', listLoading: '加载中', listEmpty: '暂无符合条件的队伍',
+                target: '目标', countdown: '倒计时',
+            },
+            formatRallyRemain: (seconds: number) => `${seconds}秒`,
+            formatRallyTeamBonus: (pct: number) => `+${pct}%`,
+        },
+    };
+    runInNewContext(code, {
+        exports: popupExports,
+        console,
+        require: (name: string) => {
+            if (Object.prototype.hasOwnProperty.call(mocks, name)) return mocks[name];
+            throw new Error(`unexpected import ${name}`);
+        },
+    });
+
+    const popup = new popupExports.RallyListPopup() as Record<string, any>;
+    for (const name of ['titleLabel', 'summaryLabel', 'emptyLabel', 'minLabel', 'maxLabel']) popup[name] = new FakeLabel();
+    for (const name of ['minDecreaseButton', 'minIncreaseButton', 'maxDecreaseButton', 'maxIncreaseButton', 'refreshButton', 'loadMoreButton', 'closeButton']) {
+        popup[name] = new FakeButton();
+    }
+    const scroll = {
+        renderItemFn: null as ((node: any, index: number) => void) | null,
+        setTotalCount(count: number) { totalCount = count; calls.push(`setTotalCount:${count}`); },
+        skipSnapToEndOnce() { calls.push('skipSnap'); },
+        refreshIndex(index: number) { calls.push(`refreshIndex:${index}`); },
+        scrollToTop(animate: boolean) { calls.push(`scrollToTop:${animate}`); },
+    };
+    popup.listScroll = scroll;
+    popup.onInit();
+    assert.equal(typeof scroll.renderItemFn, 'function', 'onInit 应把行渲染回调挂到 VirtualScrollView');
+
+    const teams = Array.from({ length: 30 }, (_, i) => ({
+        teamId: `t${i}`, leaderName: `队长${i}`, targetName: '', targetLevel: 3 + (i % 5),
+        curCount: 1, capacity: 4, remainSeconds: 60, damageBonusPct: 5, canJoin: i !== 17,
+    }));
+    const state = (count: number) => ({
+        list: {
+            teams: teams.slice(0, count), levelMin: 0, levelMax: 0, filterEnabled: false, canStepFilter: false,
+            loading: false, empty: count === 0, canRefresh: true, hasMore: count < teams.length, canLoadMore: true,
+        },
+    });
+
+    popup.render(state(15));
+    assert.equal(totalCount, 15, '首屏 15 条应交给虚拟列表');
+    assert.deepEqual(calls, ['setTotalCount:15', 'scrollToTop:false']);
+
+    calls.length = 0;
+    popup.render(state(30));
+    assert.equal(totalCount, 30, '加载更多后 30 条应全部交给虚拟列表，不再按 15 行截断');
+    assert.deepEqual(calls, ['skipSnap', 'setTotalCount:30'], '追加页应跳过吸底并保持原滚动位置');
+
+    calls.length = 0;
+    popup.render(state(30));
+    assert.equal(calls.length, 30, '同数量刷新应逐条 refreshIndex 刷新可见行倒计时');
+    assert.equal(calls[0], 'refreshIndex:0');
+    assert.equal(calls[29], 'refreshIndex:29');
+
+    const rowLabel = new FakeLabel();
+    const joinButton = new FakeButton();
+    const joinNode = makeFakeNode('JoinBtn');
+    joinButton.node = joinNode;
+    const rowNode: Record<string, any> = {
+        getChildByName(name: string) {
+            if (name === 'RowLabel') return { getComponent: (type: unknown) => (type === FakeLabel ? rowLabel : null) };
+            if (name === 'JoinBtn') {
+                return {
+                    getComponent: (type: unknown) => (type === FakeButton ? joinButton : null),
+                    on: joinNode.on.bind(joinNode),
+                    off: joinNode.off.bind(joinNode),
+                };
+            }
+            return null;
+        },
+    };
+    joinNode.parent = rowNode;
+    scroll.renderItemFn!(rowNode, 16);
+    assert.match(rowLabel.string, /队长16/);
+    assert.match(rowLabel.string, /目标 Lv\.4/);
+    assert.equal(joinButton.interactable, true);
+    scroll.renderItemFn!(rowNode, 17);
+    assert.equal(joinNode.listeners.length, 1, '同一行重复渲染时先 off 再 on，不叠加点击监听');
+    assert.equal(joinNode.listeners[0].type, 'click');
+    assert.equal(joinNode.listeners[0].target, popup);
+    assert.equal(joinButton.interactable, false);
+
+    popup.eventScope = 'scope-1';
+    rowNode.getComponent = (type: unknown) => (type === FakeVScrollViewItem ? { dataIndex: 16 } : null);
+    joinNode.listeners[0].cb.call(popup, joinButton);
+    assert.deepEqual(JSON.parse(JSON.stringify(emitted.at(-1))), {
+        type: 'rally-intent',
+        payload: { intent: { kind: 'join', teamId: 't16' }, scope: 'scope-1' },
+    });
+    const sent = emitted.length;
+    rowNode.getComponent = (type: unknown) => (type === FakeVScrollViewItem ? { dataIndex: 17 } : null);
+    joinNode.listeners[0].cb.call(popup, joinButton);
+    assert.equal(emitted.length, sent, '不可加入的行点击不应派发加入意图');
 });

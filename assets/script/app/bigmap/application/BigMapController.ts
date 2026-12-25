@@ -10,7 +10,7 @@ import { BigMapOccupantKind, bigMapHexDistance, bigMapOccupantOf } from '../mode
 import { normalizeBigMapRoleEvent } from '../model/BigMapCampRoleInfo';
 import { BIGMAP_CAMP_MOVE_TEXT, BigMapCampMoveStatus, formatBigMapCampMoveMessage } from '../model/BigMapCampMove';
 import { formatBigMapSlgMessage, BigMapSlgResultStatus } from '../model/BigMapServerState';
-import { BIGMAP_BATTLE_READY, BIGMAP_OPEN_RALLY, BIGMAP_OPEN_RALLY_AUTO_JOIN, BIGMAP_OPEN_RALLY_LIST, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, createBigMapEventScope, type BigMapIntentEvent, type IBigMapBattleReady, type IBigMapIntentEvent, type BigMapViewCommandEvent, BigMapViewCommand, BigMapIntent, type IBigMapOpenRally, type IBigMapOpenRallyPanel } from './BigMapEvents';
+import { BIGMAP_BATTLE_READY, BIGMAP_EDIT_LINEUP, BIGMAP_OPEN_RALLY, BIGMAP_OPEN_RALLY_AUTO_JOIN, BIGMAP_OPEN_RALLY_LIST, BIGMAP_MOVE_HINT, BigMapUiEvent, BigMapViewEvent, createBigMapEventScope, type BigMapIntentEvent, type IBigMapBattleReady, type IBigMapIntentEvent, type BigMapViewCommandEvent, BigMapViewCommand, BigMapIntent, type IBigMapOpenRally, type IBigMapOpenRallyPanel } from './BigMapEvents';
 import { buildBigMapViewState, BigMapMode, type IBigMapUiState, type IBigMapViewState } from './BigMapViewState';
 import type { BigMapModel, IBigMapActionFeedback, IBigMapAttackResult } from './BigMapModel';
 import { BIGMAP_CAMP_REFRESH_SECONDS, type BigMapCampRepository } from './BigMapCampRepository';
@@ -246,6 +246,9 @@ export class BigMapController extends ControllerBase {
                 break;
             case BigMapIntent.OpenRallyAutoJoin:
                 EventMgr.instance.emit(BIGMAP_OPEN_RALLY_AUTO_JOIN, { scope: this.eventScope } satisfies IBigMapOpenRallyPanel);
+                break;
+            case BigMapIntent.EditLineup:
+                EventMgr.instance.emit(BIGMAP_EDIT_LINEUP, { scope: this.eventScope } satisfies IBigMapOpenRallyPanel);
                 break;
             case BigMapIntent.AttackPlayer:
                 if (this.ui.campRolesVisible && intent.roleId && this.ui.campRoleId === intent.roleId) {

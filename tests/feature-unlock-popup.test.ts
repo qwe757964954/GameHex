@@ -151,15 +151,15 @@ test('角色光色登记的是 nav_role 采样结果；未知功能回落纯白'
     assert.deepEqual(featureUnlockGlowColorOf('NoSuchFeature'), FEATURE_UNLOCK_DEFAULT_GLOW);
 });
 
-test('★飞行：230px/s 匀速直线飞向目标图标，终点精确落点、缩放匹配底栏图标、光晕淡出', () => {
+test('★飞行：575px/s 匀速直线飞向目标图标（原 230px/s 提速 2.5 倍），终点精确落点、缩放匹配底栏图标、光晕淡出', () => {
     const from = { x: 0, y: 80 };
     const to = { x: 20, y: -560 };
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
     const seconds = featureUnlockFlightSeconds(from, to);
-    assert.equal(FEATURE_UNLOCK_FLIGHT_SPEED, 230, '飞行速度固定 230px/s（2026-12-22 用户口径）');
-    assert.ok(Math.abs(seconds - distance / 230) < 1e-9, '时长只由距离决定（距离 ÷ 230）');
+    assert.equal(FEATURE_UNLOCK_FLIGHT_SPEED, 575, '飞行速度 575px/s（230 × 2.5，2026-12-25 用户口径）');
+    assert.ok(Math.abs(seconds - distance / 575) < 1e-9, '时长只由距离决定（距离 ÷ 575）');
 
     const start = featureUnlockFlightAt(0, from, to);
     assert.equal(start.x, from.x);
@@ -175,7 +175,7 @@ test('★飞行：230px/s 匀速直线飞向目标图标，终点精确落点、
     // 超时后不越界
     assert.deepEqual(featureUnlockFlightAt(seconds * 3, from, to), end);
 
-    // 半程：正好在线性中点（不做弧线/缓动），已飞距离 = 总距离一半 ⇒ 保持 230px/s 匀速。
+    // 半程：正好在线性中点（不做弧线/缓动），已飞距离 = 总距离一半 ⇒ 保持 575px/s 匀速。
     const mid = featureUnlockFlightAt(seconds / 2, from, to);
     assert.ok(Math.abs(mid.x - (from.x + dx / 2)) < 1e-6, '直线飞行，不做上抛弧');
     assert.ok(Math.abs(mid.y - (from.y + dy / 2)) < 1e-6, '直线飞行，不做上抛弧');

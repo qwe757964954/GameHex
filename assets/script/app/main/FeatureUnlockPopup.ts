@@ -28,7 +28,7 @@ export interface FeatureUnlockFlightFrame {
     readonly glowAlpha: number;
 }
 
-export const FEATURE_UNLOCK_FLIGHT_SPEED = 230;
+export const FEATURE_UNLOCK_FLIGHT_SPEED = 575;
 
 export const FEATURE_UNLOCK_FLIGHT_END_SCALE = 0.55;
 

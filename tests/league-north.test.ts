@@ -1514,7 +1514,8 @@ test('D10 主面板几何：2026-12-23 效果图改版（720×1280 基准，按 
         // 全屏底色（Widget 四边拉伸，设计态 720×1280）
         { p: 'Backdrop', x: 0, y: 0, w: 720, h: 1280 },
         // 背景 / 标题横幅 / 怪物名
-        { p: 'Bg', x: 0, y: 268, w: 720, h: 744 },
+        // 背景：等比底贴 720×1224（底边距 536 不变；上方 480 为夜空延展，原 720×744 原样保留在下半部）
+        { p: 'Bg', x: 0, y: 508, w: 720, h: 1224 },
         { p: 'TitleBanner', x: 0, y: 554.3, w: 442.86, h: 125.71 },
         { p: 'TitleBanner/MonsterLabel', x: 0, y: 0.5, w: 380, h: 86 },
         // 顶部伤害条：填充左锚点、文案前缀右锚点、数值左锚点
@@ -1555,8 +1556,8 @@ test('D10 主面板几何：2026-12-23 效果图改版（720×1280 基准，按 
         { p: 'ResonanceCard/BuffTime/Prefix', x: -44, y: 0, w: 44, h: 28 },
         { p: 'ResonanceCard/BuffTime/Value', x: 21, y: 0, w: 88, h: 28 },
         { p: 'ResonanceCard/DrumBtn', x: 199, y: -2.8, w: 185.71, h: 80.95 },
-        { p: 'ResonanceCard/DrumBtn/Icon', x: -35.7, y: -2.4, w: 45.71, h: 50.48 },
-        { p: 'ResonanceCard/DrumBtn/Label', x: 31, y: -2.4, w: 100, h: 42 },
+        { p: 'ResonanceCard/DrumBtn/Icon', x: -38.45, y: 0.1, w: 45.71, h: 50.48 },
+        { p: 'ResonanceCard/DrumBtn/Label', x: 28.25, y: 0.1, w: 100, h: 42 },
         // 双卡：今日个人伤害 / 今日挑战奖励
         { p: 'PowerCard', x: -159, y: -325.7, w: 310.48, h: 134.29 },
         { p: 'PowerCard/Title', x: 0, y: 45.5, w: 260, h: 34 },
@@ -1574,13 +1575,14 @@ test('D10 主面板几何：2026-12-23 效果图改版（720×1280 基准，按 
         { p: 'AttemptsPill', x: 141.9, y: -414.3, w: 169.52, h: 37.14 },
         { p: 'AttemptsPill/TimesLabel', x: 0, y: 1, w: 160, h: 28 },
         { p: 'SweepBtn', x: -139, y: -463.8, w: 244.76, h: 68.57 },
-        { p: 'SweepBtn/Label', x: 0, y: 3, w: 200, h: 42 },
+        { p: 'SweepBtn/Label', x: 0, y: 0, w: 200, h: 42 },
         { p: 'ChallengeBtn', x: 142.9, y: -459, w: 262.86, h: 76.19 },
-        { p: 'ChallengeBtn/Icon', x: -36.2, y: 0.9, w: 46.1, h: 45.05 },
-        { p: 'ChallengeBtn/Label', x: 18.4, y: -1.2, w: 110, h: 44 },
+        { p: 'ChallengeBtn/Icon', x: -35.5, y: 0.8, w: 46.1, h: 45.05 },
+        { p: 'ChallengeBtn/Label', x: 27.3, y: -1.3, w: 110, h: 44 },
         { p: 'ChallengeBtn/RedDot', x: 109, y: 24 },
         { p: 'BottomBg', x: 0, y: -583.8, w: 720, h: 112.38 },
-        { p: 'BackBtn', x: -288.6, y: -588.6, w: 117.14, h: 86.67 },
+        // 返回按钮按切图原生尺寸 123×91（锚点左上、无缩放），贴左下 L=12.83 / B=8.06
+        { p: 'BackBtn', x: -285.67, y: -586.44, w: 123, h: 91 },
     ], 'LeagueNorthExpedition');
 });
 
@@ -1876,7 +1878,7 @@ test('D14 `@property` 逐条：主面板 21 + 排行页 9 + 奖励页 4 + 两行
     }
 });
 
-test('D15 主面板适配：全屏 Widget（顶部组贴顶 / 底部组贴底 / 背景纵向拉伸，不留空）', () => {
+test('D15 主面板适配：全屏 Widget（顶部组贴顶 / 底部组贴底 / 背景等比底贴延展，不拉伸、不留空）', () => {
     const rootWidget = mainDoc.comp('', 'cc.Widget');
     assert.ok(rootWidget, '根节点缺 Widget（全屏适配入口）');
     assert.equal(rootWidget!._alignFlags, 45, '根 Widget 应四边拉伸到弹层可见屏');
@@ -1949,10 +1951,17 @@ test('D15 主面板适配：全屏 Widget（顶部组贴顶 / 底部组贴底 / 
     for (const key of ['_left', '_right', '_top', '_bottom']) {
         assert.equal(backdropW[key], 0, `Backdrop ${key} 应为 0`);
     }
-    // 背景：左/右/顶/底四边拉伸；设计态底边距 536（744 高），长屏只向下拉长到 DockFrame 后，不露空
+    // 背景：等比底贴（BOTTOM|CENTER），固定 720×1224 不随屏高拉伸；底边距 536 不变
+    // （原图 720×744 原样作为下半部；上方 480 为夜空延展，设计屏时在屏外，可见部分仍是原画面）
     const bgW = widget('Bg');
-    assert.equal(bgW._alignFlags, 45, 'Bg 应四边拉伸');
-    assert.deepEqual([bgW._left, bgW._right, bgW._top, bgW._bottom], [0, 0, 0, 536]);
+    assert.equal(bgW._alignFlags, 20, 'Bg 应为 BOTTOM|CENTER（只贴底，不拉伸）');
+    assert.equal(bgW._alignFlags & 1, 0, 'Bg 不应贴顶');
+    assert.equal(bgW._alignFlags & 8, 0, 'Bg 不应贴边横拉');
+    assert.ok(near(bgW._bottom, 536, 0.02), 'Bg 底边距应保持 536（原图底边位置）');
+    assert.ok(near(bgW._horizontalCenter, 0, 0.02), 'Bg 应水平居中');
+    assert.ok(near(bgW._originalWidth, 720, 0.02) && near(bgW._originalHeight, 1224, 0.02), 'Bg 原始尺寸应为 720×1224');
+    assert.equal(box('Bg').h, 1224, 'Bg 节点高应等于贴图等比高 1224（不压缩不拉伸）');
+    assert.equal(box('Bg').w, 720, 'Bg 节点宽应为 720');
     // 底栏：左右贴边贴底，高 112.38
     const footerW = widget('BottomBg');
     assert.equal(footerW._alignFlags, 44, 'BottomBg 应 BOTTOM|LEFT|RIGHT');
@@ -1968,26 +1977,27 @@ test('D15 主面板适配：全屏 Widget（顶部组贴顶 / 底部组贴底 / 
         }),
     );
     for (const viewH of [1280, 1515.69, 1559.04, 1600]) {
-        const designRoot = 1280;
-        // Widget 对齐后的纵向世界（以屏顶为 0 向下，单位 design）
-        const bgTop = 0;
-        const bgBottom = viewH - 536; // top 0, bottom 536
+        // Widget 对齐后的纵向世界（以屏顶为 0 向下，单位 design）：Bg 固定 720×1224 贴底（bottom=536），只平移不拉伸
+        const bgBottom = viewH - 536;
+        const bgTop = bgBottom - 1224;
         const dockTop = viewH - (112.4 + 440);
         const dockBottom = viewH - 112.4;
         const footerTop = viewH - 112.39;
         const footerBottom = viewH;
-        assert.equal(viewH - designRoot >= 0, true);
-        assert.ok(bgTop <= 0.001, 'Bg 必须贴住屏顶');
+        assert.ok(bgTop <= 0.001, `H=${viewH}: Bg 顶边 ${bgTop} 应伸到屏顶之上，不能露空`);
         assert.ok(bgBottom >= dockTop - 0.02, `H=${viewH}: Bg 底边 ${bgBottom} 应伸到 DockFrame 顶 ${dockTop} 之后，不能留横向空带`);
         assert.ok(dockBottom >= footerTop - 0.02, `H=${viewH}: DockFrame 与 BottomBg 之间不能留空`);
         assert.ok(footerBottom >= viewH - 0.02, 'BottomBg 必须贴住屏底');
         // 顶部组（最大底边）不能撞到底部 DockFrame
         assert.ok(topGroupBottomFromTop < dockTop, `H=${viewH}: 顶部组底边 ${topGroupBottomFromTop} 与 Dock 顶 ${dockTop} 不应重叠`);
-        // 1280 设计屏时各节点位置/尺寸保持效果图原样（Widget 边距由设计态盒反推）
+        // 1280 设计屏：Bg 可见部分从屏顶到 744，与原 720×744 素材逐像素重合（延展的 480 在屏外）
         if (viewH === 1280) {
-            assert.ok(near(bgBottom, 744, 0.02), '设计屏 Bg 应保持 720×744');
+            assert.ok(near(bgBottom, 744, 0.02), '设计屏 Bg 底边应落在 744（原图底边）');
+            assert.ok(bgTop <= 0.001, '设计屏 Bg 延展部分应在屏外，可见画面保持原 720×744');
         }
     }
+    // 覆盖上限：720×1224 贴底（bottom=536）可覆盖到 H=1760（约 2.44:1 长屏）
+    assert.ok(1760 - 536 - 1224 <= 0.001, 'Bg 延展后的覆盖上限应 ≥ 1760');
 
     // 页面不再做脚本缩放/安全区换算，也不存在 stage 属性；全屏交给 prefab Widget
     const page = mainDoc.comp('', cidOf(PAGE_TS))!;

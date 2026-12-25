@@ -4,6 +4,7 @@ resources/image/territory/buildings/territory_monsterBoxOpen_L2.png,resources,44
 resources/image/territory/buildings/territory_monsterBoxOpen_L4.png,resources,40604,保留：territory-monster-box-art.test.ts 八张规格图契约
 resources/image/territory/buildings/territory_monsterBoxOpen_L3.png,resources,40473,保留：territory-monster-box-art.test.ts 八张规格图契约
 resources/image/territory/buildings/territory_monsterBoxOpen_L1.png,resources,40191,保留：territory-monster-box-art.test.ts 八张规格图契约
+resources/image/militia/talent-tab-off.png,resources,5794,保留：militia-sliced-assets.test.ts MM3 页签成对契约
 bundles/battle/units/effects/出生特效/atlas/出生特效_spawn_25.png,bundles/battle,4375,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）
 bundles/main-pages/image/sevenDay/sd_row_title_bg.png,bundles/main-pages,4199,保留：seven-day.test.ts required 美术清单校验
 bundles/battle/units/effects/受击特效/中毒受击/408_5.png,bundles/battle,3187,保留：出生/受击/死亡特效整目录帧数契约（zcds-spawn-fx / zcds-hit-fx 断言目录帧数与逐帧顺序）

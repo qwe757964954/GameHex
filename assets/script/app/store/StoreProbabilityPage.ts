@@ -7,11 +7,14 @@ import { STORE_TEXTS } from './StoreTexts';
 const { ccclass, property } = _decorator;
 
 const PANEL_WIDTH = 600;
-const PANEL_MIN_HEIGHT = 460;
-const PANEL_CHROME_HEIGHT = 246;
+const PANEL_MIN_HEIGHT = 367;
+/** 顶部 104（木牌下沿） + 底部 49（bg.png 九宫底边框）。 */
+const PANEL_CHROME_HEIGHT = 153;
 const TITLE_TOP_INSET = 11;
 const CONTENT_TOP_INSET = 104;
-const CONFIRM_BOTTOM_INSET = 72;
+/** 关闭钮贴面板右上角：距右缘 26、距顶缘 20。 */
+const CLOSE_RIGHT_INSET = 26;
+const CLOSE_TOP_INSET = 20;
 const EMPTY_TOP_INSET = 150;
 
 @ccclass('StoreProbabilityPage')
@@ -72,16 +75,12 @@ export class StoreProbabilityPage extends PopupBase {
     @property({ type: Label, tooltip: '无配置奖励时的兜底文字' })
     emptyLabel: Label = null!;
 
-    @property({ type: Button, tooltip: '确定按钮' })
-    confirmButton: Button = null!;
-
-    @property({ type: Label, tooltip: '确定按钮文字' })
-    confirmLabel: Label = null!;
+    @property({ type: Button, tooltip: '面板右上角关闭按钮' })
+    closeButton: Button = null!;
 
     protected onInit(): void {
-        this.confirmButton.node.on(Button.EventType.CLICK, this.onConfirmClick, this);
+        this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this);
         this.titleLabel.string = STORE_TEXTS.probabilityTitle;
-        this.confirmLabel.string = STORE_TEXTS.probabilityConfirm;
         this.emptyLabel.string = STORE_TEXTS.probabilityEmpty;
     }
 
@@ -144,11 +143,11 @@ export class StoreProbabilityPage extends PopupBase {
         this.panelTransform.setContentSize(PANEL_WIDTH, panelHeight);
         this.titleNode.setPosition(0, panelHeight / 2 - TITLE_TOP_INSET, 0);
         this.content.setPosition(0, panelHeight / 2 - CONTENT_TOP_INSET, 0);
-        this.confirmButton.node.setPosition(0, -panelHeight / 2 + CONFIRM_BOTTOM_INSET, 0);
+        this.closeButton.node.setPosition(PANEL_WIDTH / 2 - CLOSE_RIGHT_INSET, panelHeight / 2 - CLOSE_TOP_INSET, 0);
         this.emptyLabel.node.setPosition(0, panelHeight / 2 - EMPTY_TOP_INSET, 0);
     }
 
-    private onConfirmClick(): void {
+    private onCloseClick(): void {
         this.closeByButton();
     }
 }

@@ -29,7 +29,6 @@ const GAP = 10;
 /** 语义不是关闭按钮、或本来就不该挪的（`close_button_unify.py` 的 SKIP 同源）。 */
 const SKIP: Readonly<Record<string, string>> = {
     'CardUpgrade.prefab': '顶栏返回箭头（tabbar_back）',
-    'BigMapInfoPopup.prefab': '大地图浮层标题上的 30×30 小叉',
     'BigMapPage.prefab': '剧情卡上的 32×32 小叉',
     'TerritoryChestOpen.prefab': '开箱页「点击关闭」文字按钮',
 };
@@ -48,12 +47,20 @@ const KEEP_POSITION: Readonly<Record<string, string>> = {
     'LeagueInfo.prefab': '效果图关闭钮在木牌右上角；面板底部被「加入」主按钮占据',
     'LeagueCreate.prefab': '效果图关闭钮在木牌右上角；面板底部被「创建」主按钮占据',
     'LeagueDonate.prefab': '效果图关闭钮在木牌右上角；面板底部被「免费捐献 / 钻石捐献」两颗主操作按钮占据',
-    'LeagueHelp.prefab': '效果图关闭钮在木牌右上角；面板底部被「确定」主按钮占据',
+    'LeagueHelp.prefab': '效果图关闭钮在木牌右上角',
+    'StoreProbability.prefab': '效果图关闭钮在面板右上角；面板高度随内容自适应，底部不再放「确定」',
     'LeagueStore.prefab': '效果图关闭钮在木牌右上角；面板底部是商品滚动列表',
     'LeagueDiscount.prefab': '效果图关闭钮在木牌右上角；面板底部被「砍价 / 购买」主按钮与倒计时占据',
     'LeagueTask.prefab': '效果图关闭钮在木牌右上角；面板底部是任务滚动列表与「每日观看广告」页脚胶囊',
     'LeagueLevelPreview.prefab': '效果图关闭钮在木牌右上角；面板底部是等级滚动列表',
     'GMPanel.prefab': 'GM 调试面板沿用面板右上角关闭，原 gm_btn_close 已统一替换为 btn_close_red',
+    'RallyListPopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「刷新列表 / 加载更多」两颗按钮占据',
+    'AutoJoinPopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「开启自动加入」主按钮占据',
+    'BigMapMonsterPopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「发起集结」主按钮占据',
+    'BigMapInfoPopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「定位 / 攻打」两颗按钮占据',
+    'RallyInviteAnswerPopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「拒绝 / 接受」两颗按钮占据',
+    'RallyInvitePopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「一键招募 / 全部招募」两颗按钮占据',
+    'RallyTeamPopup.prefab': '效果图关闭钮在木牌右上角（弹窗皮肤对齐 Mail）；面板底部被「自动加入 / 立即战斗」两颗按钮占据',
 };
 
 interface INode {

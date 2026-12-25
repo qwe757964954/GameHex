@@ -17,6 +17,7 @@ import {
     ITEM_BATTLE_TEXTS,
     ItemBattleEvent,
     ItemBattleOutput,
+    ItemBattleTipTone,
     type ItemBattleOutputEvent,
 } from '../assets/script/app/adventure/application/ItemBattleEvents';
 import {
@@ -222,11 +223,20 @@ test('控制器端到端行为：拉取进度、接收推送推进关卡、切�
     };
 
     let repoDisposed = false;
+    let infoCalls = 0;
+    let failNextInfo = true;
     const repository: IItemBattleRepository = {
-        getInfo: async () => ({
-            status: ScopedRequestStatus.Ok,
-            response: { items: [{ type: ItemBattleType.Equip, level: 3 }] } as CmdItemBattleInfoRspMsg,
-        }),
+        getInfo: async () => {
+            infoCalls += 1;
+            if (failNextInfo) {
+                failNextInfo = false;
+                return { status: ScopedRequestStatus.Unconfirmed };
+            }
+            return {
+                status: ScopedRequestStatus.Ok,
+                response: { items: [{ type: ItemBattleType.Equip, level: 3 }] } as CmdItemBattleInfoRspMsg,
+            };
+        },
         dispose() { repoDisposed = true; },
     };
 
@@ -265,8 +275,25 @@ test('控制器端到端行为：拉取进度、接收推送推进关卡、切�
         return null;
     };
 
+    const failed = lastRender();
+    assert.ok(failed && failed.kind === ItemBattleOutput.Render);
+    assert.equal(failed.state.canRetry, true);
+    assert.equal(failed.state.canFight, false);
+    assert.equal(failed.state.fightCaption, ITEM_BATTLE_TEXTS.retryButton);
+    assert.equal(failed.state.tipTone, ItemBattleTipTone.Error);
+    assert.equal(failed.state.staminaCost, 0);
+    assert.equal(failed.state.showLevelStepper, false);
+
+    // 点击「重新加载」恢复拉取
+    EventMgr.instance.emit(ItemBattleEvent.Retry);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(infoCalls, 2);
+
     const loaded = lastRender();
     assert.ok(loaded && loaded.kind === ItemBattleOutput.Render);
+    assert.equal(loaded.state.canRetry, false);
+    assert.equal(loaded.state.canFight, true);
+    assert.equal(loaded.state.showLevelStepper, true);
     assert.equal(loaded.state.stageCaption, '第 3 关');
     assert.equal(loaded.state.staminaCost, 5);
     assert.equal(loaded.state.canPrev, true);
@@ -306,7 +333,7 @@ test('控制器端到端行为：拉取进度、接收推送推进关卡、切�
     assert.equal(cancelledRequests, 0);
 });
 
-test('MaterialDungeon.prefab 绑定完整：根组件 16 个属性均有效且全部按钮为 NONE + target=null', () => {
+test('MaterialDungeon.prefab 绑定完整、DropSlots 左锚不裁切且按钮为 NONE + target=null', () => {
     const records = JSON.parse(readFileSync(assetUrl('ui/adventure/MaterialDungeon.prefab'), 'utf8')) as Array<Record<string, any>>;
     const root = records[1];
     const script = (root._components as Array<{ __id__: number }>)
@@ -316,12 +343,20 @@ test('MaterialDungeon.prefab 绑定完整：根组件 16 个属性均有效且�
     const requiredFields = [
         'titleLabel', 'stageLabel', 'objectiveLabel', 'progressLabel',
         'dropList', 'tipLabel', 'prevButton', 'prevSprite', 'nextButton', 'nextSprite',
-        'fightButton', 'fightSprite', 'fightLabel', 'fightCostRoot', 'fightCostLabel', 'closeButton',
+        'fightButton', 'fightSprite', 'fightLabel', 'fightCostRoot', 'fightCostIcon', 'fightCostLabel', 'closeButton',
     ];
     for (const field of requiredFields) {
         const ref = script[field];
         assert.ok(ref && typeof ref.__id__ === 'number' && records[ref.__id__], `缺少绑定：${field}`);
     }
+    const dropSlots = records.find(obj => obj && obj.__type__ === 'cc.Node' && obj._name === 'DropSlots');
+    const dropUt = (dropSlots._components as Array<{ __id__: number }>)
+        .map(ref => records[ref.__id__])
+        .find(comp => comp.__type__ === 'cc.UITransform');
+    assert.equal(dropUt._anchorPoint.x, 0, 'DropSlots 必须左锚点对齐 content，避免向右偏移裁切');
+    assert.equal(dropSlots._lpos.x, -264);
+    assert.equal(dropUt._contentSize.width, 528);
+
     const buttons = records.filter(obj => obj && obj.__type__ === 'cc.Button');
     assert.equal(buttons.length, 4);
     for (const btn of buttons) {

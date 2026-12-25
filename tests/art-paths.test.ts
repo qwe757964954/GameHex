@@ -17,9 +17,6 @@ import test from 'node:test';
 import ts from 'typescript';
 import { MAIN_TAB_ITEMS } from '../assets/script/app/main/MainTabItems';
 import {
-    CARD_ART_ROOT,
-    FRAME_ART_ROOT,
-    ICON_ART_ROOT,
     GAMEUI_ART_ROOT,
     MAIN_CITY_ART_ROOT,
     MATCH_ART_ROOT,

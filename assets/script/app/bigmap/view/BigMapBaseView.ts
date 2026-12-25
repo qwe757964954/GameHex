@@ -7,7 +7,7 @@ import {
     type IBigMapBaseCamera, type IBigMapBaseLayout, type IBigMapPlotFootprintBox,
 } from './BigMapBasePresentation';
 import { bigMapHexCorners } from './BigMapPresentationText';
-import { BIGMAP_SKIN_COLORS, requireBigMapTransform } from './BigMapSkin';
+import { BIGMAP_SKIN_COLORS, fitBigMapPlotIcon, requireBigMapTransform } from './BigMapSkin';
 
 import { BigMapBasePlot } from './BigMapBasePlot';
 
@@ -500,9 +500,16 @@ export class BigMapBaseView extends Component {
             this.data?.buildingConfigs, this.plotRows, this.plotCols, ghostBuildingId, hexId,
         );
         const box = this.footprintBox(hexId, footprint);
-        this.fitPlotIcon(this.plotGhost, frame, box, point.x + (box?.centerX ?? 0),
+        fitBigMapPlotIcon(
+            this.plotGhost,
+            frame,
+            box,
+            point.x + (box?.centerX ?? 0),
             point.y + (box?.centerY ?? 0) - this.layout.tileHeight * 0.04,
-            this.visualScaleOf(ghostBuildingId));
+            this.visualScaleOf(ghostBuildingId),
+            this.layout.tileWidth,
+            this.layout.tileHeight,
+        );
 
         const ok = isPlacing ? this.placeable.has(hexId) : this.moveable.has(hexId);
         this.plotGhost.color = ok ? Color.WHITE : BIGMAP_SKIN_COLORS.placeBad;
@@ -511,33 +518,6 @@ export class BigMapBaseView extends Component {
 
     private visualScaleOf(buildingId: number): number {
         return this.data?.buildingConfigs.get(buildingId)?.visualScale ?? 1;
-    }
-
-    private fitPlotIcon(
-        sprite: Sprite, frame: SpriteFrame | null,
-        box: { readonly height: number; readonly width?: number } | null, x: number, y: number,
-        visualScale = 1,
-    ): number {
-        sprite.spriteFrame = frame;
-        sprite.node.active = !!frame;
-        if (!frame) return 0;
-
-        sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-        sprite.trim = false;
-
-        const ratio = Math.max(1, frame.rect.width) / Math.max(1, frame.rect.height);
-        const scale = Number.isFinite(visualScale) && visualScale > 0 ? visualScale : 1;
-
-        // 视觉缩放只放大绘制：上限取足迹盒（多格建筑）或单格（普通建筑），再乘 scale。
-        // 足迹盒尺寸来自格子几何，放大后不会越过建筑实际占地区域。
-        const maxHeight = (box?.height ?? this.layout.tileHeight) * scale;
-        const maxWidth = (box?.width ?? this.layout.tileWidth) * scale;
-        const height = Math.min(maxHeight, maxWidth / ratio);
-        const width = height * ratio;
-        requireBigMapTransform(sprite.node).setContentSize(width, height);
-        sprite.node.setScale(1, 1, 1);
-        sprite.node.setPosition(x, y, 0);
-        return height;
     }
 
     private hexAt(screen: Vec3): number {
@@ -772,7 +752,7 @@ export class BigMapBaseView extends Component {
                 if (cell && cell.stored > 0) this.emitIntent({ kind: BigMapIntent.Harvest, instanceId: cell.instanceId });
                 return;
             }
-            if (plot.hitIcon(screen) || plot.hitBadge(screen)) {
+            if (plot.hitIcon(screen)) {
                 this.tapPlot(hexId);
                 return;
             }

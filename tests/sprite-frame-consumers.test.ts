@@ -137,6 +137,82 @@ test('头像表数据缺失不永久缓存空解析器，后续调用可重试',
     api.HeadArt.releaseSessionArt();
 });
 
+test('头像表旧会话滞后失败不得清掉新会话正在进行的读表任务', async () => {
+    let rejectFirst!: (error: Error) => void;
+    let resolveSecondHead!: (rows: unknown) => void;
+    let resolveSecondIcon!: (rows: unknown) => void;
+    let headReads = 0;
+    let iconReads = 0;
+    const { api } = fixture<typeof import('../assets/script/app/HeadArt')>('HeadArt', {
+        '../framework/ref/RefUtil': {
+            RefUtil: {
+                instance: {
+                    getRefAllAsync: (name: string) => {
+                        if (name === TableNames.HEAD_TABLE) {
+                            headReads += 1;
+                            if (headReads === 1) {
+                                return new Promise((_, reject) => {
+                                    rejectFirst = reject;
+                                });
+                            }
+                            return new Promise((resolve) => {
+                                resolveSecondHead = resolve;
+                            });
+                        }
+                        iconReads += 1;
+                        if (iconReads === 1) return Promise.resolve([]);
+                        return new Promise((resolve) => {
+                            resolveSecondIcon = resolve;
+                        });
+                    },
+                },
+            },
+        },
+    });
+
+    const firstTask = api.HeadArt.loadHeadArtResolver();
+    await Promise.resolve();
+    api.HeadArt.releaseSessionArt();
+
+    const secondTask = api.HeadArt.loadHeadArtResolver();
+    await Promise.resolve();
+    rejectFirst(new Error('old session failed'));
+    const firstResolver = await firstTask;
+    assert.equal(firstResolver.artName('70001'), '');
+
+    const thirdTask = api.HeadArt.loadHeadArtResolver();
+    assert.equal(headReads, 2, '旧会话失败不得清空新会话缓存任务导致第三次读表');
+
+    resolveSecondHead([{ resId: 70001, icon: '图标_头像_主角' }]);
+    resolveSecondIcon([{ key: '图标_头像_主角', path: 'ui://图标/图标_头像_主角' }]);
+    const [secondResolver, thirdResolver] = await Promise.all([secondTask, thirdTask]);
+    assert.equal(secondResolver.artName('70001'), '图标_头像_主角');
+    assert.equal(thirdResolver.artName('70001'), '图标_头像_主角');
+    api.HeadArt.releaseSessionArt();
+});
+
+test('头像表读取同步抛错时不缓存失败结果，后续调用可重试成功', async () => {
+    let attempt = 0;
+    const { api } = fixture<typeof import('../assets/script/app/HeadArt')>('HeadArt');
+    const configs = {
+        getTable(name: string) {
+            attempt += 1;
+            if (attempt === 1) throw new Error('sync boom');
+            if (name === TableNames.HEAD_TABLE) return Promise.resolve([{ resId: 70001, icon: '图标_头像_主角' }]);
+            return Promise.resolve([{ key: '图标_头像_主角', path: 'ui://图标/图标_头像_主角' }]);
+        },
+    } as unknown as import('../assets/script/core/config/ConfigService').ConfigService;
+
+    const failed = await api.HeadArt.loadHeadArtResolver(configs);
+    assert.equal(failed.artName('70001'), '');
+    assert.equal(attempt, 1);
+
+    const retried = await api.HeadArt.loadHeadArtResolver(configs);
+    assert.equal(retried.artName('70001'), '图标_头像_主角');
+    assert.equal(attempt, 3);
+    api.HeadArt.releaseSessionArt();
+});
+
 test('红点加载保留美术表并在退出时释放', async () => {
     const { api, paths, frames, disposeSession } = fixture<typeof import('../assets/script/app/common/RedDotArt')>('common/RedDotArt');
     await api.preloadRedDotFrames();

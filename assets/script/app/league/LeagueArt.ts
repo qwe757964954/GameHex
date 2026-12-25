@@ -241,7 +241,7 @@ export const LEAGUE_INFO_ART = {
     manifestoBox: 'bg_manifesto_box',
     summaryBar: 'bg_summary_bar',
     friendsGroup: 'icon_friends_group',
-    greenPrimary: 'btn_green_primary',
+    greenPrimary: 'common/ui/button/btn_secondary_green',
     sliced: new Set<string>([
         'bg',
         'bg_item_card',
@@ -249,7 +249,7 @@ export const LEAGUE_INFO_ART = {
         'bg_manifesto_box',
         'badge_alliance_level',
         'bg_summary_bar',
-        'btn_green_primary',
+        'common/ui/button/btn_secondary_green',
     ]),
 } as const;
 
@@ -267,7 +267,7 @@ export const LEAGUE_DONATE_ART = {
     iconAdVideo: 'alliance_donate_icon_ad_video',
     iconDiamondPurple: 'alliance_donate_icon_diamond_purple',
     summaryBar: 'bg_summary_bar',
-    greenPrimary: 'btn_green_primary',
+    greenPrimary: 'common/ui/button/btn_secondary_green',
     yellowPrimary: 'common/ui/button/btn_primary_yellow',
     sliced: new Set<string>([
         'bg',
@@ -276,7 +276,7 @@ export const LEAGUE_DONATE_ART = {
         'alliance_donate_slot_frame_yellow',
         'alliance_donate_slot_frame_purple',
         'bg_summary_bar',
-        'btn_green_primary',
+        'common/ui/button/btn_secondary_green',
         'common/ui/button/btn_primary_yellow',
     ]),
 } as const;

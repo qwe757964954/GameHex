@@ -30,7 +30,7 @@ WHITE_FRAME_META = os.path.join(ROOT, 'assets/resources/image/common/white.png.m
 UI_2D_LAYER = 33554432
 ROOT_SIZE = (720, 1280)
 HERO_SCALE = 0.20
-HERO_Y = 140
+HERO_Y = 77  # 脚底落在 rm_pedestal_stone 顶面中心（原 140 悬在石台上方）
 FOOTER_HEIGHT = 115.27950310559007
 
 
@@ -372,6 +372,7 @@ def build() -> list:
     uitransform(root, 'root:ut', ROOT_SIZE)
     sprite(root, 'root:sprite', art('rm_bg_arena'))
     widget(root, 'root:widget', align=W_STRETCH, size=ROOT_SIZE)
+    block_input(root, 'root:block')
 
     # =====================================================================
     # OpponentsView
@@ -771,26 +772,27 @@ def build() -> list:
     back_btn = button(back, 'back:button')
     widget(back, 'back:widget', align=W_LEFT_VC, size=(145, 105), left=14)
 
-    def tab_slot(seed: str, name: str, right_margin: float, icon_name: str, caption: str,
-                 active: bool) -> tuple[int, int, int]:
+    def tab_slot(seed: str, name: str, right_margin: float, icon_stem: str, caption: str,
+                 active: bool) -> tuple[int, int, int, int]:
         x = 360 - right_margin - 133 / 2
         node = mk(footer, seed, name, (x, 0), (133, 101))
-        frame = art('rm_tab_active' if active else 'rm_tab_inactive')
+        frame = tab('tab_bg_on' if active else 'tab_bg_off')
         sp_idx = sprite(node, f'{seed}:sprite', frame)
         btn = button(node, f'{seed}:button')
         widget(node, f'{seed}:widget', align=W_RIGHT_VC, size=(133, 101), right=right_margin)
-        icon(node, f'{seed}:icon', 'TabIcon', (0, 17), (52, 52), art(icon_name))
-        label_node = text(node, f'{seed}:label', 'TabLabel', (0, -25.5), (110, 39.28), caption,
+        icon_node = icon(node, f'{seed}:icon', 'TabIcon', (0, 17), (52, 52),
+                         tab(f'{icon_stem}_{"on" if active else "off"}'))
+        label_node = text(node, f'{seed}:label', 'TabLabel', (0, -25.5), (52, 39.28), caption,
                           font_size=24, line_height=28, tint=TAB_TEXT, overflow=0, bold=False,
                           outline=(BLACK, 2))
-        return node, sp_idx, btn
+        return node, sp_idx, btn, objects[icon_node]['_components'][1]['__id__']
 
-    _, opponents_tab_sp, opponents_tab_btn = tab_slot('tabOpponent', 'OpponentTab', 296,
-                                                      'rm_icon_tab_opponent', '对手', True)
-    _, leaderboard_tab_sp, leaderboard_tab_btn = tab_slot('tabLeaderboard', 'LeaderboardTab', 153,
-                                                          'rm_icon_tab_leaderboard', '排行榜', False)
-    _, season_tab_sp, season_tab_btn = tab_slot('tabSeason', 'SeasonTab', 10,
-                                                'rm_icon_tab_season', '赛季', False)
+    _, opponents_tab_sp, opponents_tab_btn, opponents_tab_icon = tab_slot(
+        'tabOpponent', 'OpponentTab', 296, 'tab_opponent', '对手', True)
+    _, leaderboard_tab_sp, leaderboard_tab_btn, leaderboard_tab_icon = tab_slot(
+        'tabLeaderboard', 'LeaderboardTab', 153, 'tab_leaderboard', '排行榜', False)
+    _, season_tab_sp, season_tab_btn, season_tab_icon = tab_slot(
+        'tabSeason', 'SeasonTab', 10, 'tab_season', '赛季', False)
 
     # =====================================================================
     # ReportLayer（战报浮层，覆盖全屏含底栏）
@@ -951,8 +953,17 @@ def build() -> list:
         'leaderboardTabBtn': {'__id__': leaderboard_tab_btn},
         'seasonTabBtn': {'__id__': season_tab_btn},
         'mainTabSprites': [{'__id__': opponents_tab_sp}, {'__id__': leaderboard_tab_sp}, {'__id__': season_tab_sp}],
-        'tabActiveFrame': {'__uuid__': art('rm_tab_active'), '__expectedType__': 'cc.SpriteFrame'},
-        'tabInactiveFrame': {'__uuid__': art('rm_tab_inactive'), '__expectedType__': 'cc.SpriteFrame'},
+        'tabActiveFrame': {'__uuid__': tab('tab_bg_on'), '__expectedType__': 'cc.SpriteFrame'},
+        'tabInactiveFrame': {'__uuid__': tab('tab_bg_off'), '__expectedType__': 'cc.SpriteFrame'},
+        'mainTabIconSprites': [{'__id__': opponents_tab_icon}, {'__id__': leaderboard_tab_icon}, {'__id__': season_tab_icon}],
+        'mainTabIconFrames': [
+            {'__uuid__': tab('tab_opponent_on'), '__expectedType__': 'cc.SpriteFrame'},
+            {'__uuid__': tab('tab_opponent_off'), '__expectedType__': 'cc.SpriteFrame'},
+            {'__uuid__': tab('tab_leaderboard_on'), '__expectedType__': 'cc.SpriteFrame'},
+            {'__uuid__': tab('tab_leaderboard_off'), '__expectedType__': 'cc.SpriteFrame'},
+            {'__uuid__': tab('tab_season_on'), '__expectedType__': 'cc.SpriteFrame'},
+            {'__uuid__': tab('tab_season_off'), '__expectedType__': 'cc.SpriteFrame'},
+        ],
         'opponentsView': {'__id__': opponents_view},
         'leaderboardView': {'__id__': leaderboard_view},
         'seasonView': {'__id__': season_view},

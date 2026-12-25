@@ -44,6 +44,9 @@
       },
       {
         "__id__": 357
+      },
+      {
+        "__id__": 359
       }
     ],
     "_prefab": {
@@ -8843,5 +8846,23 @@
   {
     "__type__": "cc.CompPrefabInfo",
     "fileId": "9f27d2fc3049e3cd6a0b10"
+  },
+  {
+    "__type__": "cc.BlockInputEvents",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 1
+    },
+    "_enabled": true,
+    "__prefab": {
+      "__id__": 360
+    },
+    "_id": ""
+  },
+  {
+    "__type__": "cc.CompPrefabInfo",
+    "fileId": "c4e7b1a90d3f5e8a2b6c9d41"
   }
 ]

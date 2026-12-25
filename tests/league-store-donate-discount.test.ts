@@ -304,11 +304,14 @@ test('B7 捐献 2026-12-23 效果图改版：内凹奖励容器 + 卡片/按钮�
     assert.equal(LEAGUE_DONATE_ART.iconAllianceContrib, 'alliance_donate_icon_alliance_contrib');
     assert.equal(LEAGUE_DONATE_ART.iconAdVideo, 'alliance_donate_icon_ad_video');
     assert.equal(LEAGUE_DONATE_ART.iconDiamondPurple, 'alliance_donate_icon_diamond_purple');
+    assert.equal(LEAGUE_DONATE_ART.greenPrimary, 'common/ui/button/btn_secondary_green');
+    assert.equal(LEAGUE_DONATE_ART.yellowPrimary, 'common/ui/button/btn_primary_yellow');
     // 九宫格集合独立于老 SLICED_ART_NAMES（后者已随旧图清退缩为 7）
     assert.equal(LEAGUE_DONATE_ART.sliced.size, 8);
     for (const name of [
         'bg', 'bg_list_content', 'alliance_donate_card_reward_cream', 'alliance_donate_slot_frame_yellow',
-        'alliance_donate_slot_frame_purple', 'bg_summary_bar', 'btn_green_primary', 'common/ui/button/btn_primary_yellow',
+        'alliance_donate_slot_frame_purple', 'bg_summary_bar', 'common/ui/button/btn_secondary_green',
+        'common/ui/button/btn_primary_yellow',
     ]) {
         assert.ok(LEAGUE_DONATE_ART.sliced.has(name), `捐献九宫格集合缺 ${name}`);
     }
@@ -980,7 +983,7 @@ const U: Readonly<Record<string, string>> = {
     title: '39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941',
     'common/ui/close/btn_close_red': '25830478-5b3e-489c-81ca-848e1d152794@f9941',
     bg_summary_bar: '57a7e7db-d85b-4493-8ffe-12fb71a52321@f9941',
-    btn_green_primary: 'c573a33b-6fb1-4c96-bc31-d6e614ac71bc@f9941',
+    'common/ui/button/btn_secondary_green': '629dadbf-58fb-4f07-8c9f-16f310898464@f9941',
     'common/ui/button/btn_primary_yellow': '02870320-caf5-4d54-986c-fc8248fb9d3d@f9941',
     alliance_donate_card_reward_cream: 'c465ac10-10c5-45f5-84ef-64de9708f13c@f9941',
     alliance_donate_slot_frame_yellow: 'aac78e82-af0c-4590-9393-10517b90b2dc@f9941',

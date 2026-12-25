@@ -633,6 +633,7 @@ test('A23 `friendAvatarFrameOf`：同 id 稳定落在蓝/红/绿三色，黑名�
 const ART_DIR = assetPath('image/friend');
 const MAIL_DIR = assetPath('image/mail');
 const CHAT_DIR = assetPath('image/chat');
+const COMMON_BTN_DIR = assetPath('image/common/ui/button');
 
 interface IArtEntry {
     readonly root: string;
@@ -661,7 +662,7 @@ const ART_ENTRIES: readonly IArtEntry[] = [
     { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnBluePrimary },
     { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnYellowPrimary },
     { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnGreenPrimary },
-    { root: FRIEND_ART.primaryRoot, name: FRIEND_ART.btnTanSecondary },
+    { root: FRIEND_ART.tanRoot, name: FRIEND_ART.btnTanSecondary },
     { root: FRIEND_ART.tabRoot, name: FRIEND_ART.tabOn },
     { root: FRIEND_ART.tabRoot, name: FRIEND_ART.tabOff },
     { root: FRIEND_ART.inputBgRoot, name: FRIEND_ART.inputBg },
@@ -708,9 +709,9 @@ test('B2 ⚠️ 九宫格：边框必须落在 `.png.meta`，且中心格 = `sca
         bg: [assetPath('image/common/ui/panel'), 101, 126, 73, 49, 48, 49, true],
         fd_list_bg: [ART_DIR, 120, 120, 24, 24, 24, 24, false],
         bg_item_card: [MAIL_DIR, 200, 236, 28, 28, 28, 28, false],
-        btn_blue_primary: [MAIL_DIR, 180, 68, 20, 20, 24, 24, false],
-        btn_yellow_primary: [MAIL_DIR, 124, 56, 18, 18, 22, 22, false],
-        btn_green_primary: [MAIL_DIR, 132, 52, 18, 18, 22, 22, false],
+        btn_cancel_blue: [COMMON_BTN_DIR, 90, 90, 24, 20, 40, 44, true],
+        btn_primary_yellow: [COMMON_BTN_DIR, 90, 90, 24, 20, 40, 44, true],
+        btn_secondary_green: [COMMON_BTN_DIR, 90, 90, 24, 20, 40, 44, true],
         btn_tan_secondary: [MAIL_DIR, 120, 48, 14, 14, 18, 18, false],
         bg_summary_bar: [ART_DIR, 240, 88, 20, 20, 24, 24, false],
         fd_check_bg: [ART_DIR, 39, 39, 13, 12, 10, 12, false],
@@ -790,7 +791,8 @@ test('B4 `FRIEND_ART` 共享映射 / `friendSpriteType` / `friendTint` 查表入
     assert.equal(FRIEND_ART.rowBgRoot, 'image/mail', '好友卡片复用邮件的描边卡片');
     assert.equal(FRIEND_ART.tabRoot, 'image/chat', '页签、输入框和徽标复用 chat 包');
     assert.equal(FRIEND_ART.frameRoot, FRIEND_ART_ROOT, '好友使用圆形头像框');
-    assert.equal(FRIEND_ART.primaryRoot, 'image/mail', '主按钮复用 mail 包');
+    assert.equal(FRIEND_ART.primaryRoot, 'image/common/ui/button', '蓝/黄/绿主按钮复用 common 公共按钮');
+    assert.equal(FRIEND_ART.tanRoot, 'image/mail', '米色次级按钮仍复用 mail 包');
     assert.equal(FRIEND_ART.summaryBarRoot, FRIEND_ART_ROOT, '统计条属于好友专属切图');
     assert.equal(FRIEND_ART.scrollTrack, 'scroll_track', '滚动条轨道属于好友专属切图');
     assert.equal(FRIEND_ART.scrollThumb, 'scroll_thumb', '滚动条滑块属于好友专属切图');
@@ -1329,9 +1331,9 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         bg_chat_card_plain: `${CHAT_DIR}/bg_chat_card_plain.png.meta`,
         bg_list_content: `${MAIL_DIR}/bg_list_content.png.meta`,
         bg_item_card: `${MAIL_DIR}/bg_item_card.png.meta`,
-        btn_blue_primary: `${MAIL_DIR}/btn_blue_primary.png.meta`,
-        btn_yellow_primary: `${MAIL_DIR}/btn_yellow_primary.png.meta`,
-        btn_green_primary: `${MAIL_DIR}/btn_green_primary.png.meta`,
+        btn_cancel_blue: `${COMMON_BTN_DIR}/btn_cancel_blue.png.meta`,
+        btn_secondary_green: `${COMMON_BTN_DIR}/btn_secondary_green.png.meta`,
+        btn_primary_yellow: `${COMMON_BTN_DIR}/btn_primary_yellow.png.meta`,
         btn_tan_secondary: `${MAIL_DIR}/btn_tan_secondary.png.meta`,
         btn_reject_coral: `${ART_DIR}/btn_reject_coral.png.meta`,
         bg_summary_bar: `${ART_DIR}/bg_summary_bar.png.meta`,
@@ -1343,7 +1345,6 @@ test('C9 ⚠️ 九宫格：`cc.Sprite._type` 必须是 1(SLICED)，且不是所
         tab_normal: `${CHAT_DIR}/tab_normal.png.meta`,
         bg_input_field: `${CHAT_DIR}/bg_input_field.png.meta`,
         frame_tan: `${assetPath('image/common')}/ui/panel/frame_tan.png.meta`,
-        btn_primary_yellow: `${assetPath('image/common')}/ui/button/btn_primary_yellow.png.meta`,
     };
     const SLICED_UUIDS = new Set<string>();
     for (const [name, metaPath] of Object.entries(SLICED_META)) {

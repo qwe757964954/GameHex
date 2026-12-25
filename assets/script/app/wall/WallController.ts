@@ -43,20 +43,27 @@ export class WallController extends ControllerBase {
         }
         const model = this.model;
         if (!model) return;
-        if (intent.kind === WallIntent.Tab) {
-            model.tab = intent.tab;
-            this.render();
+        if (intent.kind === WallIntent.SelectSkill) {
+            if (model.selectSkill(intent.id)) this.render();
             return;
         }
         const state = model.present(readItemCounts());
         if (intent.kind === WallIntent.Preview) {
-            if (state.cards.some(card => card.type === intent.id)) model.previewType = intent.id;
-            this.render();
+            if (state.cards.some(card => card.type === intent.id)) {
+                model.previewType = intent.id;
+                this.render();
+            }
             return;
         }
-        const action = intent.kind === WallIntent.Upgrade ? state.upgrade : intent.kind === WallIntent.UpgradeSkin ? state.upgradeSkin
-            : intent.kind === WallIntent.Equip ? state.equip : intent.kind === WallIntent.Skill
-                ? state.skillRows.find(row => row.id === intent.id)?.action : undefined;
+        const action = intent.kind === WallIntent.Upgrade
+            ? state.upgrade
+            : intent.kind === WallIntent.UpgradeSkin
+                ? state.upgradeSkin
+                : intent.kind === WallIntent.Equip
+                    ? state.equip
+                    : intent.kind === WallIntent.Skill
+                        ? state.skillRows.find(row => row.id === intent.id)?.action
+                        : undefined;
         if (!action?.enabled) return;
         if (!action.affordable) {
             const cost = action.costs.find(entry => entry.owned < entry.number);
@@ -129,8 +136,8 @@ export class WallController extends ControllerBase {
             await this.load();
             if (this.isDisposed) return;
             if (this.model && old) {
-                this.model.tab = old.tab;
                 this.model.previewType = old.previewType;
+                this.model.selectedSkillId = old.selectedSkillId;
             }
             this.tip(this.model ? TEXT.writeFailed : TEXT.writeRefreshFailed);
         } finally {

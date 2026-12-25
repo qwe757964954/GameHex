@@ -1,7 +1,9 @@
-import { _decorator, Button, Label, Node, ScrollView, UITransform } from 'cc';
+import { _decorator, Button, Label, Node } from 'cc';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { PopupBase } from '../../../framework/ui/PopupBase';
 import { PopupCloseReason } from '../../../framework/ui/PopupDef';
+import { VirtualScrollView } from '../../../vscrollview/VScrollView';
+import { VScrollViewItem } from '../../../vscrollview/VScrollViewItem';
 import {
     RallyIntent,
     RallyUiEvent,
@@ -15,11 +17,10 @@ import { RALLY_TEXT, formatRallyRemain, formatRallyTeamBonus } from './RallyText
 
 const { ccclass, property } = _decorator;
 
-const LIST_ROW_HEIGHT = 104;
-const LIST_ROW_PITCH = 112;
-const LIST_CONTENT_TOP_PAD = 8;
-const LIST_CONTENT_WIDTH = 536;
-const LIST_VIEW_HEIGHT = 440;
+const ROW_LABEL_NAME = 'RowLabel';
+const ROW_JOIN_BUTTON_NAME = 'JoinBtn';
+const FOOTER_BUTTON_PAIR_X = 141;
+const FOOTER_BUTTON_Y = -370;
 
 export interface IRallyListPopupData {
     readonly eventScope: string;
@@ -35,9 +36,6 @@ export class RallyListPopup extends PopupBase {
     @property(Label) private emptyLabel: Label = null!;
     @property(Label) private minLabel: Label = null!;
     @property(Label) private maxLabel: Label = null!;
-    @property({ type: [Label] }) private rowLabels: Label[] = [];
-    @property({ type: [Node] }) private listRows: Node[] = [];
-    @property({ type: [Button] }) private joinButtons: Button[] = [];
     @property(Button) private minDecreaseButton: Button = null!;
     @property(Button) private minIncreaseButton: Button = null!;
     @property(Button) private maxDecreaseButton: Button = null!;
@@ -45,12 +43,11 @@ export class RallyListPopup extends PopupBase {
     @property(Button) private refreshButton: Button = null!;
     @property(Button) private loadMoreButton: Button = null!;
     @property(Button) private closeButton: Button = null!;
-    @property(Node) private listContent: Node = null!;
-    @property(ScrollView) private listScroll: ScrollView = null!;
+    @property(VirtualScrollView) private listScroll: VirtualScrollView = null!;
 
     private eventScope = '';
     private list: IRallyListView | null = null;
-    private rowTeamIds: string[] = [];
+    private rowCount = -1;
     private firstTeamId = '';
 
     protected onInit(): void {
@@ -61,9 +58,7 @@ export class RallyListPopup extends PopupBase {
         this.minIncreaseButton.node.on(Button.EventType.CLICK, this.onMinIncreaseButton, this);
         this.maxDecreaseButton.node.on(Button.EventType.CLICK, this.onMaxDecreaseButton, this);
         this.maxIncreaseButton.node.on(Button.EventType.CLICK, this.onMaxIncreaseButton, this);
-        for (const button of this.joinButtons) {
-            button.node.on(Button.EventType.CLICK, this.onJoinClick, this);
-        }
+        this.listScroll.renderItemFn = (node, index) => this.renderRow(node, index);
     }
 
     protected onOpen(userData?: IRallyListPopupData): void {
@@ -74,7 +69,7 @@ export class RallyListPopup extends PopupBase {
 
     protected onClose(reason: PopupCloseReason): void {
         EventMgr.instance.offTarget(this);
-        this.rowTeamIds = [];
+        this.rowCount = -1;
         this.firstTeamId = '';
         if (reason !== PopupCloseReason.Force) this.sendIntent({ kind: RallyIntent.CloseList });
     }
@@ -108,6 +103,7 @@ export class RallyListPopup extends PopupBase {
         this.refreshButton.interactable = list.canRefresh;
         this.loadMoreButton.node.active = list.hasMore;
         this.loadMoreButton.interactable = list.canLoadMore;
+        this.layoutFooterButtons(list.hasMore);
     }
 
     private renderEmpty(emptyText: string): void {
@@ -119,56 +115,52 @@ export class RallyListPopup extends PopupBase {
         this.maxDecreaseButton.interactable = false;
         this.maxIncreaseButton.interactable = false;
         this.emptyLabel.string = emptyText;
-        for (const row of this.listRows) row.active = false;
-        for (const label of this.rowLabels) label.string = '';
-        for (const button of this.joinButtons) button.node.active = false;
-        this.layoutContent(0);
+        if (this.rowCount !== 0) {
+            this.rowCount = 0;
+            this.listScroll.setTotalCount(0);
+        }
         this.refreshButton.interactable = false;
         this.loadMoreButton.node.active = false;
         this.loadMoreButton.interactable = false;
-        this.rowTeamIds = [];
+        this.layoutFooterButtons(false);
         this.firstTeamId = '';
     }
 
+    private layoutFooterButtons(showLoadMore: boolean): void {
+        this.refreshButton.node.setPosition(showLoadMore ? -FOOTER_BUTTON_PAIR_X : 0, FOOTER_BUTTON_Y);
+    }
+
     private renderRows(list: IRallyListView): void {
-        this.rowTeamIds = [];
-        const count = Math.min(list.teams.length, this.rowLabels.length);
-        for (let index = 0; index < this.rowLabels.length; index += 1) {
-            const row = list.teams[index];
-            const join = this.joinButtons[index];
-            const rowNode = this.listRows[index];
-            if (rowNode) rowNode.active = !!row;
-            if (!row) {
-                this.rowLabels[index].string = '';
-                if (join) join.node.active = false;
-                continue;
-            }
-            this.rowTeamIds[index] = row.teamId;
-            const name = row.leaderName || row.teamId;
-            const target = row.targetName || `${RALLY_TEXT.target} Lv.${row.targetLevel}`;
-            this.rowLabels[index].string = `${name} · ${target} ${row.curCount}/${row.capacity} · `
-                + `${RALLY_TEXT.countdown}${formatRallyRemain(row.remainSeconds)} · ${formatRallyTeamBonus(row.damageBonusPct)}`;
-            if (join) {
-                join.node.active = true;
-                join.interactable = row.canJoin;
-            }
+        const count = list.teams.length;
+        if (this.rowCount !== count) {
+            if (this.rowCount > 0 && count > this.rowCount) this.listScroll.skipSnapToEndOnce();
+            this.rowCount = count;
+            this.listScroll.setTotalCount(count);
+        } else {
+            for (let index = 0; index < count; index += 1) this.listScroll.refreshIndex(index);
         }
-        this.layoutContent(count);
         const firstTeamId = count > 0 ? list.teams[0].teamId : '';
         if (firstTeamId !== this.firstTeamId) {
             this.firstTeamId = firstTeamId;
-            if (!list.loading) this.listScroll.scrollToTop(0);
+            if (!list.loading) this.listScroll.scrollToTop(false);
         }
     }
 
-    private layoutContent(count: number): void {
-        const transform = this.listContent.getComponent(UITransform);
-        if (!transform) return;
-        const gap = LIST_ROW_PITCH - LIST_ROW_HEIGHT;
-        const height = count > 0
-            ? Math.max(LIST_VIEW_HEIGHT, LIST_CONTENT_TOP_PAD * 2 + count * LIST_ROW_HEIGHT + (count - 1) * gap)
-            : LIST_VIEW_HEIGHT;
-        transform.setContentSize(LIST_CONTENT_WIDTH, height);
+    private renderRow(node: Node, index: number): void {
+        const row = this.list?.teams[index];
+        const labelNode = node.getChildByName(ROW_LABEL_NAME);
+        const joinNode = node.getChildByName(ROW_JOIN_BUTTON_NAME);
+        if (!row || !labelNode || !joinNode) return;
+        const label = labelNode.getComponent(Label);
+        const join = joinNode.getComponent(Button);
+        if (!label || !join) return;
+        const name = row.leaderName || row.teamId;
+        const target = row.targetName || `${RALLY_TEXT.target} Lv.${row.targetLevel}`;
+        label.string = `${name} · ${target} ${row.curCount}/${row.capacity} · `
+            + `${RALLY_TEXT.countdown}${formatRallyRemain(row.remainSeconds)} · ${formatRallyTeamBonus(row.damageBonusPct)}`;
+        join.interactable = row.canJoin;
+        joinNode.off(Button.EventType.CLICK, this.onRowJoinClick, this);
+        joinNode.on(Button.EventType.CLICK, this.onRowJoinClick, this);
     }
 
     private sendIntent(intent: RallyIntentEvent): void {
@@ -188,16 +180,17 @@ export class RallyListPopup extends PopupBase {
         this.sendIntent({ kind: RallyIntent.StepListFilter, field, delta });
     }
 
-    private onJoinClick(button: Button): void {
-        const slot = this.joinButtons.indexOf(button);
-        if (slot < 0) return;
-        this.join(slot);
+    private onRowJoinClick(button: Button): void {
+        const rowNode = button.node.parent;
+        if (!rowNode) return;
+        const item = rowNode.getComponent(VScrollViewItem);
+        if (!item) return;
+        this.join(item.dataIndex);
     }
 
     private join(slot: number): void {
         const row = this.list?.teams[slot];
-        const teamId = this.rowTeamIds[slot];
-        if (!row || !teamId || !row.canJoin) return;
-        this.sendIntent({ kind: RallyIntent.Join, teamId });
+        if (!row || !row.teamId || !row.canJoin) return;
+        this.sendIntent({ kind: RallyIntent.Join, teamId: row.teamId });
     }
 }

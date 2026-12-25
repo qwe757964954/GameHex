@@ -3,8 +3,9 @@ import { type IBigMapCityView, type IBigMapViewState, BigMapMode } from '../appl
 import { BIGMAP_CAMP_MOVE_TEXT } from '../model/BigMapCampMove';
 import { BigMapCityState, BigMapResType } from '../model/BigMapTypes';
 import type { IBigMapCityPopupContent } from './BigMapCityPopup';
-import type { IBigMapInfoPopupContent } from './BigMapInfoPopup';
+import type { BigMapInfoPopupPowerEdge, IBigMapInfoPopupContent, IBigMapInfoPopupDetail, IBigMapInfoPopupDrop } from './BigMapInfoPopup';
 import type { IBigMapMonsterDropView, IBigMapMonsterPopupContent } from './BigMapMonsterPopup';
+import type { IBigMapMonsterView } from '../application/BigMapModel';
 import type { IBigMapPlotCardContent } from './BigMapPlotCard';
 import {
     BIGMAP_PRESENTATION_TEXT,
@@ -23,6 +24,66 @@ const BIGMAP_MONSTER_POPUP_TEXT = Object.freeze({
     waiting: '等待刷新',
     unavailable: '暂不可挑战',
 });
+
+const BIGMAP_INFO_POPUP_TEXT = Object.freeze({
+    statusUnlocked: '已解锁',
+    statusLocked: '未解锁',
+    modePersonal: '个人挑战',
+    modeRally: '集结挑战',
+    powerPrefix: '推荐战力',
+    staminaPrefix: '消耗行动力',
+    lineupPrefix: '战力',
+    lineupEmpty: '暂未布阵',
+    firstKillTab: '首杀奖励',
+    normalTab: '普通奖励',
+    edgeAdvantage: '战力优势',
+    edgeEven: '势均力敌',
+    edgeDisadvantage: '战力不足',
+});
+
+const BIGMAP_INFO_POWER_EDGE_TEXT: Record<BigMapInfoPopupPowerEdge, string> = {
+    advantage: BIGMAP_INFO_POPUP_TEXT.edgeAdvantage,
+    even: BIGMAP_INFO_POPUP_TEXT.edgeEven,
+    disadvantage: BIGMAP_INFO_POPUP_TEXT.edgeDisadvantage,
+};
+
+function buildInfoDrops(drops: readonly { readonly resId: number; readonly number: number }[] | undefined): IBigMapInfoPopupDrop[] {
+    return (drops ?? []).map(drop => ({ resId: drop.resId, amount: drop.number }));
+}
+
+/** 己方阵容战力 vs 推荐战力：>=1.2 倍优势、0.8~1.2 倍势均力敌、<0.8 倍不足。 */
+function infoPowerEdgeOf(lineupPower: number | null, recommendPower: number): BigMapInfoPopupPowerEdge {
+    if (recommendPower <= 0) return 'even';
+    const power = lineupPower ?? 0;
+    if (power >= recommendPower * 1.2) return 'advantage';
+    if (power >= recommendPower * 0.8) return 'even';
+    return 'disadvantage';
+}
+
+function buildMonsterInfoDetail(monster: IBigMapMonsterView, art: IBigMapArt | null, lineupPower: number | null): IBigMapInfoPopupDetail | null {
+    const battle = monster.battle;
+    if (!battle) return null;
+    const edge = infoPowerEdgeOf(lineupPower, battle.recommendAttack);
+    const firstKillDrops = buildInfoDrops(battle.firstKillDrops);
+    const normalDrops = buildInfoDrops(battle.normalDrops);
+    return {
+        unlocked: monster.unlocked,
+        statusText: monster.unlocked ? BIGMAP_INFO_POPUP_TEXT.statusUnlocked : BIGMAP_INFO_POPUP_TEXT.statusLocked,
+        modeText: battle.rallyOpen ? BIGMAP_INFO_POPUP_TEXT.modeRally : BIGMAP_INFO_POPUP_TEXT.modePersonal,
+        monsterArt: art?.monster ?? null,
+        powerText: `${BIGMAP_INFO_POPUP_TEXT.powerPrefix} ${battle.recommendAttack}`,
+        staminaText: `${BIGMAP_INFO_POPUP_TEXT.staminaPrefix} ${monster.staminaCost}`,
+        advantageText: BIGMAP_INFO_POWER_EDGE_TEXT[edge],
+        advantageEdge: edge,
+        firstKillDrops,
+        normalDrops,
+        firstKillClaimed: monster.clearedLevel >= monster.level,
+        firstKillTabText: `${BIGMAP_INFO_POPUP_TEXT.firstKillTab} (${firstKillDrops.length})`,
+        normalTabText: `${BIGMAP_INFO_POPUP_TEXT.normalTab} (${normalDrops.length})`,
+        lineupPowerText: lineupPower !== null && lineupPower > 0
+            ? `${BIGMAP_INFO_POPUP_TEXT.lineupPrefix} ${lineupPower}` : BIGMAP_INFO_POPUP_TEXT.lineupEmpty,
+    };
+}
 
 function buildMonsterDrops(drops: readonly { readonly resId: number; readonly number: number }[] | undefined): IBigMapMonsterDropView[] {
     return (drops ?? []).map(drop => ({ resId: drop.resId, count: String(drop.number) }));
@@ -143,6 +204,7 @@ export function buildBigMapInfoPopupContent(
     selectedMonsterId: number,
     baseActionPending: boolean,
     art: IBigMapArt | null,
+    lineupPower: number | null = null,
 ): IBigMapInfoPopupContent | null {
     if (data.ui.pendingCampMoveId > 0 && data.ui.selectedBaseHexId >= 0) {
         const city = data.cities.get(data.ui.pendingCampMoveId);
@@ -160,5 +222,6 @@ export function buildBigMapInfoPopupContent(
         icon: art?.monster ?? null,
         primary: { text: monster.canAttack ? '攻打' : monster.respawnInSeconds > 0 ? '等待刷新' : '暂不可挑战',
             enabled: monster.canAttack }, secondary: { text: '定位', enabled: true },
+        detail: buildMonsterInfoDetail(monster, art, lineupPower),
     };
 }

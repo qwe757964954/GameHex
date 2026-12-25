@@ -1,4 +1,4 @@
-import { ART_ROOT, COMMON_ART_ROOT, UI_PANEL_ART_ROOT, spriteFramePath } from '../ArtPaths';
+import { ART_ROOT, COMMON_ART_ROOT, UI_BUTTON_ART_ROOT, UI_PANEL_ART_ROOT, spriteFramePath } from '../ArtPaths';
 import { MAIL_STATE_TAKEN, MAIL_STATE_UNREAD } from './MailTable';
 
 export const MAIL_ART_ROOT = `${ART_ROOT}/mail`;
@@ -18,9 +18,9 @@ export const MAIL_ART_NAMES: Readonly<Record<string, string>> = Object.freeze({
     iconRead: MAIL_ROW_ICON_READ_NAME,
     unreadBadge: 'badge_alert_exclaim',
     letterPaper: 'bg_letter_paper',
-    btnBlue: 'btn_blue_primary',
-    btnYellow: 'btn_yellow_primary',
-    btnGreen: 'btn_green_primary',
+    btnBlue: 'btn_cancel_blue',
+    btnYellow: 'btn_primary_yellow',
+    btnGreen: 'btn_secondary_green',
     btnTan: 'btn_tan_secondary',
     takenStamp: 'act_taken_stamp',
 });
@@ -29,6 +29,9 @@ export function mailArtPath(key: string): string | null {
     if (key === 'takenStamp') return spriteFramePath(COMMON_ART_ROOT, 'act_taken_stamp');
     if (key === 'popupFrame') return spriteFramePath(UI_PANEL_ART_ROOT, MAIL_ART_NAMES.popupFrame);
     if (key === 'headerWood') return spriteFramePath(UI_PANEL_ART_ROOT, MAIL_ART_NAMES.headerWood);
+    if (key === 'btnBlue' || key === 'btnYellow' || key === 'btnGreen') {
+        return spriteFramePath(UI_BUTTON_ART_ROOT, MAIL_ART_NAMES[key]);
+    }
     const name = MAIL_ART_NAMES[key];
     return name ? spriteFramePath(MAIL_ART_ROOT, name) : null;
 }

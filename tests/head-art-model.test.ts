@@ -20,7 +20,7 @@ import protobuf from 'protobufjs/light.js';
 import * as ArtPaths from '../assets/script/app/ArtPaths';
 import {
     EMPTY_HEAD_ART, applyHeadArt, artNameFromHeadIconPath, createHeadArtResolver,
-    loadHeadById, preloadHeadByIds,
+    createIconArtResolver, loadHeadById, preloadHeadByIds,
 } from '../assets/script/app/HeadArtModel';
 import type { SpriteFrame } from 'cc';
 
@@ -86,6 +86,9 @@ test('两层查表：head 给中文组件名、icon 给资源名，缺一层就�
     assert.equal(createHeadArtResolver(null, iconRows).artName('70002'), '');
     assert.equal(createHeadArtResolver(undefined, undefined).artName('70002'), '');
     assert.equal(EMPTY_HEAD_ART.artName('70002'), '', 'EMPTY_HEAD_ART 与"表读不到"同口径');
+
+    const sharedIcons = createIconArtResolver(iconRows);
+    assert.equal(createHeadArtResolver(headRows, sharedIcons).artName('70002'), 'icon_hero_head_40010', '支持复用已构建的 IconArtResolver');
 });
 
 test('applyHeadArt：名字与根目录**成对**换，解不出来时一个字段都不碰', () => {

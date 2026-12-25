@@ -8,7 +8,10 @@ import { GameRoute } from '../../../core/runtime/GameRoute';
 import { EventMgr } from '../../../framework/event/EventMgr';
 import { ProcedureManager } from '../../../framework/procedure/ProcedureManager';
 
-import { POPUP_ROOT_NAME } from '../../../framework/ui/PopupDef';
+import { POPUP_ROOT_NAME, PopupCloseReason } from '../../../framework/ui/PopupDef';
+import { PopupManager } from '../../../framework/ui/PopupManager';
+import { LineupBoardPage } from '../../card/LineupBoardPage';
+import { cardRepository } from '../../card/CardRepository';
 import { readRoleRow } from '../../main/MainRoleRow';
 import { HeadArt } from '../../HeadArt';
 import { spriteFramePath } from '../../ArtPaths';
@@ -20,7 +23,7 @@ import { NpcBigMapRankProvider } from './NpcBigMapRankProvider';
 import { RemoteBigMapRankProvider } from './RemoteBigMapRankProvider';
 import { BigMapModel } from './BigMapModel';
 import { BigMapController } from './BigMapController';
-import { BIGMAP_BATTLE_READY, BIGMAP_OPEN_RALLY, BIGMAP_OPEN_RALLY_AUTO_JOIN, BIGMAP_OPEN_RALLY_LIST, BigMapIntent, BigMapUiEvent, type IBigMapBattleReady, type IBigMapOpenRally, type IBigMapOpenRallyPanel } from './BigMapEvents';
+import { BIGMAP_BATTLE_READY, BIGMAP_EDIT_LINEUP, BIGMAP_OPEN_RALLY, BIGMAP_OPEN_RALLY_AUTO_JOIN, BIGMAP_OPEN_RALLY_LIST, BigMapIntent, BigMapUiEvent, type IBigMapBattleReady, type IBigMapOpenRally, type IBigMapOpenRallyPanel } from './BigMapEvents';
 import { loadRallyConfig } from '../../rally/model/RallyConfig';
 import { RallyEntry } from '../../rally/application/RallyEntry';
 import { resolveRallyLineupAttr } from '../../rally/application/RallyLineup';
@@ -49,6 +52,8 @@ export class BigMapEntry {
     private createRallyEntry: (() => RallyEntry | null) | null = null;
     private battleSuspended = false;
     private rallyMonsterInstanceId = 0;
+    private lineupEditing = false;
+    private lineupPopup: LineupBoardPage | null = null;
     private saveOwner: IBigMapSaveOwner | null = null;
     private configCache: IBigMapConfig | null = null;
 
@@ -246,6 +251,7 @@ export class BigMapEntry {
             EventMgr.instance.on(BIGMAP_OPEN_RALLY, this.onOpenRally, this);
             EventMgr.instance.on(BIGMAP_OPEN_RALLY_LIST, this.onOpenRallyList, this);
             EventMgr.instance.on(BIGMAP_OPEN_RALLY_AUTO_JOIN, this.onOpenRallyAutoJoin, this);
+            EventMgr.instance.on(BIGMAP_EDIT_LINEUP, this.onEditLineup, this);
             EventMgr.instance.on(BigMapUiEvent.Disposed, this.onPageDisposed, this);
             rallyEntry?.start();
             controller.start();
@@ -275,7 +281,7 @@ export class BigMapEntry {
                 return HeadArt.loadHeadFrame(toIdString(role.img), (name, root) => (
                     controller.resources.assets.load(spriteFramePath(root, name), SpriteFrame, { scope: pageScope })
                 ), resolver);
-            }, controller.eventScope, options?.returnHexId);
+            }, controller.eventScope, options?.returnHexId, () => cardRepository.getCachedLineupPower());
             if (scope.disposed || !root.isValid) {
                 if (this.sessionScope === scope) this.close();
                 else scope.dispose();
@@ -328,6 +334,47 @@ export class BigMapEntry {
         if (!controller || !this.root?.isValid || !event) return;
         if (event.scope !== controller.eventScope) return;
         this.rallyEntry?.openAutoJoin();
+    }
+
+    private onEditLineup(event?: IBigMapOpenRallyPanel): void {
+        const controller = this.controller;
+        if (!controller || !this.root?.isValid || !event) return;
+        if (event.scope !== controller.eventScope) return;
+        void this.openLineupEditor();
+    }
+
+    /** 「出战阵容」条：拉起公共布阵面板，关闭后刷新阵容战力并重绘详情弹窗。 */
+    private async openLineupEditor(): Promise<void> {
+        const scope = this.sessionScope;
+        if (this.lineupEditing || !scope || scope.disposed || PopupManager.inst.get(LineupBoardPage)) return;
+        this.lineupEditing = true;
+        try {
+            const popup = await LineupBoardPage.open({
+                scope,
+                closeOnBlank: false,
+                onClose: () => {
+                    this.lineupEditing = false;
+                    this.lineupPopup = null;
+                    if (this.sessionScope === scope && !scope.disposed) void this.refreshLineupAfterEdit(scope);
+                },
+            });
+            if (!popup) this.lineupEditing = false;
+            else if (this.sessionScope !== scope || scope.disposed) popup.close(PopupCloseReason.Force);
+            else this.lineupPopup = popup;
+        } catch (error) {
+            this.lineupEditing = false;
+            console.warn('[BigMapEntry] 出战阵容打开失败', error);
+        }
+    }
+
+    private async refreshLineupAfterEdit(scope: ResourceScope): Promise<void> {
+        try {
+            await cardRepository.refreshLineupPower();
+        } catch (error) {
+            console.warn('[BigMapEntry] 出战阵容战力刷新失败', error);
+        }
+        if (this.sessionScope !== scope || scope.disposed || !this.root?.isValid) return;
+        this.root.getComponent(BigMapPage)?.refreshLineupPower();
     }
 
     private onBattleReady({ battle, battleType, returnHexId, rally, rallyAutoJoin }: IBigMapBattleReady): void {
@@ -411,6 +458,9 @@ export class BigMapEntry {
         const scope = this.sessionScope;
         this.sessionScope = null;
         EventMgr.instance.offTarget(this);
+        this.lineupPopup?.close(PopupCloseReason.Force);
+        this.lineupPopup = null;
+        this.lineupEditing = false;
         this.controller?.resources.sessionAssets.pauseWarmup?.();
         this.opening = false;
         this.restoreNavBar();

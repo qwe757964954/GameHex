@@ -683,6 +683,7 @@ export class ZCGameModel {
             damageTaken: this.damageTaken,
             rules: this.rules,
             random: () => this.random(),
+            statPatches: this.unitStatPatches,
             bonuses: (owner) => this.bonusesFor(owner),
             onCaptainDeath: unit => this.captainSystem.onDeath(this.state, unit),
         };

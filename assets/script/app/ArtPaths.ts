@@ -1,26 +1,21 @@
 export const ART_ROOT = 'image';
 export const MAIN_ART_ROOT = `${ART_ROOT}/main`;
-export const MAIN_HUD_ART_ROOT = `${MAIN_ART_ROOT}/hud`;
-export const MAIN_CHEST_ART_ROOT = `${MAIN_ART_ROOT}/chest`;
-export const ROLE_ART_ROOT = `${ART_ROOT}/role`;
 export const HANG_ART_ROOT = `${ART_ROOT}/hang`;
 export const CHAT_ART_ROOT = `${ART_ROOT}/chat`;
 export const LEAGUE_ART_ROOT = `${ART_ROOT}/league`;
 export const FRIEND_ART_ROOT = `${ART_ROOT}/friend`;
 export const ACTIVITY_ART_ROOT = `${ART_ROOT}/activity`;
 export const SEVEN_DAY_ART_ROOT = `${ART_ROOT}/sevenDay`;
-export const MAIN_ICON_ART_ROOT = `icons/main`;
 export const MAIN_CITY_ART_ROOT = `${MAIN_ART_ROOT}/city`;
 export const RESOURCE_ICON_ART_ROOT = `icons/resource`;
 export const COMMON_ICON_ART_ROOT = `icons/common`;
 export const EQUIP_ICON_ART_ROOT = `icons/equip`;
-export const CARD_ART_ROOT = `${ART_ROOT}/card`;
 export const CARD_DETAIL_ART_ROOT = `${ART_ROOT}/carddetail`;
 export const ICON_ART_ROOT = `icons/card`;
 export const SKILL_ICON_ART_ROOT = `icons/skillArt`;
 export const FRAME_ART_ROOT = `${ART_ROOT}/frame`;
 export const COMMON_ART_ROOT = `${ART_ROOT}/common`;
-export const COMMON_UI_ART_ROOT = `${COMMON_ART_ROOT}/ui`;
+const COMMON_UI_ART_ROOT = `${COMMON_ART_ROOT}/ui`;
 export const UI_BUTTON_ART_ROOT = `${COMMON_UI_ART_ROOT}/button`;
 export const UI_PANEL_ART_ROOT = `${COMMON_UI_ART_ROOT}/panel`;
 export const TABBAR_ART_ROOT = `${ART_ROOT}/tabbar`;
@@ -57,7 +52,7 @@ export const MAP_RESOURCE_ART_ROOT = `${ART_ROOT}/map-resource`;
 export const SPAWN_REGION_ART_ROOT = `${ART_ROOT}/spawn-region`;
 export const HEAD_ART_ROOT = `icons/head`;
 export const CARD_HEAD_ART_ROOT = `icons/cardHead`;
-export const ACTIVITY_ICON_ART_ROOT = `${ART_ROOT}/activityIcon`;
+const ACTIVITY_ICON_ART_ROOT = `${ART_ROOT}/activityIcon`;
 
 export const ICON_PACKAGE_ART_ROOT: Readonly<Record<string, string>> = Object.freeze({
     '图标_兵种_头像': CARD_HEAD_ART_ROOT,
@@ -85,7 +80,7 @@ export const TERRITORY_CHEST_OPEN_ARTS = {
 } as const;
 
 export const HERO_OBTAIN_ART_ROOT = `${ART_ROOT}/hero_obtain`;
-export const HERO_OBTAIN_BG_ART_ROOT = ART_ROOT;
+const HERO_OBTAIN_BG_ART_ROOT = ART_ROOT;
 
 export const HERO_OBTAIN_ARTS = {
     bg: 'bg_hero_obtain',

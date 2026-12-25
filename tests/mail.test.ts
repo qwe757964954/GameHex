@@ -47,7 +47,7 @@ import {
     mailStampVisible,
     mailUnreadBadgeVisible,
 } from '../assets/script/app/mail/MailArt';
-import { COMMON_ART_ROOT } from '../assets/script/app/ArtPaths';
+import { COMMON_ART_ROOT, UI_BUTTON_ART_ROOT } from '../assets/script/app/ArtPaths';
 import {
     MAIL_CONTENT_HEIGHT_NO_REWARD,
     MAIL_CONTENT_HEIGHT_WITH_REWARD,
@@ -453,19 +453,26 @@ test('A21 ⚠️ 居中的**唯一真源**是 `VirtualScrollView.autoCenter` —
 // B. 美术口径
 // ============================================================
 
-test('B1 邮件切图与公共面板/印章都落盘（少一张就是一个白框，且**不报错**）', () => {
+test('B1 邮件切图与公共面板/按钮/印章都落盘（少一张就是一个白框，且**不报错**）', () => {
+    const commonButtons = new Set(['btnBlue', 'btnYellow', 'btnGreen']);
     for (const [key, name] of Object.entries(MAIL_ART_NAMES)) {
-        if (key === 'takenStamp' || key === 'popupFrame' || key === 'headerWood') continue;
+        if (key === 'takenStamp' || key === 'popupFrame' || key === 'headerWood' || commonButtons.has(key)) continue;
         const file = assetPath(`${MAIL_ART_ROOT}/${name}.png`);
         assert.ok(existsSync(file), `缺图：${file}（逻辑名 ${key}）`);
         assert.ok(existsSync(`${file}.meta`), `缺 .meta：${file}.meta`);
         assert.equal(metaOf(file).packable, false, `${name} 必须 packable=false（切片图集会破坏九宫 / 尺寸）`);
         assert.equal(/^[A-Za-z0-9_]+$/.test(name), true, `图片文件名必须纯 ASCII：${name}`);
     }
+    for (const key of commonButtons) {
+        const file = assetPath(`${UI_BUTTON_ART_ROOT}/${MAIL_ART_NAMES[key]}.png`);
+        assert.ok(existsSync(file), `公共按钮缺图：${file}（逻辑名 ${key}）`);
+        assert.ok(existsSync(`${file}.meta`), `缺 .meta：${file}.meta`);
+        assert.equal(metaOf(file).packable, true, `${MAIL_ART_NAMES[key]} 是公共九宫母图，应 packable=true`);
+    }
     assert.equal(existsSync(assetPath('image/common/ui/panel/bg.png')), true, '公共面板底框没落盘');
     assert.equal(existsSync(assetPath('image/common/ui/panel/title.png')), true, '公共标题木牌没落盘');
     assert.equal(existsSync(assetPath('image/common/act_taken_stamp.png')), true, '印章共用图没落盘');
-    assert.equal(Object.keys(MAIL_ART_NAMES).length, 16, '13 张邮件切图 + 2 张公共面板件 + 1 张共用印章');
+    assert.equal(Object.keys(MAIL_ART_NAMES).length, 16, '10 张邮件切图 + 3 张公共按钮 + 2 张公共面板件 + 1 张共用印章');
 });
 
 test('B2 复用的 2 张公共图确实存在（关闭钮与印章，不另存第二份）', () => {
@@ -476,17 +483,15 @@ test('B2 复用的 2 张公共图确实存在（关闭钮与印章，不另存�
     }
 });
 
-test('B3 ⚠️ 九宫 8 张：边框必须落在 `.png.meta`，且 `rawW − left − right === 中心格宽`', () => {
+test('B3 ⚠️ 九宫 5 张：边框必须落在 `.png.meta`，且 `rawW − left − right === 中心格宽`', () => {
     // 边框值来自切图包规范 `mail_slice_spec_720x1280.md`：border(L/R/T/B) 与中心格 grid。
     // `rawW/rawH` 同时与 PNG 的 IHDR 对账。未读胶囊已改成按效果图 1:1 绘制的整图（92×38，SIMPLE）。
+    // 蓝/黄/绿按钮已复用 `common/ui/button` 公共九宫母图，不再落在 mail 目录。
     const want: Record<string, { grid: [number, number, number, number]; raw: [number, number] }> = {
         bg_list_content: { grid: [28, 28, 144, 210], raw: [200, 266] },
         bg_item_card: { grid: [28, 28, 144, 180], raw: [200, 236] },
         bg_letter_paper: { grid: [60, 60, 410, 134], raw: [530, 254] },
         divider_ornament: { grid: [24, 0, 232, 24], raw: [280, 24] },
-        btn_blue_primary: { grid: [24, 20, 132, 28], raw: [180, 68] },
-        btn_yellow_primary: { grid: [22, 18, 80, 20], raw: [124, 56] },
-        btn_green_primary: { grid: [22, 18, 88, 16], raw: [132, 52] },
         btn_tan_secondary: { grid: [18, 14, 84, 20], raw: [120, 48] },
     };
     for (const [name, { grid, raw }] of Object.entries(want)) {
@@ -542,8 +547,12 @@ test('B5 `mailArtPath`：未知 key 返 null（不抛）；已知 key 给**装�
     assert.equal(mailArtPath('takenStamp'), `${COMMON_ART_ROOT}/act_taken_stamp/spriteFrame`);
     assert.equal(mailArtPath('popupFrame'), 'image/common/ui/panel/bg/spriteFrame');
     assert.equal(mailArtPath('headerWood'), 'image/common/ui/panel/title/spriteFrame');
+    assert.equal(mailArtPath('btnBlue'), 'image/common/ui/button/btn_cancel_blue/spriteFrame');
+    assert.equal(mailArtPath('btnYellow'), 'image/common/ui/button/btn_primary_yellow/spriteFrame');
+    assert.equal(mailArtPath('btnGreen'), 'image/common/ui/button/btn_secondary_green/spriteFrame');
+    const commonButtons = new Set(['btnBlue', 'btnYellow', 'btnGreen']);
     for (const [key, name] of Object.entries(MAIL_ART_NAMES)) {
-        if (key === 'takenStamp' || key === 'popupFrame' || key === 'headerWood') continue;
+        if (key === 'takenStamp' || key === 'popupFrame' || key === 'headerWood' || commonButtons.has(key)) continue;
         assert.equal(mailArtPath(key), `${MAIL_ART_ROOT}/${name}/spriteFrame`, `逻辑名 ${key}`);
     }
 });

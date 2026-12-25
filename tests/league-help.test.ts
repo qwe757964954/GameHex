@@ -120,22 +120,26 @@ test('LeagueHelp 根节点挂 LeagueHelpPage 脚本并回填全部节点引用',
         (page.ruleRows as { __id__: number }[]).map(r => OBJS[r.__id__]._name),
         ['RuleRow1', 'RuleRow2', 'RuleRow3', 'RuleRow4', 'RuleRow5'],
     );
-    assert.equal(OBJS[page.confirmButton.__id__]._name, 'ConfirmBtn');
+    assert.equal(page.confirmButton, undefined, '页面脚本不再保留 confirmButton 引用');
+    assert.equal(
+        OBJS.some(o => o.__type__ === 'cc.Node' && o._name === 'ConfirmBtn'),
+        false,
+        '确定按钮只做关闭，与关闭钮 / 点空白关闭重复，prefab 不再保留 ConfirmBtn',
+    );
 });
 
-test('LeagueHelp 复用公共件并按效果图几何摆放：背景框 / 木牌 / 关闭钮 / 装饰线 / 内凹容器 / 主按钮', () => {
+test('LeagueHelp 复用公共件并按效果图几何摆放：背景框 / 木牌 / 关闭钮 / 装饰线 / 内凹容器', () => {
     const bgFrame = frameUuid('assets/resources/image/common/ui/panel/bg.png');
     const titleFrame = frameUuid('assets/resources/image/common/ui/panel/title.png');
     const closeFrame = frameUuid('assets/resources/image/common/ui/close/btn_close_red.png');
-    const yellowFrame = frameUuid('assets/resources/image/common/ui/button/btn_primary_yellow.png');
     const innerFrame = frameUuid('assets/bundles/main-pages/image/league/alliance_help_panel_inner.png');
     const sectionFrame = frameUuid('assets/bundles/main-pages/image/league/alliance_help_section_divider.png');
 
     const bg = nodeIndex('PopupBg');
     assert.equal(spriteOf(bg)._spriteFrame['__uuid__'], bgFrame);
     assert.equal(spriteOf(bg)._type, 1, '背景框 SLICED');
-    assert.deepEqual(posOf(bg), { x: 0, y: -32 });
-    assert.deepEqual(sizeOf(bg), { w: 656, h: 938 });
+    assert.deepEqual(posOf(bg), { x: 0, y: 34 });
+    assert.deepEqual(sizeOf(bg), { w: 656, h: 806 });
 
     const titleBg = nodeIndex('TitleBg');
     assert.equal(spriteOf(titleBg)._spriteFrame['__uuid__'], titleFrame);
@@ -196,25 +200,13 @@ test('LeagueHelp 复用公共件并按效果图几何摆放：背景框 / 木牌
     assert.equal(spriteOf(box)._type, 1, '内凹容器 SLICED');
     assert.deepEqual(posOf(box), { x: 0, y: -86 });
     assert.deepEqual(sizeOf(box), { w: 560, h: 468 });
+    // 去掉底部确定按钮后，背景框底边收到内凹容器下方，只留 bg.png 的 49px 九宫底边框。
+    const bgBottom = posOf(bg).y - sizeOf(bg).h / 2;
+    const boxBottom = posOf(box).y - sizeOf(box).h / 2;
+    assert.equal(bgBottom, boxBottom - 49, '面板底边贴齐内凹容器底部 + 底边框（不再留确定按钮空带）');
     const list = nodeIndex('RuleList', 'RuleBox');
     assert.deepEqual(anchorOf(list), { x: 0.5, y: 1 });
     assert.deepEqual(posOf(list), { x: 0, y: 207 });
-
-    const confirm = nodeIndex('ConfirmBtn');
-    assert.equal(spriteOf(confirm)._spriteFrame['__uuid__'], yellowFrame);
-    assert.equal(spriteOf(confirm)._type, 1, '主按钮 SLICED');
-    assert.deepEqual(posOf(confirm), { x: 0, y: -395 });
-    assert.deepEqual(sizeOf(confirm), { w: 288, h: 90 });
-    compOf(confirm, 'cc.Button');
-    const confirmLabel = labelOf(nodeIndex('Label', 'ConfirmBtn'));
-    assert.equal(confirmLabel._string, '确定');
-    assert.equal(confirmLabel._fontSize, 40);
-    assert.equal(confirmLabel._isBold, true);
-    assert.deepEqual([confirmLabel._color.r, confirmLabel._color.g, confirmLabel._color.b], [255, 255, 255]);
-    assert.deepEqual(
-        [confirmLabel._outlineColor.r, confirmLabel._outlineColor.g, confirmLabel._outlineColor.b, confirmLabel._outlineWidth],
-        [122, 60, 13, 4],
-    );
 });
 
 test('规则行模板：菱形符号 / RichText / 细分隔线，公共与增量切图均按约定引用', () => {
@@ -272,6 +264,7 @@ test('帮助内容表：联盟帮助文案与效果图一致，北境远征入�
     const page = readFileSync(SCRIPT, 'utf8');
     assert.ok(page.includes("static prefabPath = 'ui/League/LeagueHelp'"), '页面必须声明独立预制体路径');
     assert.ok(page.includes('extends PopupBase'), 'LeagueHelpPage 必须是 PopupPage');
-    assert.ok(page.includes('closeByButton()'), '关闭钮 / 确定按钮走 closeByButton');
+    assert.ok(page.includes('closeByButton()'), '关闭钮走 closeByButton');
+    assert.ok(!page.includes('confirmButton'), '确定按钮已下线，脚本不再保留其引用');
     assert.ok(page.includes('RICH_TEXT_BASELINE_RATIO'), '规则行高需扣除 RichText 基线留白');
 });

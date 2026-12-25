@@ -479,7 +479,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "a1d3913d-e0ce-47a1-ac12-721d9a46d383@f9941",
+      "__uuid__": "ec3652f0-bef3-4dfc-b253-7038644cc174@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 1,
@@ -525,7 +525,7 @@
     "_lpos": {
       "__type__": "cc.Vec3",
       "x": 0,
-      "y": 360,
+      "y": 350,
       "z": 0
     },
     "_lrot": {
@@ -581,8 +581,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 380,
-      "height": 98
+      "width": 420,
+      "height": 122
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",
@@ -618,7 +618,7 @@
       "a": 255
     },
     "_spriteFrame": {
-      "__uuid__": "f15d4304-4e49-4242-adf8-e25474be7c78@f9941",
+      "__uuid__": "39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941",
       "__expectedType__": "cc.SpriteFrame"
     },
     "_type": 0,
@@ -748,8 +748,8 @@
     "_color": {
       "__type__": "cc.Color",
       "r": 255,
-      "g": 232,
-      "b": 176,
+      "g": 250,
+      "b": 235,
       "a": 255
     },
     "_string": "集结邀请",
@@ -763,7 +763,7 @@
     "_enableWrapText": false,
     "_font": null,
     "_isSystemFontUsed": true,
-    "_spacingX": 0,
+    "_spacingX": 4,
     "_isItalic": false,
     "_isBold": true,
     "_isUnderline": false,
@@ -772,12 +772,12 @@
     "_enableOutline": true,
     "_outlineColor": {
       "__type__": "cc.Color",
-      "r": 42,
-      "g": 17,
-      "b": 8,
+      "r": 92,
+      "g": 45,
+      "b": 12,
       "a": 255
     },
-    "_outlineWidth": 3,
+    "_outlineWidth": 2,
     "_enableShadow": false,
     "_shadowColor": {
       "__type__": "cc.Color",
@@ -820,8 +820,8 @@
     },
     "_lpos": {
       "__type__": "cc.Vec3",
-      "x": 268,
-      "y": 330,
+      "x": 284,
+      "y": 327,
       "z": 0
     },
     "_lrot": {
@@ -877,8 +877,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 68,
-      "height": 68
+      "width": 64,
+      "height": 64
     },
     "_anchorPoint": {
       "__type__": "cc.Vec2",

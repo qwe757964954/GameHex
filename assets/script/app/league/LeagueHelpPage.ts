@@ -1,4 +1,4 @@
-import { _decorator, Button, Label, Node, RichText, UITransform } from 'cc';
+import { _decorator, Label, Node, RichText, UITransform } from 'cc';
 import { PanelHeader } from '../common/PanelHeader';
 import { PopupBase } from '../../framework/ui/PopupBase';
 
@@ -65,12 +65,8 @@ export class LeagueHelpPage extends PopupBase {
     @property({ type: [Node], tooltip: 'RuleBox/RuleList 下预置的规则行（行内 Bullet/Text/Divider）' })
     ruleRows: Node[] = [];
 
-    @property({ type: Node, tooltip: 'ConfirmBtn：确定按钮' })
-    confirmButton: Node = null!;
-
     protected onInit(): void {
         this.header.bindClose(this.onCloseClick);
-        this.confirmButton.on(Button.EventType.CLICK, this.onConfirmClick, this);
     }
 
     protected onOpen(userData?: ILeagueHelpParams): void {
@@ -149,10 +145,6 @@ export class LeagueHelpPage extends PopupBase {
     }
 
     private readonly onCloseClick = (): void => {
-        this.closeByButton();
-    };
-
-    private readonly onConfirmClick = (): void => {
         this.closeByButton();
     };
 }

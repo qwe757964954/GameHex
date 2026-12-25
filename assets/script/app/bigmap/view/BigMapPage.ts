@@ -77,16 +77,18 @@ export class BigMapPage extends Component {
     private baseActionPending = false;
     private rallyAutoJoinOpen = false;
     private playerPortraitLoader: ((scope: ResourceScope) => Promise<SpriteFrame | null>) | null = null;
+    private lineupPower: (() => number | null) | null = null;
     private playerPortrait: SpriteFrame | null = null;
     private readonly rolePortraits = new Map<string, SpriteFrame | null>();
 
     async initialize(data: IBigMapViewState, resources: IControllerResources, background = '', navigationHeight = FOOTER_HEIGHT,
         playerPortraitLoader: ((scope: ResourceScope) => Promise<SpriteFrame | null>) | null = null,
-        eventScope = '', returnHexId?: number): Promise<void> {
+        eventScope = '', returnHexId?: number, lineupPower: (() => number | null) | null = null): Promise<void> {
         this.controllerResources = resources;
         this.data = data;
         this.eventScope = eventScope;
         this.initialWorldFocus = returnHexId;
+        this.lineupPower = lineupPower;
         EventMgr.instance.on(BigMapViewEvent.Render, this.onRender, this);
         EventMgr.instance.on(BigMapViewEvent.Command, this.onCommand, this);
         EventMgr.instance.on(BigMapUiEvent.Intent, this.onIntent, this);
@@ -454,7 +456,13 @@ export class BigMapPage extends Component {
     }
 
     private buildInfoPopupContent(data: IBigMapViewState): IBigMapInfoPopupContent | null {
-        return buildBigMapInfoPopupContent(data, this.mode, this.selectedMonsterId, this.baseActionPending, this.art);
+        return buildBigMapInfoPopupContent(data, this.mode, this.selectedMonsterId, this.baseActionPending, this.art,
+            this.lineupPower ? this.lineupPower() : null);
+    }
+
+    /** 布阵面板关闭后刷新详情弹窗里的出战阵容战力与战力评估。 */
+    refreshLineupPower(): void {
+        if (this.data) this.refreshInfoContent(this.data);
     }
     private async showInfoPopup(content: IBigMapInfoPopupContent): Promise<void> {
         this.infoPopupContent = content;

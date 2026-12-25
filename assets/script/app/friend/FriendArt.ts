@@ -1,4 +1,4 @@
-import { CHAT_ART_ROOT, FRIEND_ART_ROOT, UI_PANEL_ART_ROOT } from '../ArtPaths';
+import { CHAT_ART_ROOT, FRIEND_ART_ROOT, UI_BUTTON_ART_ROOT, UI_PANEL_ART_ROOT } from '../ArtPaths';
 import { COMMON_SPRITE_TYPE, COMMON_TINT } from '../common/CommonArt';
 import { MAIL_ART_ROOT } from '../mail/MailArt';
 
@@ -13,11 +13,12 @@ export const FRIEND_ART = {
     rowBgRoot: MAIL_ART_ROOT,
     staminaBolt: 'icon_stamina_bolt',
     staminaBoltRoot: MAIL_ART_ROOT,
-    btnBluePrimary: 'btn_blue_primary',
-    btnYellowPrimary: 'btn_yellow_primary',
-    btnGreenPrimary: 'btn_green_primary',
+    btnBluePrimary: 'btn_cancel_blue',
+    btnYellowPrimary: 'btn_primary_yellow',
+    btnGreenPrimary: 'btn_secondary_green',
     btnTanSecondary: 'btn_tan_secondary',
-    primaryRoot: MAIL_ART_ROOT,
+    primaryRoot: UI_BUTTON_ART_ROOT,
+    tanRoot: MAIL_ART_ROOT,
     summaryBar: 'bg_summary_bar',
     summaryBarRoot: FRIEND_ART_ROOT,
     quickChat: 'btn_quick_chat',

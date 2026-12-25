@@ -346,3 +346,17 @@ test('主角皮肤页脚本绑定覆盖新布局控件与三张缩略图资源',
     assert.equal(page!.knight.__uuid__, art('knight'));
     assert.equal(page!.closeOnBlank, false);
 });
+
+test('全屏皮肤页禁止空白关闭，根节点必须挂 cc.BlockInputEvents，否则点空白会穿透到下层角色页', () => {
+    const doc = loadPrefab();
+    const root = doc[1];
+    const page = (root._components ?? [])
+        .map((ref: Obj) => doc[ref.__id__])
+        .find((item: Obj) => item && item.prevSkin && item.nextSkin);
+    assert.equal(page!.closeOnBlank, false,
+        '全屏皮肤页关掉空白关闭，PopupBase 不会建 __BlankClose 接收层，必须由 prefab 自己拦');
+    assert.deepEqual(size(doc, root), [720, 1280], '拦截组件只有挂在全屏尺寸的节点上，才会在整个页面范围内命中');
+    const blocker = comp(doc, root, 'cc.BlockInputEvents');
+    assert.equal(blocker._enabled, true,
+        '缺少启用的 cc.BlockInputEvents：点击皮肤页空白会穿透到下层角色页，点到角色页按钮');
+});

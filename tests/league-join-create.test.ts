@@ -522,11 +522,11 @@ test('D7 加入页尺寸与导航以上区域、顶部插画、搜索和列表�
         Frame: [0, 0, 720, 352],
         Board: [15, 344, 690, 784],
         TitleBadge: [21, 31.5, 208, 85],
-        LeagueListView: [88, 423, 544, 579],
-        'LeagueListView/content': [88, 423, 544, 579],
+        LeagueListView: [88, 441, 544, 561],
+        'LeagueListView/content': [88, 441, 544, 579],
         Search: [88, 365, 544, 46],
-        BtnCreate: [157, 1038, 190, 68],
-        BtnQuickJoin: [373, 1038, 190, 68],
+        BtnCreate: [157, 1018, 190, 88],
+        BtnQuickJoin: [373, 1018, 190, 88],
     };
     for (const [path, [left, top, w, h]] of Object.entries(table)) {
         const r = join.P(path)!;
@@ -655,7 +655,7 @@ test('D13 Sprite 口径：贴图逐条对、`_sizeMode` 全 CUSTOM、`_type` 与
         BtnCreate: metaUuid('image/common/ui/button/btn_cancel_blue'),
         BtnQuickJoin: metaUuid('image/common/ui/button/btn_primary_yellow'),
     };
-    for (const key of ['BtnCreate', 'BtnQuickJoin']) slicedJoin.add(expectJoin[key]);
+    for (const key of ['Board', 'BtnCreate', 'BtnQuickJoin']) slicedJoin.add(expectJoin[key]);
     const expectCreate: Record<string, string> = {
         PanelBg: metaUuid('image/common/ui/panel/bg'),
         TitleBg: metaUuid('image/common/ui/panel/title'),
@@ -764,6 +764,7 @@ test('D15 ⚠️ 两张列表的装配：加入页纵向单列、创建页纵向
     assert.equal(join.refPath(jv.itemNode), 'LeagueJoin/LeagueListView/content/LeagueRow');
     assert.equal(jv.direction, 0, '纵向');
     assert.ok(near(jv.spacing as number, 9), '新版卡片间距');
+    assert.ok(near(jv.headerSpacing as number, 0), '首项贴内容面板顶部（不额外留 headerSpacing）');
     assert.equal(jv.captureTouch, true, '子按钮区域支持拖动列表');
     assert.ok(near(jv.gridCount as number, 1));
     assert.equal(jv.autoCenter, false, '引擎缺省 false ⇒ 不做视口居中（FGUI 的 align 只在内容 < 视口时生效）');

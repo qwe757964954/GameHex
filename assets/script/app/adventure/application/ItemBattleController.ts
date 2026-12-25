@@ -29,6 +29,7 @@ import {
     ITEM_BATTLE_TEXTS,
     ItemBattleEvent,
     ItemBattleOutput,
+    ItemBattleTipTone,
     type IItemBattleViewState,
     type ItemBattleOutputEvent,
 } from './ItemBattleEvents';
@@ -68,8 +69,17 @@ export class ItemBattleController extends ControllerBase {
 
     start(): void {
         this.listen(ItemBattleEvent.Challenge, this.onChallenge);
+        this.listen(ItemBattleEvent.Retry, this.onRetry);
         this.listen(ItemBattleEvent.StepLevel, this.onStepLevel);
         this.pushPort?.addEvent('CmdItemBattleSyncBroMsg', this, this.onSyncPush);
+        this.publishState();
+        void this.loadInitialData();
+    }
+
+    private onRetry(): void {
+        if (this.isLoading || this.startingBattle) return;
+        this.isLoading = true;
+        this.infoFailed = false;
         this.publishState();
         void this.loadInitialData();
     }
@@ -244,19 +254,34 @@ export class ItemBattleController extends ControllerBase {
             this.selectedOrder,
         );
         const stage = progress.stage;
-        const staminaCost = stage ? findItemBattleStaminaCost(this.levelRows, stage.battleId) : 0;
+        const canRetry = !this.isLoading && !this.startingBattle && this.infoFailed;
         const canFight = !this.isLoading && !this.infoFailed && !this.startingBattle && stage !== null;
         const canSwitch = !this.isLoading && !this.infoFailed && !this.startingBattle;
+        const showLevelStepper = progress.unlockedOrder > progress.minOrder;
+        const staminaCost = !this.isLoading && !this.infoFailed && stage
+            ? findItemBattleStaminaCost(this.levelRows, stage.battleId) : 0;
 
         let tipText = '';
+        let tipTone = ItemBattleTipTone.Normal;
         if (this.isLoading) {
             tipText = ITEM_BATTLE_TEXTS.loading;
+            tipTone = ItemBattleTipTone.Loading;
         } else if (this.infoFailed) {
             tipText = ITEM_BATTLE_TEXTS.loadFailedTip;
+            tipTone = ItemBattleTipTone.Error;
         } else if (progress.isAllCleared) {
             tipText = ITEM_BATTLE_TEXTS.allClearedHint;
-        } else if (progress.unlockedOrder > progress.minOrder) {
+        } else if (showLevelStepper) {
             tipText = ITEM_BATTLE_TEXTS.switchHint(progress.unlockedOrder);
+        }
+
+        let fightCaption: string = ITEM_BATTLE_TEXTS.fight;
+        if (this.startingBattle) {
+            fightCaption = ITEM_BATTLE_TEXTS.fighting;
+        } else if (this.isLoading) {
+            fightCaption = ITEM_BATTLE_TEXTS.loadingButton;
+        } else if (canRetry) {
+            fightCaption = ITEM_BATTLE_TEXTS.retryButton;
         }
 
         const state: IItemBattleViewState = {
@@ -271,8 +296,11 @@ export class ItemBattleController extends ControllerBase {
             rewards: meta.previewRewardResIds.map(resId => ({ resId, amount: 0 })),
             staminaCost,
             tipText,
-            fightCaption: this.startingBattle ? ITEM_BATTLE_TEXTS.fighting : ITEM_BATTLE_TEXTS.fight,
+            tipTone,
+            fightCaption,
             canFight,
+            canRetry,
+            showLevelStepper,
             canPrev: canSwitch && progress.canPrev,
             canNext: canSwitch && progress.canNext,
             isLoading: this.isLoading,

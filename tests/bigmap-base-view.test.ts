@@ -99,14 +99,22 @@ function harness(options: {
         glowFill: {}, ringUnder: {}, ringDone: {}, ringUrgent: {},
         plotArea: {}, plotFootprint: {}, plotLocked: {}, placeLocked: {},
     };
+    const skinModule = loadTsModule<{
+        BIGMAP_SKIN_COLORS: typeof skinColors;
+        requireBigMapTransform: (n: MockNode) => Transform;
+        fitBigMapSprite: (...args: unknown[]) => void;
+        fitBigMapPlotIcon: (...args: unknown[]) => number;
+    }>(
+        'assets/script/app/bigmap/view/BigMapSkin.ts',
+        { modules: {
+            cc: { Node: MockNode, Sprite, SpriteFrame: class {}, UITransform: Transform },
+            '/BigMapTheme': { BIGMAP_DOCK_COLORS: {}, BIGMAP_HUD_COLORS: {}, BIGMAP_SKIN_COLORS: skinColors },
+        } },
+    );
+    assert.deepEqual(skinModule.unresolved, []);
     const skin = {
-        BIGMAP_SKIN_COLORS: skinColors,
-        requireBigMapTransform: (n: MockNode) => n.getComponent(Transform),
+        ...skinModule.exports,
         createBigMapSprite: (name: string, parent: MockNode) => createNode(name, parent, 80, 80).addComponent(Sprite),
-        fitBigMapSprite: (s: Sprite, frame: unknown, width: number, x: number, y: number) => {
-            s.spriteFrame = frame; s.node.active = !!frame; s.node.setPosition(x, y);
-            s.node.getComponent(Transform)!.setContentSize(width, width);
-        },
     };
     const presentationStub = {
         ...presentationText,

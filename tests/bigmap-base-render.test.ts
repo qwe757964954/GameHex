@@ -68,18 +68,28 @@ function buildBase() {
     const createNode = (name: string, parent: FakeNode) => {
         const node = new FakeNode(name); node.setParent(parent); return node;
     };
+    const skinColors = {
+        cyan: Color.WHITE, text: Color.WHITE, gold: Color.WHITE, dark: Color.WHITE,
+        placeOk: Color.WHITE, placeGlowOuter: Color.WHITE, placeGlowInner: Color.WHITE, placeBad: Color.WHITE,
+        placeLocked: Color.WHITE, plotArea: Color.WHITE, plotFootprint: Color.WHITE, plotLocked: Color.WHITE,
+        glowFill: Color.WHITE, ringUnder: Color.WHITE, ringDone: Color.WHITE, ringUrgent: Color.WHITE,
+    };
+    const skinModule = loadTsModule<{
+        BIGMAP_SKIN_COLORS: typeof skinColors;
+        requireBigMapTransform: (node: FakeNode) => Transform;
+        fitBigMapSprite: (...args: unknown[]) => void;
+        fitBigMapPlotIcon: (...args: unknown[]) => number;
+    }>(
+        'assets/script/app/bigmap/view/BigMapSkin.ts',
+        { modules: {
+            cc: { Node: FakeNode, Sprite, SpriteFrame: class {}, UITransform: Transform },
+            '/BigMapTheme': { BIGMAP_DOCK_COLORS: {}, BIGMAP_HUD_COLORS: {}, BIGMAP_SKIN_COLORS: skinColors },
+        } },
+    );
+    assert.deepEqual(skinModule.unresolved, []);
     const skin = {
-        BIGMAP_SKIN_COLORS: {
-            cyan: Color.WHITE, text: Color.WHITE, gold: Color.WHITE, dark: Color.WHITE,
-            placeOk: Color.WHITE, placeGlowOuter: Color.WHITE, placeGlowInner: Color.WHITE, placeBad: Color.WHITE,
-            placeLocked: Color.WHITE, plotArea: Color.WHITE, plotFootprint: Color.WHITE, plotLocked: Color.WHITE,
-            glowFill: Color.WHITE, ringUnder: Color.WHITE, ringDone: Color.WHITE, ringUrgent: Color.WHITE,
-        },
-        requireBigMapTransform: (node: FakeNode) => node.getComponent(Transform),
+        ...skinModule.exports,
         createBigMapSprite: (name: string, parent: FakeNode) => createNode(name, parent).addComponent(Sprite),
-        fitBigMapSprite(sprite: { spriteFrame: object | null; node: FakeNode }, frame: object | null) {
-            sprite.spriteFrame = frame; sprite.node.active = !!frame;
-        },
     };
     const plotModule = loadTsModule<{ BigMapBasePlot: new () => object }>(
         'assets/script/app/bigmap/view/BigMapBasePlot.ts',
@@ -116,12 +126,15 @@ function buildBase() {
         node: FakeNode;
         glow: ISprite;
         progressRing: ISprite;
-        progressFill: ISprite | null;
+        progressFill: ISprite;
         icon: ISprite;
         badge: ISprite;
         nameLabel: { node: FakeNode; string: string; color: Color };
         status: { node: FakeNode; string: string; color: Color };
         resource: ISprite;
+        resetRenderCache(): void;
+        iconTop(): number;
+        render(input: Record<string, unknown>): void;
     }
     const View = exports.BigMapBaseView as new () => {
         node: FakeNode;
@@ -324,4 +337,116 @@ test('地块模板层级与名字牌描边由 prefab 数据保证，视图槽位
     assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 34, g: 30, b: 24, a: 255 });
     const h = buildBase();
     assert.ok(h.view.plotViews.get(4) instanceof h.Plot, '视图槽位应直接持有 BigMapBasePlot 组件');
+});
+
+test('建造首帧 progress=0 且 remainSeconds>0 时仍显示进度底槽并隐藏填充段', () => {
+    const h = buildBase();
+    const building = { rect: { width: 212, height: 212 }, originalSize: { width: 212, height: 212 }, offset: { x: 0, y: 0 } };
+    h.view.setArt({ ...h.art, buildings: new Map([[71001, building]]) });
+    const constructing = h.cells.map((cell) => (
+        cell.hexId === 4 ? { ...cell, slot: 'constructing', progress: 0, remainSeconds: 30 } : cell
+    ));
+    h.render({ plots: constructing });
+    const slot = h.view.plotViews.get(4)!;
+    assert.equal(slot.progressRing.node.active, true, '首帧 progress=0 时底槽仍需显示');
+    assert.equal(slot.progressFill.node.active, false, '首帧 progress=0 时填充段应隐藏');
+    assert.equal(slot.status.node.active, true, '首帧倒计时文案应显示');
+    assert.equal(slot.status.string, '00:30');
+});
+
+test('BigMapBasePlot 渲染幂等：art 晚到、footprint 变化与重置后取消选中都不留脏状态', () => {
+    const h = buildBase();
+    const slot = h.view.plotViews.get(4)!;
+    const baseCell = {
+        hexId: 4, row: 1, column: 1, instanceId: 1, anchorHexId: 4, footprintHexIds: [4],
+        buildingId: 71001, name: '主城', resType: 'coin', level: 2, stored: 15,
+        slot: 'building', remainSeconds: 0, progress: 0,
+    };
+    const renderDirect = (overrides: Record<string, unknown> = {}) => {
+        slot.render({
+            cell: baseCell,
+            mainBuildingId: 71001,
+            art: null,
+            x: 0,
+            y: 0,
+            tileWidth: h.view.layout.tileWidth,
+            tileHeight: h.view.layout.tileHeight,
+            layoutScale: 1,
+            visualScale: 1,
+            footprint: null,
+            selected: false,
+            showName: true,
+            ...overrides,
+        });
+    };
+
+    // 先以 art=null 渲染，再直接传入新 art（不调用 resetRenderCache），图标和资源气泡必须刷新。
+    renderDirect({ art: null, selected: true });
+    assert.equal(slot.icon.node.active, false);
+    assert.equal(slot.resource.node.active, false);
+    assert.equal(slot.glow.node.active, true);
+
+    const building = { rect: { width: 200, height: 200 }, originalSize: { width: 200, height: 200 }, offset: { x: 0, y: 0 } };
+    const coin = { rect: { width: 64, height: 64 }, originalSize: { width: 64, height: 64 }, offset: { x: 0, y: 0 } };
+    const loadedArt = { ...h.art, buildings: new Map([[71001, building]]), resources: new Map([['coin', coin]]) };
+    renderDirect({ art: loadedArt, selected: true });
+    assert.equal(slot.icon.spriteFrame, building, 'art 晚到无需 resetRenderCache 也应刷新建筑图');
+    assert.equal(slot.icon.node.active, true);
+    assert.equal(slot.resource.spriteFrame, coin, 'art 晚到无需 resetRenderCache 也应刷新资源图');
+    assert.equal(slot.resource.node.active, true);
+
+    // footprint 变更无需 resetRenderCache 也应更新建筑位置。
+    renderDirect({ art: loadedArt, footprint: { centerX: 24, centerY: 12, width: 200, height: 140 }, selected: true });
+    assert.equal(slot.icon.node.position.x, 24);
+
+    // 重置缓存后再以 selected=false 渲染，底光必须熄灭（不能与未初始化哨兵冲突）。
+    slot.resetRenderCache();
+    renderDirect({ art: loadedArt, selected: false });
+    assert.equal(slot.glow.node.active, false, 'resetRenderCache 后取消选中必须关闭底光');
+
+    // 变为空地后 iconTop 立即归零，且 mainBuildingId=0 时空地不误挂 home 图。
+    assert.ok(slot.iconTop() > 0);
+    renderDirect({
+        cell: { ...baseCell, slot: 'empty', buildingId: 0, stored: 0, resType: null },
+        mainBuildingId: 0,
+        art: { ...loadedArt, home: building },
+        selected: false,
+    });
+    assert.equal(slot.icon.node.active, false);
+    assert.equal(slot.icon.spriteFrame, null);
+    assert.equal(slot.iconTop(), 0, '空地 iconTop 必须归零，不残留旧建筑高度');
+});
+
+test('有可收取产出的建筑在选中态下，图标、名字牌、状态文案与资源气泡纵向互不重叠', () => {
+    const h = buildBase();
+    const building = { rect: { width: 200, height: 200 }, originalSize: { width: 200, height: 200 }, offset: { x: 0, y: 0 } };
+    const coin = { rect: { width: 64, height: 64 }, originalSize: { width: 64, height: 64 }, offset: { x: 0, y: 0 } };
+    h.view.setArt({ ...h.art, buildings: new Map([[71001, building]]), resources: new Map([['coin', coin]]) });
+    const plots = h.cells.map((cell) => (
+        cell.hexId === 4
+            ? { ...cell, name: '粮食田', level: 2, stored: 30, resType: 'coin', remainSeconds: 0, progress: 0 }
+            : cell
+    ));
+    h.render({ plots, ui: { selectedPlotHexId: 4 } });
+    const slot = h.view.plotViews.get(4)!;
+    assert.equal(slot.icon.node.active, true);
+    assert.equal(slot.nameLabel.node.active, true);
+    assert.equal(slot.status.node.active, true);
+    assert.equal(slot.resource.node.active, true);
+
+    const iconHeight = slot.icon.node.getComponent(h.Transform)!.height;
+    const nameHeight = slot.nameLabel.node.getComponent(h.Transform)!.height * slot.nameLabel.node.scale.y;
+    const statusHeight = slot.status.node.getComponent(h.Transform)!.height * slot.status.node.scale.y;
+    const resourceHeight = 26;
+
+    const iconTop = slot.icon.node.position.y + iconHeight / 2;
+    const nameBottom = slot.nameLabel.node.position.y - nameHeight / 2;
+    const nameTop = slot.nameLabel.node.position.y + nameHeight / 2;
+    const statusBottom = slot.status.node.position.y - statusHeight / 2;
+    const statusTop = slot.status.node.position.y + statusHeight / 2;
+    const resourceBottom = slot.resource.node.position.y - resourceHeight / 2;
+
+    assert.ok(nameBottom > iconTop, `名字牌下沿 ${nameBottom} 应高于图标顶沿 ${iconTop}`);
+    assert.ok(statusBottom > nameTop, `状态文案下沿 ${statusBottom} 应高于名字牌顶沿 ${nameTop}`);
+    assert.ok(resourceBottom > statusTop, `资源气泡下沿 ${resourceBottom} 应高于状态文案顶沿 ${statusTop}`);
 });

@@ -165,12 +165,24 @@ test('图标名也可以是直路径：真目录 / 老端包名 / 带 spriteFram
     assert.deepEqual(resolver.resolve('兵种_头像_弓兵'),
         { art: 'tx_icon_GB_SPL', root: ArtPaths.CARD_HEAD_ART_ROOT });
 
-    // ⑤ 不认的：没登记的目录（配错列的典型写法）、只有一段、空串
+    // ⑤ 不认的：没登记的目录（配错列的典型写法）、只有一段、空串、仅前缀/后缀含斜杠的畸形串、原型链属性名
     assert.equal(resolver.resolve('skel/豌豆射手/豌豆射手'), null, '配到「单位预设」列了，不许当头像加载');
     assert.equal(resolver.resolve('units/阿尔萨斯/阿尔萨斯'), null);
     assert.equal(resolver.resolve('icons/cardHead/'), null, '只有目录没有文件名');
     assert.equal(resolver.resolve('/wandouyouxia'), null);
     assert.equal(resolver.resolve(''), null);
+    assert.equal(resolver.resolve('ui://图标_'), null, '去掉 ui:// 后无分隔符，不得用 cut=-1 截断误命中「图标」包');
+    assert.equal(resolver.resolve('图标x/spriteFrame'), null, '去掉 /spriteFrame 后无分隔符，不得截断误命中「图标」包');
+    assert.equal(resolver.resolve('toString/foo'), null, '原型链属性名不得误命中包名映射');
+    assert.equal(resolver.resolve('ui://constructor/bar'), null, '原型链属性名不得误命中包名映射');
+    assert.equal(resolver.resolve('__proto__/baz'), null, '原型链属性名不得误命中包名映射');
+
+    const protoRowsResolver = createIconArtResolver([
+        { key: 'proto_toString', path: 'ui://toString/foo' },
+        { key: 'proto_constructor', path: 'ui://constructor/bar' },
+    ]);
+    assert.equal(protoRowsResolver.resolve('proto_toString'), null, 'icon 表中原型链包名必须忽略');
+    assert.equal(protoRowsResolver.resolve('proto_constructor'), null, 'icon 表中原型链包名必须忽略');
 });
 
 test('直路径解析对「表没读到」也成立（不依赖 icon.json）', async () => {

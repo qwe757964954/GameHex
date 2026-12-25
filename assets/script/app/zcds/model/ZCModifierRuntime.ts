@@ -75,6 +75,12 @@ export interface ZCUnitStatPatch {
 
     damageRatePct?: number;
 
+    /** 技能伤害加成（百分点）：作用于该单位自身产出的技能伤害（含普攻/主动技/弹道），如「疾风箭伤害」词条。 */
+    skillDamagePct?: number;
+
+    /** 受到伤害修正（百分点，负=减伤）：与 statusMods.damageTakenPct 同口径相加，如「坦克职业受到伤害减少」。 */
+    damageTakenPct?: number;
+
     highHpDamageRatePct?: number;
 
     lifestealRate?: number;

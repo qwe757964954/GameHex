@@ -317,6 +317,8 @@ export class ZCAttackResolutionSystem {
         const patch = this.unitStatPatchOf(unit, context);
         const highHpDamageRatePct = this.highHpDamageRatePctOf(patch, targetUnitId, context);
         const rawMultiplier = 1 + ((patch.damageRatePct ?? 0) + highHpDamageRatePct) / 100;
+        const skillDamagePct = patch.skillDamagePct ?? 0;
+        const skillDamageMultiplier = Math.max(0, 1 + skillDamagePct / 100);
 
         const statusMultiplier = 1 + (context.statusSystem.statModsOf(String(unit.id)).damageRatePct ?? 0) / 100;
         const counterMultiplier = this.counterMultiplierFor(unit, targetOwner, targetCardId, context, targetUnitId);
@@ -324,15 +326,15 @@ export class ZCAttackResolutionSystem {
 
             counterMultiplier,
             context.rules,
-            skillDamageRate * Math.max(0, rawMultiplier) * Math.max(0, statusMultiplier));
+            skillDamageRate * Math.max(0, rawMultiplier) * Math.max(0, statusMultiplier) * skillDamageMultiplier);
         const resolvedDamage = Math.max(1, Math.round(damage * (unit.attackMultiplier ?? 1)));
         if (ZCDC_LOG_DAMAGE_FLOAT) {
             console.info('[伤害飘字][攻击计算]', {
                 ...this.attackLogFields(unit, definition, context),
                 targetOwner, targetCardId, targetId: targetUnitId, skillDamageRate, counterMultiplier,
-                highHpDamageRatePct,
+                highHpDamageRatePct, skillDamagePct,
                 damageRateMultiplier: Math.max(0, rawMultiplier), statusDamageMultiplier: Math.max(0, statusMultiplier),
-                damageBeforeUnitMultiplier: damage, resolvedDamage,
+                skillDamageMultiplier, damageBeforeUnitMultiplier: damage, resolvedDamage,
             });
         }
         return resolvedDamage;
@@ -1125,15 +1127,19 @@ export class ZCAttackResolutionSystem {
         const speed = profile.projectileSpeed || ZC_COMBAT_DEFAULTS.projectileSpeed;
         const skillId = profile.skillId;
 
-        const damageRateMultiplier = Math.max(0, 1 + (this.unitStatPatchOf(unit, context).damageRatePct ?? 0) / 100);
+        const patch = this.unitStatPatchOf(unit, context);
+        const damageRateMultiplier = Math.max(0, 1 + (patch.damageRatePct ?? 0) / 100);
+        const skillDamagePct = patch.skillDamagePct ?? 0;
+        const skillDamageMultiplier = Math.max(0, 1 + skillDamagePct / 100);
         const baseDamage = ZCCombatSystem.unitDamageBase(unit, definition, bonuses, context.rules,
-            damageRate * damageRateMultiplier)
+            damageRate * damageRateMultiplier * skillDamageMultiplier)
             * (unit.attackMultiplier ?? 1) * criticalMultiplier;
         if (ZCDC_LOG_DAMAGE_FLOAT) {
             console.info('[伤害飘字][弹道出手]', {
                 ...this.attackLogFields(unit, definition, context),
                 projectileId: state.nextCombatEventId, skillId, skillName: profile.name,
-                skillDamageRate: damageRate, damageRateMultiplier, criticalMultiplier, baseDamage,
+                skillDamageRate: damageRate, damageRateMultiplier, skillDamagePct, skillDamageMultiplier,
+                criticalMultiplier, baseDamage,
             });
         }
         state.projectiles.push({

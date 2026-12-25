@@ -4,7 +4,7 @@ import { createSessionSpriteFrameCache } from './common/SpriteFrameCache';
 import type { ConfigService } from '../core/config/ConfigService';
 import { RefUtil } from '../framework/ref/RefUtil';
 import {
-    HeadArtResolver, HeadRow, HeadSpriteLoader, IconArtResolver, IconRow,
+    EMPTY_HEAD_ART, HeadArtResolver, HeadRow, HeadSpriteLoader, IconArtResolver, IconRow,
     createHeadArtResolver, createIconArtResolver, loadHeadById, loadIconByKey,
 } from './HeadArtModel';
 import { HEAD_TABLE, ICON_TABLE } from '../core/config/TableNames';
@@ -18,6 +18,7 @@ export class HeadArt {
     private static readonly TABLES = [HEAD_TABLE, ICON_TABLE] as const;
     private static readonly spriteCache = createSessionSpriteFrameCache('HeadArt');
     private static tableTask: Promise<HeadArtTables> | null = null;
+    private static tableRevision = 0;
 
     static loadHeadSprite(name: string, root: string = HEAD_ART_ROOT): Promise<SpriteFrame | null> {
         return HeadArt.spriteCache.loadNamed(name, root);
@@ -61,33 +62,40 @@ export class HeadArt {
     }
 
     private static loadHeadArtTables(configs?: ConfigService): Promise<HeadArtTables> {
-        if (!HeadArt.tableTask) HeadArt.tableTask = HeadArt.readHeadArtTables(configs);
+        if (!HeadArt.tableTask) {
+            const revision = ++HeadArt.tableRevision;
+            HeadArt.tableTask = Promise.resolve().then(() => HeadArt.readHeadArtTables(configs, revision));
+        }
         return HeadArt.tableTask;
     }
 
-    private static async readHeadArtTables(configs?: ConfigService): Promise<HeadArtTables> {
+    private static async readHeadArtTables(
+        configs: ConfigService | undefined,
+        revision: number,
+    ): Promise<HeadArtTables> {
         try {
             const [headRows, iconRows] = configs
                 ? await Promise.all(HeadArt.TABLES.map((name) => configs.getTable(name)))
                 : await Promise.all(HeadArt.TABLES.map((name) => RefUtil.instance.getRefAllAsync(name)));
             if (headRows == null || iconRows == null) {
-                HeadArt.tableTask = null;
+                if (HeadArt.tableRevision === revision) HeadArt.tableTask = null;
                 console.error('[HeadArt] head/icon 表数据缺失，头像退回占位图');
-                return { head: createHeadArtResolver(null, null), icon: createIconArtResolver(null) };
+                return { head: EMPTY_HEAD_ART, icon: createIconArtResolver(null) };
             }
-            const rows = iconRows as IconRow[];
+            const icon = createIconArtResolver(iconRows as IconRow[]);
             return {
-                head: createHeadArtResolver(headRows as HeadRow[], rows),
-                icon: createIconArtResolver(rows),
+                head: createHeadArtResolver(headRows as HeadRow[], icon),
+                icon,
             };
         } catch (error) {
-            HeadArt.tableTask = null;
+            if (HeadArt.tableRevision === revision) HeadArt.tableTask = null;
             console.error('[HeadArt] head/icon 表读取失败，头像退回占位图', error);
-            return { head: createHeadArtResolver(null, null), icon: createIconArtResolver(null) };
+            return { head: EMPTY_HEAD_ART, icon: createIconArtResolver(null) };
         }
     }
 
     static releaseSessionArt(): void {
+        HeadArt.tableRevision++;
         HeadArt.tableTask = null;
         HeadArt.spriteCache.clear();
     }

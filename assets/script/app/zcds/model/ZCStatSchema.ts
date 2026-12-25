@@ -866,6 +866,8 @@ const STAT_TO_PATCH: Readonly<Partial<Record<ZCStatId, readonly [
     keyof ZCUnitStatPatch | null,
 ]>>> = Object.freeze({
     damageRate: [null, 'damageRatePct'],
+    skillDamage: [null, 'skillDamagePct'],
+    damageTaken: ['damageTakenPct', null],
     highHpDamageRate: [null, 'highHpDamageRatePct'],
     critRate: ['critRatePct', null],
     critDamage: ['critDamagePct', null],

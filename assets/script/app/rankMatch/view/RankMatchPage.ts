@@ -34,6 +34,8 @@ export class RankMatchPage extends PopupBase {
     @property([Sprite]) mainTabSprites: Sprite[] = [];
     @property(SpriteFrame) tabActiveFrame: SpriteFrame = null!;
     @property(SpriteFrame) tabInactiveFrame: SpriteFrame = null!;
+    @property([Sprite]) mainTabIconSprites: Sprite[] = [];
+    @property([SpriteFrame]) mainTabIconFrames: SpriteFrame[] = [];
 
     @property(Node) opponentsView: Node = null!;
     @property(Node) leaderboardView: Node = null!;
@@ -79,8 +81,11 @@ export class RankMatchPage extends PopupBase {
 
     @property(Button) reportCloseBtn: Button = null!;
     @property(Label) reportTotalLabel: Label = null!;
+    @property(Label) reportTotalValueLabel: Label = null!;
     @property(Label) reportWinRateLabel: Label = null!;
+    @property(Label) reportWinRateValueLabel: Label = null!;
     @property(Label) reportStreakLabel: Label = null!;
+    @property(Label) reportStreakValueLabel: Label = null!;
     @property(Button) attackSubTabBtn: Button = null!;
     @property(Button) defenseSubTabBtn: Button = null!;
     @property(Node) attackSubTabActiveBg: Node = null!;
@@ -256,6 +261,10 @@ export class RankMatchPage extends PopupBase {
             const active = i === activeIndex;
             this.mainTabSprites[i].spriteFrame = active ? this.tabActiveFrame : this.tabInactiveFrame;
         }
+        for (let i = 0; i < this.mainTabIconSprites.length; i += 1) {
+            const active = i === activeIndex;
+            this.mainTabIconSprites[i].spriteFrame = this.mainTabIconFrames[2 * i + (active ? 0 : 1)];
+        }
     }
 
     private renderOpponents(state: IRankMatchViewState, revision: number): void {
@@ -336,19 +345,13 @@ export class RankMatchPage extends PopupBase {
     }
 
     private renderReports(state: IRankMatchViewState, revision: number): void {
-        this.reportTotalLabel.string = state.reports.totalText;
-        this.reportWinRateLabel.string = state.reports.winRateText;
-        this.reportStreakLabel.string = state.reports.streakText;
+        this.applyReportStat(this.reportTotalLabel, this.reportTotalValueLabel, state.reports.totalText);
+        this.applyReportStat(this.reportWinRateLabel, this.reportWinRateValueLabel, state.reports.winRateText);
+        this.applyReportStat(this.reportStreakLabel, this.reportStreakValueLabel, state.reports.streakText);
 
         const isAttack = state.reports.isAttack;
-        this.attackSubTabActiveBg.active = isAttack;
-        this.defenseSubTabActiveBg.active = !isAttack;
-        this.attackSubTabLabel.color = isAttack
-            ? RANK_MATCH_THEME.subTabActiveText
-            : RANK_MATCH_THEME.subTabInactiveText;
-        this.defenseSubTabLabel.color = !isAttack
-            ? RANK_MATCH_THEME.subTabActiveText
-            : RANK_MATCH_THEME.subTabInactiveText;
+        this.applySubTabStyle(this.attackSubTabActiveBg, this.attackSubTabLabel, isAttack);
+        this.applySubTabStyle(this.defenseSubTabActiveBg, this.defenseSubTabLabel, !isAttack);
 
         for (let i = 0; i < this.reportRows.length; i += 1) {
             const row = this.reportRows[i];
@@ -369,8 +372,30 @@ export class RankMatchPage extends PopupBase {
         }
 
         this.reportsPageLabel.string = state.reports.pageText;
-        this.applyButtonState(this.reportsPrevBtn, this.reportsPrevBg, state.reports.canGoBack);
-        this.applyButtonState(this.reportsNextBtn, this.reportsNextBg, state.reports.canGoNext);
+        this.applyReportPagerButtonState(this.reportsPrevBtn, this.reportsPrevBg, state.reports.canGoBack);
+        this.applyReportPagerButtonState(this.reportsNextBtn, this.reportsNextBg, state.reports.canGoNext);
+    }
+
+    private applyReportStat(prefixLabel: Label, valueLabel: Label, text: string): void {
+        const spaceIndex = text.indexOf(' ');
+        if (spaceIndex > 0) {
+            prefixLabel.string = text.slice(0, spaceIndex);
+            valueLabel.string = text.slice(spaceIndex + 1);
+        } else {
+            prefixLabel.string = text;
+            valueLabel.string = '';
+        }
+    }
+
+    private applySubTabStyle(activeBg: Node, label: Label, active: boolean): void {
+        activeBg.active = active;
+        label.color = active ? RANK_MATCH_THEME.subTabActiveText : RANK_MATCH_THEME.subTabInactiveText;
+        label.enableOutline = active;
+    }
+
+    private applyReportPagerButtonState(button: Button, bg: Sprite, enabled: boolean): void {
+        button.interactable = enabled;
+        bg.color = enabled ? RANK_MATCH_THEME.buttonEnabledTint : RANK_MATCH_THEME.reportPagerDisabledTint;
     }
 
     private renderSeason(state: IRankMatchViewState): void {

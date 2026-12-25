@@ -1202,3 +1202,26 @@ npx tsx --test tests/bigmap-info-layout.test.ts     # 15 条：详情弹窗排�
 
 - `BigMapCityPopup.prefab` 的 `BtnFight` 与 `BtnPlayerActions` 原共用 `concept/popup/btn_fight.png`（277×108，SIMPLE/TRIMMED），已改引 `common/ui/button/btn_primary_yellow.png`（`02870320-caf5-4d54-986c-fc8248fb9d3d@f9941`），Sprite 统一 `_type=1 + _sizeMode=0 + _isTrimmedMode=false`，节点尺寸 277×108、位置与 Widget 未动。
 - 旧图 `concept/popup/btn_fight.png` + `.meta` 已 `svn delete`；`tests/bigmap-city-popup.test.ts` 的 277×108 几何断言保持通过；`common-ui-panel-unify` 增 `BIGMAP_CONCEPT_RETIRED_ART` / `BIGMAP_CONCEPT_RETIRED_UUID` 防回流。
+
+**集结列表面板/标题统一到公共弹窗皮肤（2026-12-25）**
+
+- 用户口径：`RallyListPopup` 的面板与标题参考 `Mail`，用公共弹窗面板与标题，以及邮件同款标题字样式。
+- `Panel` 底图：`bigmap/image/rally/bg_popup_frame.png` → `resources/image/common/ui/panel/bg.png`（`ec3652f0-bef3-4dfc-b253-7038644cc174@f9941`），保持 `SLICED + CUSTOM + trim=false`，节点 624×928、位置 (0,4) 未动。
+- `Panel/Header` 标题木牌：`bigmap/image/rally/bg_header_wood.png` → `resources/image/common/ui/panel/title.png`（`39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941`），`SIMPLE + CUSTOM + trim=false`，尺寸 380×98 → 420×122，节点 y 442 → 454（与 FilterBar 保持原 15px 间距、顶部露出对齐 Mail）。
+- `TitleLabel` 字样式对齐 `Mail.prefab` 的 `Title`：字号 40、行高 50、字距 4、粗体、字色 `#FFFAEB`（255,250,235）、描边 `#5C2D0C`（92,45,12）宽 2。
+- 节点名与脚本字段（`titleLabel` / `closeButton`）未改；`bg_popup_frame` / `bg_header_wood` 仍被 `AutoJoinPopup`、`BigMapMonsterPopup`、`RallyInviteAnswerPopup`、`RallyInvitePopup`、`RallyTeamPopup` 引用，未删除。
+- 校验：`tests/common-ui-panel-unify.test.ts` 的公共皮肤统一清单加入 `RallyListPopup`（12 项）并锁定背景框/木牌/字样式；备份 `tmp/rally-list-chrome-20261225/`；离线渲染与 Mail 并排核对，未在 Cocos 编辑器/实机重新截图。
+
+**集结/大地图弹窗统一公共面板、标题与条状九宫变形修复（2026-12-25）**
+
+- 用户口径：弹窗面板、标题背景、标题字、弹窗布局参考邮件（Mail），并排查修复截图中 StatusBar / PrepaidBar 被压扁变形的问题。
+- 面板与标题：AutoJoinPopup、BigMapMonsterPopup、RallyInviteAnswerPopup、RallyInvitePopup、RallyTeamPopup 的 Panel 底图由 g_popup_frame.png 改为 
+esources/image/common/ui/panel/bg.png（c3652f0-bef3-4dfc-b253-7038644cc174@f9941，保持 SLICED + CUSTOM + trim=false，各弹窗面板尺寸/位置未动）；Panel/Header 木牌改为 common/ui/panel/title.png（39dc5aa1-4056-49da-95e3-9bff375f96b7@f9941，SIMPLE + CUSTOM + trim=false，410×104 / 380×98 → 420×122；Header y：624×952 类 450→466、Answer 360→350，顶部露出约 51px 对齐 Mail/RallyListPopup）；TitleLabel 字样式对齐 Mail/Title（fs40、行高 50、字距 4、粗体、字色 #FFFAEB、描边 #5C2D0C 宽 2）。
+- 关闭钮布局：6 个集结弹窗的 CloseBtn 统一 64×64 并放到木牌右上角（624×952 类 (286,457)、Answer (284,327)、RallyList (286,445)，即标题中心下方 13px、距面板右边 26px，与 Mail 相对关系一致）。
+- 变形根因：g_summary_bar.png 为 240×88、上下边框共 40px，实际显示高度仅 48~66（AutoJoinPopup 的 StatusBar 66 / PrepaidBar 48 / SummaryBar 62；BigMapMonsterPopup 的 FogHint 48 / StaminaBar 56 / PowerBar 56），九宫上下边框吃掉几乎全部高度，内凹圆角被压扁；g_status_amber.png 为 240×64、上下边框共 36px，而 NameCapsule 42 / CoordCapsule 36 同样 tight 变形。
+- 修复：在 igmap/image/rally/ 新增两张按实际显示高度绘制的紧凑九宫条——g_summary_bar_slim.png（240×56，边框 T/B=18、L/R=24，uuid 1d89b4bd-1b5c-4433-a8ac-67ca35a09338）与 g_status_amber_slim.png（240×44，边框 T/B=14、L/R=24，uuid 7fdcd11-2639-4d01-b524-d943706b657e），packable=false；替换 8 处小高度 Sprite（AutoJoin 3 处 summary、Monster 3 处 summary + 2 处 amber）。RallyListPopup.FilterBar（556×124）、RallyTeamPopup.BonusBar（548×64）等高度足够或等于原高的引用保持原图。
+- 校验：common-ui-panel-unify 统一清单 12→17 项通过（22/22）；
+ally-ui-prefab 10/10；close-button-placement 6 个集结弹窗列入 KEEP_POSITION（效果图关闭钮在木牌右上角）后仅剩既有基线红（MaterialDungeon / PlayerInfoOther / MilitiaTalentOverview）；MCP 
+efresh_assets + alidate_prefab_references 6 份 prefab 缺失 0；备份 	mp/rally-popup-skin-20261225/，离线 9-slice 渲染与 Mail 并排核对通过，未在真机重新截图。
+- 2026-12-25 追改：RallyListPopup 底部「刷新列表 / 加载更多」按钮高度 68 → 82（与同家族底部主按钮 82 对齐，y 仍 -370）；列表无更多可加载或空态（LoadMoreBtn 隐藏）时，由 RallyListPopup.layoutFooterButtons 把刷新按钮移到面板水平居中（x=0），双按钮可见时刷新按钮仍在左槽位 -141；	ests/rally-ui-prefab.test.ts 锁定两按钮 266×82 与槽位几何。
+- 2026-12-25 追改（虚拟列表）：RallyListPopup 的 ListScroll 由 cc.ScrollView + 15 个静态行改为 VirtualScrollView + 单行模板（对齐 Mail）：ListScroll 挂 UITransform + cc.Mask + cc.Graphics + VirtualScrollView，删除中间层 ListView，ListContent 直接挂 ListScroll 下并只保留 TeamRow0（524×104）作为 itemNode，spacing/headerSpacing/footerSpacing 均为 8，enableItemClickEffect=false；脚本移除 rowLabels/listRows/joinButtons/listContent/rowTeamIds，onInit 设 renderItemFn，renderRows 按 teams.length 全量 setTotalCount（追加页先 skipSnapToEndOnce 保持原滚动位置，同数量时逐条 refreshIndex 刷新倒计时，首个 teamId 变化且非 loading 时 scrollToTop(false)），行内点击经 VScrollViewItem.dataIndex 取当前条目，不再有 15 行截断。tests/rally-ui-prefab.test.ts 锁定虚拟列表结构、模板行与源码接线；本文件追加记录。

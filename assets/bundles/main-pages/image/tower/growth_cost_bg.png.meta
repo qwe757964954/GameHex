@@ -45,14 +45,14 @@
         "offsetY": 0,
         "trimX": 0,
         "trimY": 0,
-        "width": 559,
-        "height": 132,
-        "rawWidth": 559,
-        "rawHeight": 132,
-        "borderTop": 0,
-        "borderBottom": 0,
-        "borderLeft": 0,
-        "borderRight": 0,
+        "width": 31,
+        "height": 31,
+        "rawWidth": 31,
+        "rawHeight": 31,
+        "borderTop": 15,
+        "borderBottom": 15,
+        "borderLeft": 15,
+        "borderRight": 15,
         "packable": false,
         "pixelsToUnit": 100,
         "pivotX": 0.5,
@@ -60,17 +60,17 @@
         "meshType": 0,
         "vertices": {
           "rawPosition": [
-            -279.5,
-            -66,
+            -15.5,
+            -15.5,
             0,
-            279.5,
-            -66,
+            15.5,
+            -15.5,
             0,
-            -279.5,
-            66,
+            -15.5,
+            15.5,
             0,
-            279.5,
-            66,
+            15.5,
+            15.5,
             0
           ],
           "indexes": [
@@ -83,12 +83,12 @@
           ],
           "uv": [
             0,
-            132,
-            559,
-            132,
+            31,
+            31,
+            31,
             0,
             0,
-            559,
+            31,
             0
           ],
           "nuv": [
@@ -102,20 +102,20 @@
             1
           ],
           "minPos": [
-            -279.5,
-            -66,
+            -15.5,
+            -15.5,
             0
           ],
           "maxPos": [
-            279.5,
-            66,
+            15.5,
+            15.5,
             0
           ]
         },
         "isUuid": true,
         "imageUuidOrDatabaseUri": "03a7279a-173b-480c-8ec4-05bb2007e1c7@6c48a",
         "atlasUuid": "",
-        "trimType": "auto"
+        "trimType": "none"
       },
       "ver": "1.0.12",
       "imported": true,

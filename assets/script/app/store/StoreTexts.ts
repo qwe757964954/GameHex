@@ -12,7 +12,6 @@ export const STORE_TEXTS = {
     probabilityMustHeading: '必得奖励',
     probabilityRareHeading: '稀有奖励',
     probabilityGuaranteeHeading: '保底说明',
-    probabilityConfirm: '确定',
     probabilityEmpty: '该宝箱未配置奖励',
     adNotReady: '广告暂不可用，请稍后再试',
     adUsedUp: '今日观看次数已用完',

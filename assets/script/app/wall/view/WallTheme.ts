@@ -1,13 +1,20 @@
 import { Color } from 'cc';
 
-export const WALL_TITLE_UPGRADE = Object.freeze(new Color(255, 212, 74));
-export const WALL_TITLE_SKIN = Object.freeze(new Color(255, 255, 255));
-export const WALL_COST_OK = Object.freeze(new Color(255, 255, 255));
-export const WALL_COST_SHORT = Object.freeze(new Color(242, 82, 54));
-export const WALL_SKILL_DETAIL = Object.freeze(new Color(62, 48, 36));
-export const WALL_SKILL_LOCKED = Object.freeze(new Color(154, 68, 53));
-export const WALL_SKIN_STATUS_EQUIPPED = Object.freeze(new Color(255, 255, 255));
-export const WALL_SKIN_STATUS_OWNED = Object.freeze(new Color(255, 248, 232));
-export const WALL_SKIN_STATUS_LOCKED = Object.freeze(new Color(75, 67, 59));
-export const WALL_SKIN_OUTLINE_EQUIPPED = Object.freeze(new Color(30, 84, 20));
-export const WALL_SKIN_OUTLINE_OWNED = Object.freeze(new Color(110, 68, 16));
+export const WALL_THEME = Object.freeze({
+    stageDefault: Object.freeze(new Color(255, 255, 255, 255)),
+    stageLava: Object.freeze(new Color(255, 224, 202, 255)),
+    stageIce: Object.freeze(new Color(208, 240, 255, 255)),
+    nameplateOwned: Object.freeze(new Color(252, 211, 77, 255)),
+    nameplateLocked: Object.freeze(new Color(186, 230, 253, 255)),
+    costOk: Object.freeze(new Color(255, 255, 255, 255)),
+    costShort: Object.freeze(new Color(255, 77, 79, 255)),
+    skillIconUnlocked: Object.freeze(new Color(255, 255, 255, 255)),
+    skillIconLocked: Object.freeze(new Color(224, 228, 238, 255)),
+    skillBadgeUnlocked: Object.freeze(new Color(74, 222, 128, 255)),
+    skillBadgeLocked: Object.freeze(new Color(251, 146, 60, 255)),
+    cardBadgeEquipped: Object.freeze(new Color(74, 222, 128, 255)),
+    cardBadgeActivate: Object.freeze(new Color(245, 158, 11, 255)),
+    cardBadgeTextDark: Object.freeze(new Color(20, 24, 34, 255)),
+    cardTitleSelected: Object.freeze(new Color(255, 255, 255, 255)),
+    cardTitleNormal: Object.freeze(new Color(218, 224, 236, 255)),
+});

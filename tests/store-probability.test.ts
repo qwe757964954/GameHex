@@ -93,7 +93,7 @@ test('P1 预制体根节点：720x1280 Widget 全拉伸，挂 StoreProbabilityPa
         'panel', 'panelTransform', 'titleNode', 'titleLabel', 'content', 'contentTransform', 'contentLayout',
         'mustSection', 'mustHeading', 'mustList', 'rareSection', 'rareHeading', 'rareList',
         'guaranteeSection', 'guaranteeHeading', 'guaranteeList', 'rowTemplate', 'emptyLabel',
-        'confirmButton', 'confirmLabel',
+        'closeButton',
     ]) {
         assert.ok(typeof script[key]?.__id__ === 'number', `脚本属性 ${key} 未绑定`);
     }
@@ -101,7 +101,7 @@ test('P1 预制体根节点：720x1280 Widget 全拉伸，挂 StoreProbabilityPa
     assert.ok(pageSource.includes("static prefabPath = 'ui/Store/StoreProbability'"));
 });
 
-test('P2 全节点 UI_2D 且带 UITransform；Dim/Panel/Title/Button 复用现有切图，不新增图片资源', () => {
+test('P2 全节点 UI_2D 且带 UITransform；Dim/Panel/Title/CloseBtn 复用现有切图，不新增图片资源', () => {
     for (const [path, node] of nodes) {
         assert.equal(node._layer, UI_2D_LAYER, `${path} 图层必须是 UI_2D`);
         assert.ok(comps(path).some((c) => c.__type__ === 'cc.UITransform'), `${path} 缺少 UITransform`);
@@ -118,12 +118,15 @@ test('P2 全节点 UI_2D 且带 UITransform；Dim/Panel/Title/Button 复用现�
         spriteFrameUuid('resources/image/common/ui/panel/title.png.meta'));
     assert.equal(labelText('StoreProbability/Panel/Title/TitleLabel'), '概率说明');
     assert.equal(comp('StoreProbability/Panel/Title/TitleLabel', 'cc.Label')._fontSize, 40);
-    const confirmBtn = comp('StoreProbability/Panel/ConfirmButton', 'cc.Button');
-    assert.equal(confirmBtn._transition, 0);
-    assert.equal(confirmBtn._target, null);
-    assert.equal(comp('StoreProbability/Panel/ConfirmButton', 'cc.Sprite')._spriteFrame.__uuid__,
-        spriteFrameUuid('resources/image/common/ui/button/btn_primary_yellow.png.meta'));
-    assert.equal(labelText('StoreProbability/Panel/ConfirmButton/Label'), '确定');
+    const closeUi = comp('StoreProbability/Panel/CloseBtn', 'cc.UITransform');
+    assert.deepEqual([closeUi._contentSize.width, closeUi._contentSize.height], [64, 64]);
+    const closeBtn = comp('StoreProbability/Panel/CloseBtn', 'cc.Button');
+    assert.equal(closeBtn._transition, 3);
+    assert.equal(closeBtn._target, null);
+    assert.equal(closeBtn._zoomScale, 0.94);
+    assert.equal(comp('StoreProbability/Panel/CloseBtn', 'cc.Sprite')._spriteFrame.__uuid__,
+        spriteFrameUuid('resources/image/common/ui/close/btn_close_red.png.meta'));
+    assert.equal(nodes.has('StoreProbability/Panel/ConfirmButton'), false, '确定按钮只做关闭，已移除');
     assert.equal(labelText('StoreProbability/Panel/EmptyLabel'), '该宝箱未配置奖励');
     assert.equal(nodeAt('StoreProbability/Panel/EmptyLabel')._active, false);
 });
@@ -188,7 +191,8 @@ test('P4 行模板挂在隐藏 Templates 下：StoreProbabilityRow 绑定齐全�
 test('P5 视图代码遵循既有约定：具名按钮回调、Layout 全量刷新、动态克隆行模板、不置空 spriteFrame', () => {
     const pageSource = readFileSync(PAGE_TS, 'utf8');
     const rowSource = readFileSync(ROW_TS, 'utf8');
-    assert.ok(pageSource.includes('this.confirmButton.node.on(Button.EventType.CLICK, this.onConfirmClick, this)'));
+    assert.ok(pageSource.includes('this.closeButton.node.on(Button.EventType.CLICK, this.onCloseClick, this)'));
+    assert.ok(!pageSource.includes('confirmButton'));
     assert.ok(pageSource.includes('instantiate(this.rowTemplate)'));
     assert.ok(pageSource.includes('child.removeFromParent()'));
     assert.ok(pageSource.includes('this.contentLayout.updateLayout()'));
@@ -201,4 +205,14 @@ test('P5 视图代码遵循既有约定：具名按钮回调、Layout 全量刷�
     assert.ok(rowSource.includes('setContentSize(width, transform.height)'));
     assert.ok(rowSource.includes('STORE_THEME_COLORS.probabilityTagMythicFill'));
     assert.ok(rowSource.includes('STORE_THEME_COLORS.probabilityTagLegendaryFill'));
+});
+
+test('P6 底部收拢：面板只留顶部 104 与 bg.png 九宫底边框 49，关闭钮随面板高度贴右上角', () => {
+    const pageSource = readFileSync(PAGE_TS, 'utf8');
+    assert.ok(pageSource.includes('const PANEL_CHROME_HEIGHT = 153'));
+    assert.ok(pageSource.includes('const PANEL_MIN_HEIGHT = 367'));
+    assert.ok(pageSource.includes('const CLOSE_RIGHT_INSET = 26'));
+    assert.ok(pageSource.includes('const CLOSE_TOP_INSET = 20'));
+    assert.ok(pageSource.includes('this.closeButton.node.setPosition(PANEL_WIDTH / 2 - CLOSE_RIGHT_INSET, panelHeight / 2 - CLOSE_TOP_INSET, 0)'));
+    assert.ok(!pageSource.includes('CONFIRM_BOTTOM_INSET'));
 });

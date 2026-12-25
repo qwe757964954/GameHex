@@ -11,6 +11,7 @@ export const BIGMAP_BATTLE_READY = 'bigmap:battle-ready';
 export const BIGMAP_OPEN_RALLY = 'bigmap:open-rally';
 export const BIGMAP_OPEN_RALLY_LIST = 'bigmap:open-rally-list';
 export const BIGMAP_OPEN_RALLY_AUTO_JOIN = 'bigmap:open-rally-auto-join';
+export const BIGMAP_EDIT_LINEUP = 'bigmap:edit-lineup';
 
 let nextBigMapEventScopeId = 0;
 
@@ -63,6 +64,8 @@ export enum BigMapIntent {
     OpenRallyAutoJoin = 'openRallyAutoJoin',
     /** 「迁城」按钮点击后先由页面弹通用确认弹窗，确定再发 Primary。 */
     ConfirmCampMove = 'confirmCampMove',
+    /** 详情弹窗「出战阵容」条：请求打开发出阵容编辑。 */
+    EditLineup = 'editLineup',
 }
 
 export type BigMapIntentEvent =
@@ -78,7 +81,7 @@ export type BigMapIntentEvent =
 
     | { readonly kind: BigMapIntent.SearchMonster | BigMapIntent.CampRoles }
     | { readonly kind: BigMapIntent.ViewBaseDefense | BigMapIntent.EnterOtherBase | BigMapIntent.AttackOtherBase }
-    | { readonly kind: BigMapIntent.OpenRallyList | BigMapIntent.OpenRallyAutoJoin | BigMapIntent.ConfirmCampMove };
+    | { readonly kind: BigMapIntent.OpenRallyList | BigMapIntent.OpenRallyAutoJoin | BigMapIntent.ConfirmCampMove | BigMapIntent.EditLineup };
 
 export interface IBigMapIntentEvent { readonly intent: BigMapIntentEvent; readonly scope?: string }
 

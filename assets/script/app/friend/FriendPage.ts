@@ -649,7 +649,7 @@ export class FriendPage extends PopupBase {
             const [actionGreen, actionYellow, actionTan, frameBlue, frameRed, frameGreen, frameMuted, dotOnline, dotOffline] = await Promise.all([
                 loadArt(FRIEND_ART.btnGreenPrimary, FRIEND_ART.primaryRoot),
                 loadArt(FRIEND_ART.btnYellowPrimary, FRIEND_ART.primaryRoot),
-                loadArt(FRIEND_ART.btnTanSecondary, FRIEND_ART.primaryRoot),
+                loadArt(FRIEND_ART.btnTanSecondary, FRIEND_ART.tanRoot),
                 loadArt(FRIEND_ART.frameBlue, FRIEND_ART.frameRoot),
                 loadArt(FRIEND_ART.frameRed, FRIEND_ART.frameRoot),
                 loadArt(FRIEND_ART.frameGreen, FRIEND_ART.frameRoot),

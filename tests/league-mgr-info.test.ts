@@ -189,7 +189,7 @@ test('B7 联盟信息改版切图（2026-12-23 效果图）：面板与木牌复
     assert.equal(LEAGUE_INFO_ART.manifestoBox, 'bg_manifesto_box');
     assert.equal(LEAGUE_INFO_ART.summaryBar, 'bg_summary_bar');
     assert.equal(LEAGUE_INFO_ART.friendsGroup, 'icon_friends_group');
-    assert.equal(LEAGUE_INFO_ART.greenPrimary, 'btn_green_primary');
+    assert.equal(LEAGUE_INFO_ART.greenPrimary, 'common/ui/button/btn_secondary_green');
 
     // 新切图落在 image/league；皇冠随包副本也在此（bigmap/image/rally 的原图由资源复用白名单登记）
     const sizes: ReadonlyArray<readonly [string, number, number]> = [
@@ -215,17 +215,20 @@ test('B7 联盟信息改版切图（2026-12-23 效果图）：面板与木牌复
     // 声明的 SLICED 集合与 meta 四边一致（有 border 才九宫格）；复用件按各自所在目录查
     const dirOf = (name: string): string => {
         if (name === 'bg') return 'common/ui/panel';
-        if (name === 'bg_item_card' || name === 'bg_list_content' || name === 'btn_green_primary') return 'mail';
+        if (name === 'bg_item_card' || name === 'bg_list_content') return 'mail';
         if (name === 'bg_summary_bar') return 'friend';
         return 'league';
     };
+    const metaOfArt = (name: string): string => name.startsWith('common/')
+        ? `${assetPath(`image/${name}.png`)}.meta`
+        : `${assetPath(`image/${dirOf(name)}`)}/${name}.png.meta`;
     for (const name of LEAGUE_INFO_ART.sliced) {
-        const b = borderOf(`${assetPath(`image/${dirOf(name)}`)}/${name}.png.meta`);
+        const b = borderOf(metaOfArt(name));
         assert.ok(b.left + b.right + b.top + b.bottom > 0, `${name} 声称 SLICED 但 meta 没有九宫格边`);
     }
     assert.ok(LEAGUE_INFO_ART.sliced.has('bg') && LEAGUE_INFO_ART.sliced.has('bg_item_card')
         && LEAGUE_INFO_ART.sliced.has('bg_list_content') && LEAGUE_INFO_ART.sliced.has('bg_summary_bar')
-        && LEAGUE_INFO_ART.sliced.has('btn_green_primary'), '复用的公共九宫格件也要在集合里');
+        && LEAGUE_INFO_ART.sliced.has('common/ui/button/btn_secondary_green'), '复用的公共九宫格件也要在集合里');
 });
 
 // ============================================================
@@ -479,7 +482,7 @@ const U = {
     manifestoBox: '645c6434-c9c6-4a7f-acb8-478ab67df558@f9941', // league/bg_manifesto_box
     summaryBar: '57a7e7db-d85b-4493-8ffe-12fb71a52321@f9941', // friend/bg_summary_bar
     friendsGroup: '3080bcae-2c07-489a-8a37-09e27e0bf9a7@f9941', // friend/icon_friends_group
-    greenPrimary: 'c573a33b-6fb1-4c96-bc31-d6e614ac71bc@f9941', // mail/btn_green_primary
+    greenPrimary: '629dadbf-58fb-4f07-8c9f-16f310898464@f9941', // common/ui/button/btn_secondary_green
 };
 
 test('D1 两张 prefab（连 `.meta`）+ 两个新脚本（连 `.ts.meta`）都在磁盘上', () => {

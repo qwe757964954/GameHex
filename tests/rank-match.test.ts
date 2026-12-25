@@ -1213,4 +1213,231 @@ test('RankMatch.prefab adheres to Cocos UI_2D, Button NONE, and CUSTOM Sprite tr
             assert.equal(sprite._isTrimmedMode, false, 'CUSTOM sizeMode Sprite must disable trim');
         }
     }
+
+    const root = raw.find(entry => entry.__type__ === 'cc.Node' && entry._parent === null) as
+        { _components?: Array<{ __id__: number }> } | undefined;
+    assert.ok(root, 'RankMatch.prefab should have a root node');
+    const rootComponents = (root!._components ?? []).map(ref => raw[ref.__id__] as Record<string, unknown>);
+    const blocker = rootComponents.find(comp => comp.__type__ === 'cc.BlockInputEvents');
+    assert.ok(blocker, 'RankMatch root must carry cc.BlockInputEvents so clicks never fall through to the page below');
+    assert.equal(blocker!._enabled, true, 'RankMatch root cc.BlockInputEvents must be enabled');
+});
+
+test('RankMatch 底栏对齐公共页签与两态图标，人物脚底落在石台顶面', () => {
+    type Obj = Record<string, any>;
+    const raw = JSON.parse(readFileSync('assets/bundles/main-pages/ui/adventure/RankMatch.prefab', 'utf8')) as Obj[];
+    const frameUuid = (metaPath: string): string => {
+        const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { subMetas: Record<string, { importer?: string; uuid: string }> };
+        const frame = Object.values(meta.subMetas).find(sub => sub.importer === 'sprite-frame');
+        assert.ok(frame, `${metaPath} 缺少 sprite-frame 子资源`);
+        return frame!.uuid;
+    };
+    const componentsOf = (node: Obj): Obj[] =>
+        (node._components as Array<{ __id__: number }>).map(ref => raw[ref.__id__]);
+    const componentOf = (node: Obj, type: string): Obj => {
+        const comp = componentsOf(node).find(item => item.__type__ === type);
+        assert.ok(comp, `Node ${String(node._name)} 缺少 ${type}`);
+        return comp!;
+    };
+    const childNamed = (node: Obj, name: string): Obj => {
+        const child = (node._children as Array<{ __id__: number }>).map(ref => raw[ref.__id__])
+            .find(item => item.__type__ === 'cc.Node' && item._name === name);
+        assert.ok(child, `Node ${String(node._name)} 缺少子节点 ${name}`);
+        return child!;
+    };
+    const tabbar = (stem: string): string => frameUuid(`assets/bundles/main-pages/image/tabbar/${stem}.png.meta`);
+
+    const root = raw.find(entry => entry.__type__ === 'cc.Node' && entry._parent === null)!;
+    const page = componentsOf(root).find(comp => comp.mainTabSprites !== undefined)!;
+    assert.ok(page, 'Root 缺 RankMatchPage 组件');
+
+    const hero = raw.find(entry => entry.__type__ === 'cc.Node' && entry._name === 'HeroSpine')!;
+    assert.equal(hero._lpos.y, 77, 'HeroSpine 脚底需落在 rm_pedestal_stone 顶面中心');
+    assert.equal(hero._lscale.x, 0.20);
+
+    const footer = childNamed(root, 'Footer');
+    assert.deepEqual(footer._lpos, { __type__: 'cc.Vec3', x: 0, y: -582.360248447205, z: 0 });
+    assert.equal(componentOf(footer, 'cc.Sprite')._spriteFrame.__uuid__, tabbar('tabbar_bg'));
+
+    const tabs = [
+        { name: 'OpponentTab', x: -2.5, right: 296, plate: 'tab_bg_on', icon: 'tab_opponent_on', caption: '对手' },
+        { name: 'LeaderboardTab', x: 140.5, right: 153, plate: 'tab_bg_off', icon: 'tab_leaderboard_off', caption: '排行榜' },
+        { name: 'SeasonTab', x: 283.5, right: 10, plate: 'tab_bg_off', icon: 'tab_season_off', caption: '赛季' },
+    ];
+    for (const tab of tabs) {
+        const node = childNamed(footer, tab.name);
+        assert.equal(node._lpos.x, tab.x, `${tab.name} 槽位 x`);
+        assert.equal(node._lpos.y, 0);
+        assert.deepEqual(componentOf(node, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 133, height: 101 });
+        assert.equal(componentOf(node, 'cc.Sprite')._spriteFrame.__uuid__, tabbar(tab.plate), `${tab.name} 底板需用公共 ${tab.plate}`);
+        assert.equal(componentOf(node, 'cc.Widget')._alignFlags, 34);
+        assert.equal(componentOf(node, 'cc.Widget')._right, tab.right);
+
+        const tabIcon = childNamed(node, 'TabIcon');
+        assert.deepEqual(tabIcon._lpos, { __type__: 'cc.Vec3', x: 0, y: 17, z: 0 });
+        assert.deepEqual(componentOf(tabIcon, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 52, height: 52 });
+        assert.equal(componentOf(tabIcon, 'cc.Sprite')._spriteFrame.__uuid__, tabbar(tab.icon), `${tab.name} 图标需用公共 tabbar 两态图标`);
+
+        const tabLabel = childNamed(node, 'TabLabel');
+        assert.deepEqual(tabLabel._lpos, { __type__: 'cc.Vec3', x: 0, y: -25.5, z: 0 });
+        assert.deepEqual(componentOf(tabLabel, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 52, height: 39.28 });
+        const label = componentOf(tabLabel, 'cc.Label');
+        assert.equal(label._string, tab.caption);
+        assert.equal(label._fontSize, 24);
+        assert.equal(label._lineHeight, 28);
+        assert.equal(label._fontFamily, 'Microsoft YaHei');
+        assert.equal(label._isBold, false);
+        assert.equal(label._overflow, 0);
+        assert.deepEqual(label._color, { __type__: 'cc.Color', r: 255, g: 254, b: 250, a: 255 });
+        assert.equal(label._outlineWidth, 2);
+        assert.deepEqual(label._outlineColor, { __type__: 'cc.Color', r: 0, g: 0, b: 0, a: 255 });
+    }
+
+    assert.equal(page.tabActiveFrame.__uuid__, tabbar('tab_bg_on'), 'tabActiveFrame 需指向公共 tab_bg_on');
+    assert.equal(page.tabInactiveFrame.__uuid__, tabbar('tab_bg_off'), 'tabInactiveFrame 需指向公共 tab_bg_off');
+    const plateSprites = (page.mainTabSprites as Array<{ __id__: number }>).map(ref => raw[ref.__id__]);
+    assert.deepEqual(plateSprites.map(sprite => sprite._spriteFrame.__uuid__),
+        [tabbar('tab_bg_on'), tabbar('tab_bg_off'), tabbar('tab_bg_off')]);
+
+    const iconSprites = (page.mainTabIconSprites as Array<{ __id__: number }>).map(ref => raw[ref.__id__]);
+    assert.equal(iconSprites.length, 3, 'mainTabIconSprites 需绑定三枚页签图标');
+    assert.deepEqual(iconSprites.map(sprite => sprite.__type__), ['cc.Sprite', 'cc.Sprite', 'cc.Sprite']);
+    assert.deepEqual(iconSprites.map(sprite => sprite._spriteFrame.__uuid__),
+        [tabbar('tab_opponent_on'), tabbar('tab_leaderboard_off'), tabbar('tab_season_off')]);
+    assert.deepEqual((page.mainTabIconFrames as Array<{ __uuid__: string }>).map(frame => frame.__uuid__), [
+        tabbar('tab_opponent_on'), tabbar('tab_opponent_off'),
+        tabbar('tab_leaderboard_on'), tabbar('tab_leaderboard_off'),
+        tabbar('tab_season_on'), tabbar('tab_season_off'),
+    ], 'mainTabIconFrames 需按 [第i页签 on, off] 顺序提供六枚两态图标');
+});
+
+test('RankMatch 排位战报对齐效果图视觉件与多分辨率 Widget 适配', () => {
+    type Obj = Record<string, any>;
+    const raw = JSON.parse(readFileSync('assets/bundles/main-pages/ui/adventure/RankMatch.prefab', 'utf8')) as Obj[];
+    const frameUuid = (metaPath: string): string => {
+        const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { subMetas: Record<string, { importer?: string; uuid: string }> };
+        const frame = Object.values(meta.subMetas).find(sub => sub.importer === 'sprite-frame');
+        assert.ok(frame, `${metaPath} 缺少 sprite-frame 子资源`);
+        return frame!.uuid;
+    };
+    const rm = (stem: string): string => frameUuid(`assets/bundles/main-pages/image/rankMatch/${stem}.png.meta`);
+    const componentsOf = (node: Obj): Obj[] =>
+        (node._components as Array<{ __id__: number }>).map(ref => raw[ref.__id__]);
+    const componentOf = (node: Obj, type: string): Obj => {
+        const comp = componentsOf(node).find(item => item.__type__ === type);
+        assert.ok(comp, `Node ${String(node._name)} 缺少 ${type}`);
+        return comp!;
+    };
+    const childNamed = (node: Obj, name: string): Obj => {
+        const child = (node._children as Array<{ __id__: number }>).map(ref => raw[ref.__id__])
+            .find(item => item.__type__ === 'cc.Node' && item._name === name);
+        assert.ok(child, `Node ${String(node._name)} 缺少子节点 ${name}`);
+        return child!;
+    };
+
+    const root = raw.find(entry => entry.__type__ === 'cc.Node' && entry._parent === null)!;
+    const page = componentsOf(root).find(comp => comp.reportTotalLabel !== undefined)!;
+    assert.ok(page, 'Root 缺 RankMatchPage 组件');
+
+    // ReportLayer 必须在 Footer 之前，保证底栏高亮可点且不被 DimMask 压暗
+    const rootChildNames = (root._children as Array<{ __id__: number }>).map(ref => raw[ref.__id__]._name);
+    const reportLayerIdx = rootChildNames.indexOf('ReportLayer');
+    const footerIdx = rootChildNames.indexOf('Footer');
+    assert.ok(reportLayerIdx >= 0 && footerIdx >= 0 && reportLayerIdx < footerIdx,
+        `ReportLayer(${reportLayerIdx}) 应位于 Footer(${footerIdx}) 之前`);
+
+    const reportLayer = childNamed(root, 'ReportLayer');
+    const reportLayerWidget = componentOf(reportLayer, 'cc.Widget');
+    assert.equal(reportLayerWidget._alignFlags, 45);
+    assert.equal(reportLayerWidget._alignMode, 2);
+
+    // DimMask 必须全屏四边对齐并拦截穿透点击，防止长屏/宽屏出现顶部或侧边漏光
+    const dimMask = childNamed(reportLayer, 'DimMask');
+    const dimWidget = componentOf(dimMask, 'cc.Widget');
+    assert.equal(dimWidget._alignFlags, 45, 'DimMask 必须四边对齐全屏');
+    assert.equal(dimWidget._alignMode, 2, 'DimMask Widget 应为 ON_WINDOW_RESIZE');
+    assert.equal(dimWidget._top, 0);
+    assert.equal(dimWidget._bottom, 0);
+    assert.equal(dimWidget._left, 0);
+    assert.equal(dimWidget._right, 0);
+    assert.equal(componentOf(dimMask, 'cc.BlockInputEvents')._enabled, true, 'DimMask 必须启用 BlockInputEvents');
+
+    // ReportPanel：四角藤蔓金属框 + 居中 Widget + 内部结构 Widget 锚定
+    const panel = childNamed(reportLayer, 'ReportPanel');
+    const panelWidget = componentOf(panel, 'cc.Widget');
+    assert.equal(panelWidget._alignFlags, 18, 'ReportPanel 应水平/垂直居中锚定');
+    assert.equal(panelWidget._alignMode, 2);
+    const panelSprite = componentOf(panel, 'cc.Sprite');
+    assert.equal(panelSprite._spriteFrame.__uuid__, rm('rm_report_panel_bg'));
+    assert.equal(panelSprite._type, 1, 'ReportPanel 底框需为 SLICED');
+
+    // 展翅标题牌与关闭按钮
+    const titlePlaque = childNamed(panel, 'TitlePlaque');
+    assert.equal(componentOf(titlePlaque, 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_title_plaque'));
+    assert.equal(componentOf(titlePlaque, 'cc.Widget')._alignMode, 2);
+    const titleLabel = componentOf(childNamed(titlePlaque, 'TitleLabel'), 'cc.Label');
+    assert.equal(titleLabel._string, '排位战报');
+    assert.equal(titleLabel._enableOutline, true);
+
+    const closeBtn = childNamed(panel, 'CloseButton');
+    assert.equal(componentOf(closeBtn, 'cc.Sprite')._spriteFrame.__uuid__,
+        frameUuid('assets/resources/image/common/ui/close/btn_close_red.png.meta'));
+    assert.deepEqual(componentOf(closeBtn, 'cc.UITransform')._contentSize, { __type__: 'cc.Size', width: 64, height: 64 });
+    assert.equal(componentOf(closeBtn, 'cc.Widget')._alignMode, 2);
+
+    // 战绩摘要栏：3 个深色胶囊 + 剑/奖杯/火焰图标 + 白字/金数分离绑定
+    const statsBar = childNamed(panel, 'StatsBar');
+    assert.equal(componentOf(statsBar, 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_inset_bg'));
+    assert.equal(componentOf(statsBar, 'cc.Widget')._alignMode, 2);
+    for (const pillName of ['StatTotalBg', 'StatWinRateBg', 'StatStreakBg']) {
+        const pillSprite = componentOf(childNamed(statsBar, pillName), 'cc.Sprite');
+        assert.equal(pillSprite._spriteFrame.__uuid__, rm('rm_report_stat_pill'));
+        assert.equal(pillSprite._type, 1);
+    }
+    const statIcons = (statsBar._children as Array<{ __id__: number }>)
+        .map(ref => raw[ref.__id__])
+        .filter(node => node._name === 'Icon')
+        .map(node => componentOf(node, 'cc.Sprite')._spriteFrame.__uuid__);
+    assert.deepEqual(statIcons, [
+        rm('rm_report_icon_swords'),
+        rm('rm_report_icon_trophy'),
+        rm('rm_report_icon_flame'),
+    ], '战绩栏三枚图标须依次为交叉双剑、奖杯、火焰');
+    for (const prop of ['reportTotalValueLabel', 'reportWinRateValueLabel', 'reportStreakValueLabel']) {
+        const ref = page[prop] as { __id__: number } | undefined;
+        assert.ok(ref && raw[ref.__id__]?.__type__ === 'cc.Label', `RankMatchPage.${prop} 必须绑定 Label`);
+    }
+
+    // 分段页签：高亮金底白字描边 + 灰蓝未选中底深字无描边
+    const segmentTrack = childNamed(panel, 'SegmentTrack');
+    assert.equal(componentOf(segmentTrack, 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_subtab_track'));
+    assert.equal(componentOf(segmentTrack, 'cc.Widget')._alignMode, 2);
+    for (const tabName of ['AttackTab', 'DefenseTab']) {
+        const tab = childNamed(segmentTrack, tabName);
+        assert.equal(componentOf(tab, 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_subtab_inactive'));
+        assert.equal(componentOf(childNamed(tab, 'ActiveBg'), 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_subtab_active'));
+    }
+    assert.equal(componentOf(childNamed(childNamed(segmentTrack, 'AttackTab'), 'Label'), 'cc.Label')._enableOutline, true);
+    assert.equal(componentOf(childNamed(childNamed(segmentTrack, 'DefenseTab'), 'Label'), 'cc.Label')._enableOutline, false);
+
+    // 列表容器、空态与双蓝灰翻页按钮
+    const listBox = childNamed(panel, 'ListBox');
+    assert.equal(componentOf(listBox, 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_inset_bg'));
+    assert.equal(componentOf(listBox, 'cc.Widget')._alignFlags, 21);
+    assert.equal(componentOf(childNamed(listBox, 'ReportsEmpty'), 'cc.Widget')._alignFlags, 18);
+
+    const pager = childNamed(panel, 'ReportPager');
+    assert.equal(componentOf(pager, 'cc.Widget')._alignMode, 2);
+    assert.equal(componentOf(childNamed(pager, 'PrevButton'), 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_btn_slate'));
+    assert.equal(componentOf(childNamed(pager, 'NextButton'), 'cc.Sprite')._spriteFrame.__uuid__, rm('rm_report_btn_slate'));
+
+    // fileId 完整性：所有新增/既有节点与组件均为 22 位唯一 fileId
+    const fileIds = raw
+        .filter(o => o && (o.__type__ === 'cc.PrefabInfo' || o.__type__ === 'cc.CompPrefabInfo'))
+        .map(o => String(o.fileId));
+    assert.ok(fileIds.length > 0);
+    for (const fid of fileIds) {
+        assert.equal(fid.length, 22, `RankMatch.prefab fileId 长度应为 22: ${fid}`);
+    }
+    assert.equal(new Set(fileIds).size, fileIds.length, 'RankMatch.prefab 存在重复 fileId');
 });
